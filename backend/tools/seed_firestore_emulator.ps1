@@ -6,7 +6,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $fixturePath = Join-Path $PSScriptRoot "..\tests\fixtures\firestore\seed.json"
-$fixture = Get-Content -LiteralPath $fixturePath -Raw | ConvertFrom-Json -AsHashtable
+$fixture = Get-Content -LiteralPath $fixturePath -Raw | ConvertFrom-Json -AsHashtable -DateKind String
 $baseUrl = "http://${EmulatorHost}:$EmulatorPort/v1/projects/$ProjectId/databases/(default)/documents"
 
 function ConvertTo-FirestoreValue($Value) {
