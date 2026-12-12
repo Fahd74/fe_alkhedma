@@ -98,7 +98,7 @@ Follow [GITHUB_AGENT_PERMISSIONS_CHECK.md](GITHUB_AGENT_PERMISSIONS_CHECK.md). T
 5. If checks cannot run or required evidence is missing, ask the member to connect the correct account or grant the minimum repository-scoped permission. Never request or expose a token. Mark the preflight PARTIAL/BLOCKED and do not start implementation unless a human explicitly authorizes code-only work with PR handoff blocked.
 6. Record platform/auth route, login, repository permission, default branch, result and any non-secret error in the runtime Task Execution Brief. Do not store credentials in the repository.
 
-A read-only preflight is not proof of write success. Do not create a dummy PR or test branch. The first real WBS handoff must verify branch push, PR creation and the `Fahd74` review request using the actual Agent route; see Section 5.2 and the guide.
+A read-only preflight is not proof of write success. Do not create a dummy PR or test branch. The first real WBS handoff must verify branch push and PR creation, and verify the `Fahd74` review request when another member authors the PR; see Section 5.2 and the guide.
 
 ### 3.3 Repository synchronization and task-branch preparation
 
@@ -185,19 +185,18 @@ After implementation, verification and diff review:
 - Re-run the relevant checks after the merge, especially checks affected by changed base files.
 - Stage only files belonging to this WBS task; inspect the staged diff before creating a focused commit. Use `<type>(<WBS-ID>): <summary>` for the commit message.
 - Push the task branch to GitHub and open one PR targeting `main`. The PR title must identify the WBS ID. Its description must include the Owner, scope summary, acceptance-criteria mapping, test commands/results, manual/device evidence, and unresolved limitations.
-- Request GitHub reviewer `Fahd74` on **every** WBS task PR, not only cross-module/security PRs. Verify that the reviewer request is present.
+- Request GitHub reviewer `Fahd74` on every WBS task PR authored by another team member, not only cross-module/security PRs. Verify that the reviewer request is present. No reviewer request or separate PR review is required when Fahd (`Fahd74`) authors the PR.
 - If all mandatory automated checks are complete and pass, open the PR ready for review. If implementation is shareable but required verification is still outstanding, use a Draft PR and clearly mark the missing evidence; do not claim Verified or Accepted.
-- If GitHub CLI/integration access, branch push permission, or reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
-- The Agent/contributor must not approve, merge, close, or enable auto-merge. Leave the PR open for human review.
+- If GitHub CLI/integration access, branch push permission, or a required reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
+- The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Human contributors must not approve or merge their own PRs, except Fahd (`Fahd74`), who alone may approve and merge his own PRs. Keep other contributors' PRs open for Fahd's review and approval; this exception does not waive any separately required human decision or quality/security gate.
 
 ### Stage 7 — Human review and acceptance
 
 - The task Owner reviews the implementation and evidence against the `TASK_REGISTER.md` acceptance criteria and responds to findings.
-- The first-task handoff records the read-only GitHub preflight result; successful push, PR creation, and Fahd74 reviewer request are recorded separately as operational verification.
-- Fahd (`Fahd74`) is the requested reviewer for every task PR. He performs the final review; cross-module and security-sensitive changes require particular scrutiny of module boundaries, contracts, authorization and privacy.
+- The first-task handoff records the read-only GitHub preflight result; successful push, PR creation, and the applicable reviewer-request result are recorded separately as operational verification. Record a Fahd-authored PR's reviewer request as Not required.
+- Fahd (`Fahd74`) reviews every other contributor's task PR and performs the final review; cross-module and security-sensitive changes require particular scrutiny of module boundaries, contracts, authorization and privacy. Fahd-authored PRs do not require a separate reviewer or PR review, and Fahd alone may approve and merge them as the human author.
 - The Owner resolves review findings on the same task branch, pushes the fixes, reruns affected checks, and updates the PR. Do not create a second PR for the same WBS task unless the Owner explicitly directs it.
-- If Fahd authored the PR and GitHub will not allow self-review, request an alternate human reviewer designated by the Project Owner. Do not silently substitute a reviewer.
-- Only the named human Owner and required reviewer can accept the task. The Agent must not self-approve, mark a task Done/Accepted, or merge on behalf of the reviewer.
+- No alternate reviewer is required when Fahd authored the PR. This does not waive task evidence, human Owner acceptance, or separately required quality/security review. The Agent must not self-approve, mark a task Done/Accepted, or approve/merge a PR on behalf of any human.
 - Update `TASK_REGISTER.md` only through the approved human ownership/status process and only when evidence supports the change.
 
 ## 5. Branch, commit and pull-request discipline
@@ -217,10 +216,10 @@ After implementation, verification and diff review:
 - Use focused commit messages in the form `<type>(<WBS-ID>): <summary>`, such as `feat(SH-DS-01): implement shared Flutter theme`.
 - Push the task branch and open one Pull Request targeting `main`. Use a title that starts with the WBS ID, e.g. `SH-DS-01: Implement the shared Flutter Design System`.
 - The PR description must identify the Owner, summarize the implemented scope, map acceptance criteria to the implementation, list checks with exact outcomes, provide manual/device evidence, and disclose any limitations or open decisions.
-- Request GitHub reviewer `Fahd74` on every WBS task PR and verify the reviewer is actually listed. If Fahd is the PR author and cannot review his own PR, ask the Project Owner to designate an alternate reviewer.
+- Request GitHub reviewer `Fahd74` on every WBS task PR authored by another contributor and verify the reviewer is actually listed. No reviewer request is required for a Fahd-authored PR.
 - Open a ready-for-review PR only when applicable mandatory automated checks have passed. If implementation is shareable but verification remains outstanding, use a Draft PR and state what remains unverified.
 - If GitHub CLI/integration access or permissions are missing, report the exact incomplete action. Never claim push, PR creation, or reviewer assignment without confirmation.
-- Do not approve, merge, close, or enable auto-merge on an implementation PR. Leave it open for Fahd's review; merge is a human maintainer action after the required approval.
+- The implementing Agent must not approve or merge an implementation PR. Contributors must not close task PRs or enable auto-merge. Only the human Fahd may approve and merge his own PRs; other contributors must leave theirs open for Fahd's review and approval before a human maintainer merges them.
 
 ### 5.3 Agent Context Framework maintenance exception
 
@@ -239,7 +238,7 @@ Do not generalize the framework direct-commit permission to ordinary WBS impleme
 
 - One Owner per WBS task; no Buddy/shared ownership assignment.
 - Team members report blockers against the exact dependency/WBS/gate promptly.
-- Fahd is Technical Lead and the requested GitHub reviewer (`Fahd74`) on every WBS task PR; cross-module and security changes require particular technical scrutiny from him.
+- Fahd is Technical Lead and the requested GitHub reviewer (`Fahd74`) on every WBS task PR authored by another member; cross-module and security changes require particular technical scrutiny from him. His own PRs do not require a separate PR reviewer.
 - The Owner remains responsible for accepting their assigned work. A commit or open PR does not equal acceptance; the PR remains open pending human review.
 - Ask for a Project Owner decision when product scope, an unresolved policy, or a cross-source conflict affects implementation.
 - Ask for Technical Lead review when a solution changes architecture, module ownership, shared contracts, database/security boundaries or shared infrastructure.
@@ -316,10 +315,10 @@ Open decisions / blockers:
 Dependency and gate impact:
 Security / privacy / no-billing review:
 GitHub Agent Permissions Check (platform / route / login / repo permission / result):
-First-task write verification (push / PR creation / Fahd74 review request):
+First-task write verification (push / PR creation / applicable Fahd74 review request):
 Branch / commit SHA:
 Pull Request URL (base: main):
-Requested GitHub reviewer (Fahd74):
+Requested GitHub reviewer (Fahd74, or Not required when Fahd is PR author):
 Human review required:
 Acceptance decision / reviewer:
 ```

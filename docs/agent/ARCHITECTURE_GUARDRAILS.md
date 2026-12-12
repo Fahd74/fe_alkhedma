@@ -323,7 +323,7 @@ Before proposing an architecture change:
 3. Identify affected domains, APIs, data model, Security Rules, tests, hosting/cost constraints and migration implications.
 4. Prefer the smallest solution that satisfies the approved requirement.
 5. Do not implement a cross-module, security, data-contract, or system-wide change based only on an Agent suggestion.
-6. Obtain Project Owner / Technical Lead decision and required review; Fahd is Technical Lead/final reviewer, and cross-module/security changes require Fahd's review.
+6. Obtain the Project Owner / Technical Lead decision and any separately required review. Fahd is Technical Lead/final reviewer and reviews other contributors' PRs, especially cross-module/security changes; no separate PR reviewer is required when Fahd authored the PR. This exception does not waive separately defined quality/security gates, and only human Fahd may approve/merge his own PR.
 7. Record the decision in the canonical Architecture/API/requirements/task source as applicable before dependent work proceeds.
 8. Update derived Agent Context files only after the approved source changes.
 

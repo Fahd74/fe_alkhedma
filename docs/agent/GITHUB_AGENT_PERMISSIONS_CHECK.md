@@ -118,23 +118,23 @@ git push -u origin "$TASK_BRANCH"
 gh pr create --repo Fahd74/Fe-Alkhedma --base main --head "$TASK_BRANCH" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"
 ```
 
-3. Request Fahd's review:
+3. If the PR author is not `Fahd74`, request Fahd's review. If the PR author is `Fahd74`, skip this step because no reviewer request is required:
 
 ```bash
 gh pr edit "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --add-reviewer Fahd74
 ```
 
-4. Verify the PR and requested reviewer:
+4. Verify the PR author and, when applicable, the requested reviewer:
 
 ```bash
-gh pr view "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --json url,baseRefName,headRefName,reviewRequests
+gh pr view "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --json url,baseRefName,headRefName,author,reviewRequests
 ```
 
-Expected: a real PR URL, base branch `main`, head branch equal to the task branch, and `Fahd74` listed in `reviewRequests`.
+Expected: a real PR URL, base branch `main`, and head branch equal to the task branch. If the PR author is not `Fahd74`, `Fahd74` must appear in `reviewRequests`. If Fahd authored the PR, no reviewer request is required; the human Fahd alone may approve and merge it. An implementing Agent must never approve or merge a PR, including one authored by Fahd.
 
 These are the actual WBS delivery actions, not a separate permission test. If the Agent uses a native integration, it must perform equivalent create-PR, request-review, and get-PR operations through that same integration and verify the returned PR / reviewer data.
 
-The PR author must have write access to request a review. The requested reviewer must have access to the repository. If GitHub rejects the request, preserve the open PR, report the exact non-secret API/CLI error, and ask the Project Owner to resolve the account/repository access issue. If Fahd authored the PR and cannot review his own PR, request an alternate human reviewer designated by the Project Owner.
+When the PR author is not Fahd, the author must have write access to request a review and Fahd must have access to the repository. If GitHub rejects a required request, preserve the open PR, report the exact non-secret API/CLI error, and ask the Project Owner to resolve the account/repository access issue. No alternate reviewer is required for a Fahd-authored PR. This exception applies only to PR review; separately required task acceptance and quality/security gates still apply.
 
 ## 6. Security and command-safety rules
 
@@ -161,13 +161,13 @@ GitHub Agent Permissions Check:
 - Preflight result: PASS / PARTIAL / BLOCKED
 - First real task push: Pending / Passed / Failed
 - First real task PR creation: Pending / Passed / Failed
-- Fahd74 review request: Pending / Passed / Failed
+- Fahd74 review request: Pending / Passed / Failed / Not required (PR author is Fahd74)
 - Non-secret errors / required human action:
 ```
 
 Interpretation:
 - **Preflight PASS:** authenticated identity and repository access are verified, and the required permission configuration is confirmed or adequately exposed by the integration.
-- **Operationally Verified:** the first real task branch push, PR creation, and `Fahd74` reviewer request have all succeeded and the PR data confirms the requested reviewer.
+- **Operationally Verified:** the first real task branch push and PR creation have succeeded; when the PR author is not `Fahd74`, the reviewer request also succeeded and PR data confirms it. For a Fahd-authored PR, the reviewer-request result is recorded as Not required.
 - **PARTIAL / BLOCKED:** do not claim the GitHub delivery workflow is ready. Report the exact unresolved permission or tool gap and request the member's action.
 
 A permission check is required once per team member and distinct Agent/GitHub authentication route. Reuse a previous PASS only when the same member, GitHub account, Agent integration, and credential context are demonstrably unchanged. Repeat after any account, token, app installation, repository access, or platform change.
