@@ -76,6 +76,20 @@
 | Related WBS | `SH-DB-01` (Owner: Amir) and consuming Backend query tasks. |
 | Gate | Database/query validation prerequisite for protected integration. |
 
+**Evidence update — 13 December 2026 (reported by Fahd):**
+
+- The seed script was updated to parse fixture JSON timestamps as strings (`ConvertFrom-Json -DateKind String`), preventing PowerShell from converting ISO timestamps to local `DateTime` values.
+- On PowerShell 7.7.1 with the Firestore Emulator at `127.0.0.1:8080`, `pwsh -File .\tools\seed_firestore_emulator.ps1` succeeded and seeded 11 fixture documents.
+- `pwsh -File .\tools\test_firestore_queries.ps1` passed for Customer Active Bookings, Provider Booking Requests, Provider Schedule month filtering/order, and Booking History participant/status/order.
+- `corepack pnpm dlx firebase-tools@15.39.0 firestore:indexes --project alkhedma-test --pretty` reported 12 compound indexes, all `[READY]`, and no field overrides.
+- The command output was supplied in the task conversation; a separate saved test report was not provided. Cloud index readiness was directly shown by the CLI output.
+
+**Still open / deferred:**
+
+- Review commit 6 and repeat the seed to confirm repeatability are deferred until after `POC-HOST-01`, at Fahd's request.
+- Final implementation field catalogue and comparison of the deployed index definitions against the approved manifest still need explicit closure evidence.
+- Amir, the `SH-DB-01` Owner, must review the task evidence and decide acceptance. This evidence update does not mark the WBS task accepted or close the database/query gate.
+
 **Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task.
 
 ## 4. OPEN — security implementation and validation
