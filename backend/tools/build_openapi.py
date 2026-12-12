@@ -606,7 +606,7 @@ def build():
         "x-contract-status": {
             "wbs": "SH-API-01",
             "humanOwner": "Fahd",
-            "approval": "Owner-directed contract baseline; remains subject to pull request review and dependent capability implementation evidence.",
+            "approval": "Shared baseline approved by Fahd, SH-API-01 Owner, on 2026-12-13; capability-owner contract reviews and pull request review remain pending.",
             "date": "2026-12-08",
         },
     }

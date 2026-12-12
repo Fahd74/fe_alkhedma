@@ -57,9 +57,10 @@
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — capability-owner review pending; shared baseline implemented and verified** |
+| Status | **SHARED BASELINE APPROVED BY OWNER — capability-owner review pending** |
 | Shared baseline completed by SH-API-01 | `/api/v1`; success/error envelopes with `meta.requestId`; opaque cursor pagination (default 20, maximum 50); `Idempotency-Key` same-key/same-canonical-payload replay, different-payload `409 IDEMPOTENCY_KEY_REUSED`, atomic duplicate handling and 24-hour retention; Booking `expectedVersion`, initial version 1, atomic comparison/write and `409 VERSION_CONFLICT`; Firebase Bearer authentication and standard HTTP error envelope/status mapping. |
 | Evidence | Draft PR [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), commit `8bf9650d0f89adfce46b405482ba12c4f7073cc1`; OpenAPI 3.1 validator passed; request/response JSON Schema examples passed; contract suite passed 6/6, covering all 50 operations and shared pagination/idempotency/version invariants. |
+| Owner decision | On 13 December 2026, Fahd explicitly approved the shared API baseline in the SH-API-01 conversation. This approves the shared transport/idempotency/concurrency baseline only; it does not record capability-owner agreement or task acceptance. |
 | Remaining | Obtain capability-owner review of endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; record each approval. Obtain Flutter consumer agreement through `SH-API-02` (Owner: Omnia). Resolve endpoint-specific details flagged below by module owners; do not mark the API Capability Gate passed until those reviews are recorded. |
 | Related WBS | `SH-API-01` (Owner: Fahd); affected capability WBS dependencies per Task Board. |
 | Gate | API Capability Gate. |
