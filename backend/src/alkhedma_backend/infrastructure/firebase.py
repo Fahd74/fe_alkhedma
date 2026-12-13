@@ -10,6 +10,10 @@ class FirebaseIdentityError(Exception):
     """Safe Firebase identity-operation failure without provider diagnostics."""
 
 
+class FirebaseTokenError(FirebaseIdentityError):
+    """A client-supplied Firebase token is invalid, expired, or revoked."""
+
+
 class FirebaseIdentityProvider:
     def __init__(self, project_id: str | None = None) -> None:
         self._app = get_firebase_app(project_id)
@@ -18,14 +22,14 @@ class FirebaseIdentityProvider:
         try:
             return auth.verify_id_token(token, app=self._app, check_revoked=True)
         except Exception:
-            raise FirebaseIdentityError("Firebase ID token could not be verified") from None
+            raise FirebaseTokenError("Firebase ID token could not be verified") from None
 
     def verify_registration_identity(self, token: str) -> tuple[str, str]:
         claims = self.verify_id_token(token)
         uid = claims.get("uid")
         email = claims.get("email")
         if not isinstance(uid, str) or not uid or not isinstance(email, str) or not email:
-            raise FirebaseIdentityError("Firebase identity is missing required account data")
+            raise FirebaseTokenError("Firebase identity is missing required account data")
         return uid, email
 
     def mark_email_verified(self, uid: str) -> None:

@@ -57,12 +57,34 @@
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — technical contract/design** |
-| Approved shared decisions | `/api/v1` prefix; success/error envelopes; opaque cursor pagination; `Idempotency-Key` 24-hour semantics; Booking `expectedVersion`; Bearer Firebase ID Token; standard HTTP status conventions. |
-| Remaining | Complete capability DTOs, field-level validation, request/response examples, error catalogue/mapping, pagination detail per endpoint, and generated/validated OpenAPI baseline. |
+| Status | **SH-API-01 ACCEPTED BY HUMAN OWNER — API CAPABILITY GATE OPEN** |
+| Shared baseline completed by SH-API-01 | `/api/v1`; success/error envelopes with `meta.requestId`; opaque cursor pagination (default 20, maximum 50); `Idempotency-Key` same-key/same-canonical-payload replay, different-payload `409 IDEMPOTENCY_KEY_REUSED`, atomic duplicate handling and 24-hour retention; Booking `expectedVersion`, initial version 1, atomic comparison/write and `409 VERSION_CONFLICT`; Firebase Bearer authentication and standard HTTP error envelope/status mapping. |
+| Evidence | Owner handoff / merged PRs [#3](https://github.com/Fahd74/fe_alkhedma/pull/3), [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), and [#20](https://github.com/Fahd74/fe_alkhedma/pull/20). PR #15 records OpenAPI 3.1 validation, JSON Schema example validation, 6/6 contract tests, and shared invariants across 50 operations. |
+| Owner decision | Under the approved acceptance rule, Fahd's final Owner handoff and submission of the SH-API-01 PR constitute `Accepted by Human Owner` for the shared-baseline scope. This does not imply capability-owner approvals or API Capability Gate passage. |
+| Remaining | Create/track follow-up work for capability-owner review of endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; obtain Flutter consumer agreement through `SH-API-02` (Owner: Omnia); resolve endpoint-specific details flagged below. These follow-ups do not revoke SH-API-01 Owner acceptance, but the API Capability Gate remains OPEN until all required reviews are recorded. |
 | Related WBS | `SH-API-01` (Owner: Fahd); affected capability WBS dependencies per Task Board. |
 | Gate | API Capability Gate. |
-| Decision/review | Fahd / relevant capability Owner according to Task Board. |
+| Decision/review | Shared baseline: Fahd / `SH-API-01`. Capability-specific contracts: the owner of each listed Backend task. Flutter agreement: Omnia / `SH-API-02`. |
+
+**Capability-owner review assignments**
+
+| Owner | Related WBS contracts to review |
+|---|---|
+| Ramez | `BE-AUTH-01`, `BE-ACCOUNT-01`, `BE-CHAT-01`, `BE-NOTIF-01` |
+| Amir | `BE-PROV-01`, `BE-DISC-01`, `BE-MEDIA-01` |
+| Fares | `BE-BOOK-01`, `BE-BOOK-02`, `BE-BOOK-03`, `BE-REV-01` |
+| Omnia (Flutter consumer alignment) | `SH-API-02` |
+
+**Known endpoint-detail topics for owner review**
+
+- Auth / Accounts (Ramez): endpoint DTOs and public errors/validation; account/profile projections, writable fields and field-level authorization; confirm registration request aligns with Architecture §17.13.
+- Provider Management / Discovery (Amir): field validation and error mapping; per-list filters, ordering/tie-breakers, cursor behavior and whether every reference-data list needs pagination; Provider/Media boundary.
+- Booking / Negotiation / Lifecycle (Fares): request/response fields and validation for each command; operation-specific error codes and authorization; idempotency-required command coverage; active/history/schedule/offer/clarification/proposal ordering and page behavior. Booking expectedVersion rules are shared and already documented, but command coverage needs owner confirmation.
+- Chat (Ramez): send/read payload validation, Accepted/participant eligibility, cursor ordering and limits, and explicit confirmation that Chat is an independent Aggregate without Booking `expectedVersion`.
+- Reviews (Fares): publish/reply/list DTOs, eligibility and error mapping, review ordering/pagination, and independent duplicate-protection semantics.
+- Shared Media / Devices (Amir / Ramez): upload-session and completion DTO validation, failure mapping, deletion semantics, device token registration/deactivation fields and retry/idempotency requirements.
+
+Do not infer owner approval from PR existence, test success, or the current endpoint catalog. Add a dated owner decision/review link for each capability before closing TECH-01.
 
 **Agent instruction:** Do not invent DTOs or endpoint behavior where the contract is not frozen. Implement a dependent capability only after its required contract is available and accepted.
 
@@ -70,11 +92,25 @@
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — implementation validation** |
+| Status | **OPEN — implementation validation; SH-DB-01 Owner acceptance pending** |
 | Designed | Collection/document mapping, key conventions, relationships and major query/read paths are documented in Architecture v1.0.1 Section 18. |
 | Remaining | Final implementation field catalogue, complete composite-index manifest and representative production-like query tests in Emulator/test project. |
 | Related WBS | `SH-DB-01` (Owner: Amir) and consuming Backend query tasks. |
 | Gate | Database/query validation prerequisite for protected integration. |
+
+**Evidence update — 13 December 2026 (reported by Fahd):**
+
+- The seed script was updated to parse fixture JSON timestamps as strings (`ConvertFrom-Json -DateKind String`), preventing PowerShell from converting ISO timestamps to local `DateTime` values.
+- On PowerShell 7.7.1 with the Firestore Emulator at `127.0.0.1:8080`, `pwsh -File .\tools\seed_firestore_emulator.ps1` succeeded and seeded 11 fixture documents.
+- `pwsh -File .\tools\test_firestore_queries.ps1` passed for Customer Active Bookings, Provider Booking Requests, Provider Schedule month filtering/order, and Booking History participant/status/order.
+- `corepack pnpm dlx firebase-tools@15.39.0 firestore:indexes --project alkhedma-test --pretty` reported 12 compound indexes, all `[READY]`, and no field overrides.
+- The command output was supplied in the task conversation; a separate saved test report was not provided. Cloud index readiness was directly shown by the CLI output.
+
+**Still open / deferred:**
+
+- Review commit 6 and repeat the seed to confirm repeatability are deferred until after `POC-HOST-01`, at Fahd's request.
+- Final implementation field catalogue and comparison of the deployed index definitions against the approved manifest still need explicit closure evidence.
+- Amir, the `SH-DB-01` Owner, must review the task evidence and decide acceptance. This evidence update does not mark the WBS task accepted or close the database/query gate.
 
 **Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task.
 
@@ -224,7 +260,7 @@ No task in this table is complete merely because its target date passed.
 
 The Handoff Pack README v1.2 records that repository creation/connection and implementation were not performed **as part of preparing that pack on 07 Dec 2026**. That is a historical note, not a live statement about the repository.
 
-The repository has since been connected as `Fahd74/Fe-Alkhedma`, default branch `main`, and the Agent Context Framework files have been added. This does **not** mean the full repository-baseline WBS task is accepted.
+The repository has since been connected as `Fahd74/fe_alkhedma`, default branch `main`, and the Agent Context Framework files have been added. The `SH-BE-01` WBS task is now recorded as **Accepted by Human Owner** based on Fahd's final task PR handoff and merged implementation/evidence PRs [#1](https://github.com/Fahd74/fe_alkhedma/pull/1), [#2](https://github.com/Fahd74/fe_alkhedma/pull/2), and supplemental security audit [#17](https://github.com/Fahd74/fe_alkhedma/pull/17). This acceptance is limited to the repository baseline and Flask foundation acceptance criteria; it does not imply downstream tasks or production hosting are complete.
 
 - Related WBS: `SH-BE-01` (Owner: Fahd).
 - Required task deliverable includes a verified repository baseline and runnable Flask Modular Monolith skeleton.
@@ -236,7 +272,25 @@ The repository has since been connected as `Fahd74/Fe-Alkhedma`, default branch 
 
 Architecture v1.0.1 and the Handoff record SRS v2.1 as the current MVP requirements reference while noting **ADMIN REVIEW PENDING** / final administrative review pending. This is document-control status only; it does not reopen settled functional requirements. Continue to use the current approved SRS v2.1 until a formally approved later source supersedes it.
 
-## 10. Update protocol
+
+
+## 10. PR audit traceability — 13 December 2026
+
+### PR-22 — Flutter foundation contribution mapped to SH-FL-01
+
+| Field | Current record |
+|---|---|
+| PR | [#22 — Merge branche](https://github.com/Fahd74/fe_alkhedma/pull/22) — merged 13 December 2026. |
+| WBS mapping | `SH-FL-01` — Flutter application foundation (Human Owner: Omnia). |
+| Mapping basis | Fahd explicitly confirmed that the PR represents merging Flutter changes and setup for `SH-FL-01`. |
+| Contribution interpretation | Partial Flutter foundation integration/setup evidence. The PR merge alone does not prove that the complete project structure, routing, dependency injection, BLoC/Cubit conventions, Arabic RTL shell, environment configuration, Android build, analyzer, emulator launch and smoke-test criteria are all satisfied. |
+| Task status | `In Progress — partial Flutter changes/setup merged; Owner acceptance pending`. Do not mark `SH-FL-01` Accepted by Human Owner based only on PR #22. |
+| Remaining evidence | Verify the complete SH-FL-01 deliverable and acceptance criteria; record actual `flutter analyze`, Android build/launch and base smoke-test results; obtain Omnia's final Owner handoff/acceptance under the approved acceptance rule. |
+| Governance note | PR #22 was authored by Fahd; the approved Team Leader author exception removes the requirement for another reviewer on Fahd-authored PRs, but does not waive task evidence, tests, Owner acceptance or quality gates. |
+
+This PR mapping is traceability only. It does not change any dependency/gate status and does not imply that downstream Flutter tasks may skip their own start gates.
+
+## 11. Update protocol
 
 When any item changes:
 

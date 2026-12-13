@@ -17,6 +17,7 @@ from alkhedma_backend.modules.authentication.otp import (
     normalize_email,
 )
 from alkhedma_backend.modules.authentication.firestore_idempotency import IdempotencyState
+from alkhedma_backend.modules.authentication.errors import AccountAlreadyExists
 
 
 logger = logging.getLogger(__name__)
@@ -47,6 +48,18 @@ class AccountLookup(Protocol):
 
 class PasswordUpdater(Protocol):
     def update_password(self, uid: str, password: str) -> None: ...
+
+
+class RegistrationIdentity(Protocol):
+    def verify_registration_identity(self, token: str) -> tuple[str, str]: ...
+    def mark_email_verified(self, uid: str) -> None: ...
+
+
+class RegistrationStore(Protocol):
+    def create_account(
+        self, *, firebase_uid: str, email: str, full_name: str, role: str,
+        phone_number: str | None = None, default_address: dict | None = None,
+    ) -> dict: ...
 
 
 class PasswordResetConflict(Exception):
@@ -122,6 +135,86 @@ class PasswordResetService:
             response=response,
         )
         return response
+
+
+class RegistrationConflict(Exception):
+    """Safe conflict for invalid OTP or an already-bound application account."""
+
+    def __init__(self, code: str = "STATE_CONFLICT") -> None:
+        self.code = code
+        super().__init__("Registration request conflicts with current state")
+
+
+class RegistrationService:
+    SCOPE = "auth.register"
+
+    def __init__(self, challenges: ActionOtpChallengeRepository,
+                 idempotency: IdempotencyRepository, identity: RegistrationIdentity,
+                 accounts: RegistrationStore) -> None:
+        self._challenges = challenges
+        self._idempotency = idempotency
+        self._identity = identity
+        self._accounts = accounts
+
+    def register(self, *, token: str, code: str, full_name: str, role: str,
+                 phone_number: str | None = None,
+                 default_address: dict | None = None, key: str) -> dict:
+        uid, token_email = self._identity.verify_registration_identity(token)
+        email = normalize_email(token_email)
+        payload = {
+            "verificationCode": code,
+            "fullName": full_name,
+            "role": role,
+            "phoneNumber": phone_number,
+            "defaultAddress": default_address,
+        }
+        payload_hash = self._idempotency.payload_hash(payload)
+        state, replay = self._idempotency.begin(
+            scope=self.SCOPE, principal=uid, key=key, payload=payload
+        )
+        if state is IdempotencyState.PAYLOAD_MISMATCH:
+            raise RegistrationConflict("IDEMPOTENCY_KEY_REUSED")
+        if state is IdempotencyState.REPLAY:
+            if replay == {"conflict": True}:
+                raise RegistrationConflict()
+            return replay
+
+        action_id = hashlib.sha256(f"{uid}\0{key}".encode("utf-8")).hexdigest()
+        result = self._challenges.reserve_for_action(
+            email, OtpPurpose.EMAIL_VERIFICATION, code,
+            action_id=action_id, payload_hash=payload_hash,
+        )
+        if result is not OtpVerificationResult.VALID:
+            self._idempotency.complete(
+                scope=self.SCOPE, principal=uid, key=key, payload=payload,
+                response={"conflict": True},
+            )
+            raise RegistrationConflict()
+
+        # Firebase Auth owns the password and identity. This flag is updated only
+        # after the custom email OTP has been verified by the Backend.
+        self._identity.mark_email_verified(uid)
+        try:
+            account = self._accounts.create_account(
+                firebase_uid=uid,
+                email=email,
+                full_name=full_name,
+                role=role,
+                phone_number=phone_number,
+                default_address=default_address,
+            )
+        except AccountAlreadyExists:
+            raise RegistrationConflict() from None
+        if not self._challenges.complete_action(
+            email, OtpPurpose.EMAIL_VERIFICATION,
+            action_id=action_id, payload_hash=payload_hash,
+        ):
+            raise RuntimeError("Registration challenge reservation was lost")
+        self._idempotency.complete(
+            scope=self.SCOPE, principal=uid, key=key, payload=payload,
+            response=account,
+        )
+        return account
 
 
 class OtpChallengeRepository(Protocol):
