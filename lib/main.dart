@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
-
+import 'core/screens/app_component_preview_screen.dart';
+import 'core/theme/app_theme.dart';
 import 'core/bloc/app_bloc_observer.dart';
 import 'core/di/injection_container.dart';
 import 'core/router/app_router.dart';
@@ -30,6 +31,7 @@ class FeAlkhedmaApp extends StatelessWidget {
         GlobalWidgetsLocalizations.delegate,
         GlobalCupertinoLocalizations.delegate,
       ],
+      theme: AppTheme.light,
       routerConfig: appRouter,
       builder: (context, child) {
         return Directionality(

@@ -1,0 +1,22 @@
+# SH-DB-01 Firestore Query and Index Mapping
+
+Source mapping: System Architecture v1.0.1, Sections 18.2–18.5; API contract baseline in `docs/api/openapi.json`.
+
+| Query | Filter/order mapping | Index status |
+|---|---|---|
+| Customer active Bookings | `customerAccountId`, active `status`, `latestActivityAt DESC`, document ID tie-breaker | Manifest included; covered by the Emulator query test. |
+| Provider Booking requests | `providerAccountId`, `status` in Pending/Clarification, `latestActivityAt DESC`, document ID tie-breaker | Manifest included; covered by the Emulator query test. |
+| Provider schedule | `providerAccountId`, `status` in Accepted/On The Way/In Progress, `serviceAppointmentAt` within requested month, ascending by `serviceAppointmentAt` | Composite index included. `serviceAppointmentAt` is the current effective appointment timestamp on the Booking root. |
+| Booking history | `participantAccountIds ARRAY_CONTAINS currentAccountId`, terminal `status` (optionally one selected status), descending by `serviceAppointmentAt` | Composite index included. The participant array holds the Customer and Provider Account IDs; `serviceAppointmentAt` is retained when the Booking becomes terminal. |
+| Discovery by rating | Required `governorateId`; optional `serviceCategoryId` and `nameSearchPrefixes` array membership; `hasReviews DESC`, `averageRating DESC`, document ID tie-breaker | Manifest includes all four optional-filter combinations. Providers without reviews sort last. |
+| Discovery by starting price | Required `governorateId`; optional `serviceCategoryId` and `nameSearchPrefixes` array membership; `startingPricePiastres ASC`, document ID tie-breaker | Manifest includes all four optional-filter combinations. |
+
+Firestore appends the document-name ordering for composite indexes when omitted. Query cursors must still use the approved document-snapshot cursor and never offsets. `nameSearchPrefixes` token normalization remains implementation-open; this manifest assumes the approved array-membership lookup and does not define token generation.
+
+## Booking time-field convention
+
+`serviceAppointmentAt` is a Firestore Timestamp on the Booking root. Initialize it from the initial requested appointment, and update it only when an appointment proposal is accepted; it therefore represents the current effective appointment for both the Provider Schedule and terminal Booking History views. `participantAccountIds` is an array containing exactly the Customer and Provider internal Account IDs; retain it for active and terminal Bookings. Keep the existing role-specific `customerAccountId` and `providerAccountId` fields for their role-constrained queries. Use a half-open UTC month range (`>= monthStart`, `< nextMonthStart`); sort the Provider Schedule ascending and Booking History descending by `serviceAppointmentAt`. Existing Booking domain validation and authorization remain authoritative.
+
+## Local Emulator seed
+
+Start the Firestore Emulator using `firebase emulators:start --only firestore --project alkhedma-test`, then run `./backend/tools/seed_firestore_emulator.ps1` and `./backend/tools/test_firestore_queries.ps1`. The seed uses deterministic document paths and PATCH requests, so rerunning it updates the same test documents. It contains synthetic Customer and Provider records only. The query script asserts December month bounds, role/status filters, sort order, and terminal history results.

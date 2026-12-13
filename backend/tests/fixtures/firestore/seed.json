@@ -1,0 +1,120 @@
+{
+  "documents": [
+    {
+      "path": "userAccounts/test-customer-001",
+      "data": {
+        "accountId": "test-customer-001",
+        "role": "Customer",
+        "accountState": "Active"
+      }
+    },
+    {
+      "path": "customerProfiles/test-customer-001",
+      "data": {
+        "accountId": "test-customer-001",
+        "displayName": "Test Customer"
+      }
+    },
+    {
+      "path": "userAccounts/test-provider-001",
+      "data": {
+        "accountId": "test-provider-001",
+        "role": "Service Provider",
+        "accountState": "Active"
+      }
+    },
+    {
+      "path": "providerProfiles/test-provider-001",
+      "data": {
+        "accountId": "test-provider-001",
+        "displayName": "Test Provider"
+      }
+    },
+    {
+      "path": "providerDiscoveryEntries/test-provider-001_gov-cairo",
+      "data": {
+        "providerId": "test-provider-001",
+        "governorateId": "gov-cairo",
+        "serviceCategoryId": "cat-plumbing",
+        "providerName": "Test Provider",
+        "nameSearchPrefixes": ["t", "te", "tes", "test", "test ", "test p", "test pr", "test pro", "test prov", "test provi", "test provid", "test provide", "test provider"],
+        "startingPricePiastres": 30000,
+        "averageRating": 0,
+        "reviewCount": 0,
+        "hasReviews": false
+      }
+    },
+    {
+      "path": "bookings/test-booking-request-001",
+      "data": {
+        "bookingId": "test-booking-request-001",
+        "customerAccountId": "test-customer-001",
+        "providerAccountId": "test-provider-001",
+        "participantAccountIds": ["test-customer-001", "test-provider-001"],
+        "status": "Pending",
+        "latestActivityAt": { "$timestamp": "2026-12-03T10:00:00Z" },
+        "serviceAppointmentAt": { "$timestamp": "2026-12-22T10:00:00Z" }
+      }
+    },
+    {
+      "path": "bookings/test-booking-request-002",
+      "data": {
+        "bookingId": "test-booking-request-002",
+        "customerAccountId": "test-customer-001",
+        "providerAccountId": "test-provider-001",
+        "participantAccountIds": ["test-customer-001", "test-provider-001"],
+        "status": "Clarification",
+        "latestActivityAt": { "$timestamp": "2026-12-04T10:00:00Z" },
+        "serviceAppointmentAt": { "$timestamp": "2026-12-24T10:00:00Z" }
+      }
+    },
+    {
+      "path": "bookings/test-booking-schedule-001",
+      "data": {
+        "bookingId": "test-booking-schedule-001",
+        "customerAccountId": "test-customer-001",
+        "providerAccountId": "test-provider-001",
+        "participantAccountIds": ["test-customer-001", "test-provider-001"],
+        "status": "Accepted",
+        "latestActivityAt": { "$timestamp": "2026-12-01T10:00:00Z" },
+        "serviceAppointmentAt": { "$timestamp": "2026-12-15T10:00:00Z" }
+      }
+    },
+    {
+      "path": "bookings/test-booking-schedule-002",
+      "data": {
+        "bookingId": "test-booking-schedule-002",
+        "customerAccountId": "test-customer-001",
+        "providerAccountId": "test-provider-001",
+        "participantAccountIds": ["test-customer-001", "test-provider-001"],
+        "status": "In Progress",
+        "latestActivityAt": { "$timestamp": "2026-12-02T10:00:00Z" },
+        "serviceAppointmentAt": { "$timestamp": "2026-12-20T12:00:00Z" }
+      }
+    },
+    {
+      "path": "bookings/test-booking-history-001",
+      "data": {
+        "bookingId": "test-booking-history-001",
+        "customerAccountId": "test-customer-001",
+        "providerAccountId": "test-provider-001",
+        "participantAccountIds": ["test-customer-001", "test-provider-001"],
+        "status": "Completed",
+        "latestActivityAt": { "$timestamp": "2026-11-21T10:00:00Z" },
+        "serviceAppointmentAt": { "$timestamp": "2026-11-18T10:00:00Z" }
+      }
+    },
+    {
+      "path": "bookings/test-booking-history-002",
+      "data": {
+        "bookingId": "test-booking-history-002",
+        "customerAccountId": "test-customer-001",
+        "providerAccountId": "test-provider-001",
+        "participantAccountIds": ["test-customer-001", "test-provider-001"],
+        "status": "Rejected",
+        "latestActivityAt": { "$timestamp": "2026-11-15T10:00:00Z" },
+        "serviceAppointmentAt": { "$timestamp": "2026-11-10T10:00:00Z" }
+      }
+    }
+  ]
+}

@@ -1,0 +1,125 @@
+{
+  "indexes": [
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "customerAccountId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "latestActivityAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "providerAccountId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "latestActivityAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "providerAccountId", "order": "ASCENDING" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "serviceAppointmentAt", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "bookings",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "participantAccountIds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "status", "order": "ASCENDING" },
+        { "fieldPath": "serviceAppointmentAt", "order": "DESCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "hasReviews", "order": "DESCENDING" },
+        { "fieldPath": "averageRating", "order": "DESCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "startingPricePiastres", "order": "ASCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "nameSearchPrefixes", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "hasReviews", "order": "DESCENDING" },
+        { "fieldPath": "averageRating", "order": "DESCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "nameSearchPrefixes", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "startingPricePiastres", "order": "ASCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "serviceCategoryId", "order": "ASCENDING" },
+        { "fieldPath": "hasReviews", "order": "DESCENDING" },
+        { "fieldPath": "averageRating", "order": "DESCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "serviceCategoryId", "order": "ASCENDING" },
+        { "fieldPath": "startingPricePiastres", "order": "ASCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "serviceCategoryId", "order": "ASCENDING" },
+        { "fieldPath": "nameSearchPrefixes", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "hasReviews", "order": "DESCENDING" },
+        { "fieldPath": "averageRating", "order": "DESCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    },
+    {
+      "collectionGroup": "providerDiscoveryEntries",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "governorateId", "order": "ASCENDING" },
+        { "fieldPath": "serviceCategoryId", "order": "ASCENDING" },
+        { "fieldPath": "nameSearchPrefixes", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "startingPricePiastres", "order": "ASCENDING" },
+        { "fieldPath": "__name__", "order": "ASCENDING" }
+      ]
+    }
+  ],
+  "fieldOverrides": []
+}
