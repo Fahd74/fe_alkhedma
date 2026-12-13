@@ -35,6 +35,11 @@ service cloud.firestore {
         && get(accountPath()).data.role in ['customer', 'provider'];
     }
 
+    function activeProviderAccount() {
+      return activeApplicationAccount()
+        && get(accountPath()).data.role == 'provider';
+    }
+
     function isCardProjection() {
       return resource.data.keys().hasOnly([
         'providerId',
@@ -53,6 +58,26 @@ service cloud.firestore {
 
     match /providerDiscoveryEntries/{entryId} {
       allow get, list: if activeApplicationAccount() && isCardProjection();
+      allow create, update, delete: if false;
+    }
+
+    function providerOwnsReadableBooking() {
+      return activeProviderAccount()
+        && resource.data.providerAccountId == mappedAccountId()
+        && resource.data.status in [
+          'Pending',
+          'Clarification',
+          'Accepted',
+          'On The Way',
+          'In Progress',
+          'Completed',
+          'Cancelled',
+          'Rejected'
+        ];
+    }
+
+    match /bookings/{bookingId} {
+      allow get, list: if providerOwnsReadableBooking();
       allow create, update, delete: if false;
     }
 
