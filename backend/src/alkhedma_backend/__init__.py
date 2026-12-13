@@ -2,21 +2,28 @@
 
 from flask import Flask
 
+from alkhedma_backend.api.accounts import accounts_blueprint
 from alkhedma_backend.api.authentication import auth_blueprint
 from alkhedma_backend.api.health import health_blueprint
+from alkhedma_backend.api.provider_management import provider_management_blueprint
+from alkhedma_backend.application.accounts_profiles import AccountProfileService
 from alkhedma_backend.application.authentication import (
     AuthenticationOtpService,
     PasswordResetService,
     RegistrationService,
 )
+from alkhedma_backend.application.provider_management import ProviderManagementService
 from alkhedma_backend.config import Config
 from alkhedma_backend.infrastructure.email import BrevoEmailProvider
 from alkhedma_backend.infrastructure.firebase import FirebaseIdentityProvider, get_firestore_client
 from alkhedma_backend.infrastructure.logging import configure_logging, register_request_logging
+from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreProviderProfileStore
 from alkhedma_backend.modules.authentication.firestore_accounts import FirestoreAccountLookup
-from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
+from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
+from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAccessService
+from alkhedma_backend.modules.provider_management.firestore_store import FirestoreProviderManagementStore
 
 
 def create_app(config: type[Config] = Config) -> Flask:
@@ -28,7 +35,10 @@ def create_app(config: type[Config] = Config) -> Flask:
     register_request_logging(app)
     app.register_blueprint(health_blueprint)
     app.register_blueprint(auth_blueprint)
+    app.register_blueprint(accounts_blueprint)
+    app.register_blueprint(provider_management_blueprint)
     _configure_authentication(app)
+    _configure_provider_management(app)
 
     return app
 
@@ -87,3 +97,40 @@ def _configure_authentication(app: Flask) -> None:
         app.extensions["authentication_account_lookup"] = None
         app.extensions["authentication_password_reset_service"] = None
         app.extensions["authentication_registration_service"] = None
+
+
+def _configure_provider_management(app: Flask) -> None:
+    identity_access = app.config.get("IDENTITY_ACCESS_SERVICE")
+    provider_service = app.config.get("PROVIDER_MANAGEMENT_SERVICE")
+    profile_service = app.config.get("ACCOUNT_PROFILE_SERVICE")
+    if identity_access is not None and provider_service is not None and profile_service is not None:
+        app.extensions["identity_access_service"] = identity_access
+        app.extensions["provider_management_service"] = provider_service
+        app.extensions["account_profile_service"] = profile_service
+        return
+
+    project_id = app.config.get("FIREBASE_PROJECT_ID")
+    identity_provider = app.config.get("FIREBASE_IDENTITY_PROVIDER")
+    if not project_id and identity_provider is None:
+        app.extensions["identity_access_service"] = None
+        app.extensions["provider_management_service"] = None
+        app.extensions["account_profile_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(project_id)
+        identity_provider = identity_provider or FirebaseIdentityProvider(project_id)
+        app.extensions["identity_access_service"] = FirestoreIdentityAccessService(
+            db, identity_provider
+        )
+        app.extensions["provider_management_service"] = ProviderManagementService(
+            FirestoreProviderManagementStore(db)
+        )
+        app.extensions["account_profile_service"] = AccountProfileService(
+            FirestoreProviderProfileStore(db)
+        )
+    except Exception:
+        app.logger.warning("provider_management_dependencies_unavailable")
+        app.extensions["identity_access_service"] = None
+        app.extensions["provider_management_service"] = None
+        app.extensions["account_profile_service"] = None
