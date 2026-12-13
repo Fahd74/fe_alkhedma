@@ -1,4 +1,3 @@
-﻿import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,35 +13,46 @@ class DatabaseKeyException implements Exception {
 }
 
 class DatabaseKeyManager {
-  static const String _dbKeyStorageKey = 'fe_alkhedma_drift_sqlcipher_key_v1';
+  static const String _databaseKeyStorageKey =
+      'fe_alkhedma_drift_sqlcipher_key_v1';
+  static const String _draftMediaKeyStorageKey =
+      'fe_alkhedma_draft_media_key_v1';
 
   final FlutterSecureStorage _secureStorage;
   final Random _random;
 
-  DatabaseKeyManager({
-    FlutterSecureStorage? secureStorage,
-    Random? random,
-  })  : _secureStorage = secureStorage ??
-            const FlutterSecureStorage(
-              aOptions: AndroidOptions(),
-            ),
-        _random = random ?? Random.secure();
+  DatabaseKeyManager({FlutterSecureStorage? secureStorage, Random? random})
+    : _secureStorage =
+          secureStorage ??
+          const FlutterSecureStorage(aOptions: AndroidOptions()),
+      _random = random ?? Random.secure();
 
-  Future<String> getOrCreateKey() async {
-    final existing = await _secureStorage.read(key: _dbKeyStorageKey);
+  Future<String> getOrCreateKey() => _getOrCreateKey(_databaseKeyStorageKey);
+
+  Future<String> getOrCreateDraftMediaKey() =>
+      _getOrCreateKey(_draftMediaKeyStorageKey);
+
+  Future<String> requireExistingKey() =>
+      _requireExistingKey(_databaseKeyStorageKey);
+
+  Future<String> requireExistingDraftMediaKey() =>
+      _requireExistingKey(_draftMediaKeyStorageKey);
+
+  Future<String> _getOrCreateKey(String storageKey) async {
+    final existing = await _secureStorage.read(key: storageKey);
     if (existing != null && existing.trim().isNotEmpty) {
       _validateKeyFormat(existing);
       return existing;
     }
 
     final generatedKey = _generate256BitHexKey();
-    await _secureStorage.write(key: _dbKeyStorageKey, value: generatedKey);
+    await _secureStorage.write(key: storageKey, value: generatedKey);
     return generatedKey;
   }
 
-  Future<String> requireExistingKey() async {
-    final existing = await _secureStorage.read(key: _dbKeyStorageKey);
-    if (existing == null || existing.trim().isNotEmpty == false) {
+  Future<String> _requireExistingKey(String storageKey) async {
+    final existing = await _secureStorage.read(key: storageKey);
+    if (existing == null || existing.trim().isEmpty) {
       throw const DatabaseKeyException(
         code: 'MISSING_ENCRYPTION_KEY',
         message: 'Encryption key is missing from secure storage.',
@@ -52,11 +62,7 @@ class DatabaseKeyManager {
     return existing;
   }
 
-  Future<void> clearKey() async {
-    await _secureStorage.delete(key: _dbKeyStorageKey);
-  }
-
-  void _validateKeyFormat(String key) {
+  List<int> decodeHexKey(String key) {
     final bytes = _decodeHex(key);
     if (bytes.length != 32) {
       throw const DatabaseKeyException(
@@ -64,6 +70,11 @@ class DatabaseKeyManager {
         message: 'Encryption key length is invalid.',
       );
     }
+    return bytes;
+  }
+
+  void _validateKeyFormat(String key) {
+    decodeHexKey(key);
   }
 
   String _generate256BitHexKey() {
@@ -91,9 +102,5 @@ class DatabaseKeyManager {
       result.add(byte);
     }
     return result;
-  }
-
-  String encodePayloadForStorage(Map<String, dynamic> data) {
-    return jsonEncode(data);
   }
 }
