@@ -23,10 +23,10 @@
 
 | WBS ID | Workstream | Task | Owner | Size | Target date | Dependencies | Status | Points |
 |---|---|---|---|---|---|---|---|---:|
-| `SH-BE-01` | Shared Foundation | Repository baseline & Flask Backend foundation | Fahd | L | 2026-12-09 | — | Not Started | 5 |
-| `SH-API-01` | Shared Foundation | Capability API contract freeze and OpenAPI baseline | Fahd | M | 2026-12-10 | — | Not Started | 3 |
+| `SH-BE-01` | Shared Foundation | Repository baseline & Flask Backend foundation | Fahd | L | 2026-12-09 | — | Accepted by Human Owner | 5 |
+| `SH-API-01` | Shared Foundation | Capability API contract freeze and OpenAPI baseline | Fahd | M | 2026-12-10 | — | Accepted by Human Owner | 3 |
 | `SH-FL-01` | Shared Foundation | Flutter application foundation | Omnia | L | 2026-12-10 | — | Not Started | 5 |
-| `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Not Started | 3 |
+| `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Implemented — Verification Incomplete / Owner Acceptance Pending | 3 |
 | `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Not Started | 5 |
 | `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Not Started | 3 |
 | `SH-DS-01` | Shared UI | Design System implementation from completed Figma | Alaa | M | 2026-12-12 | — | Not Started | 3 |
@@ -85,6 +85,8 @@
 **Planning target date:** 2026-12-09  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the task PR and the task work was merged. The initial implementation PR #1 records the runnable Flask foundation and `pytest` smoke test (1 passed); PR #2 is a follow-up merge of the same task branch; PR #17 adds supplemental secret-audit evidence. No separate GitHub review is expected for a Fahd-authored PR under the approved author exception. Acceptance is limited to SH-BE-01; it does not imply hosting, authentication, or other downstream tasks are complete.  
+**Evidence:** [PR #1](https://github.com/Fahd74/fe_alkhedma/pull/1), [PR #2](https://github.com/Fahd74/fe_alkhedma/pull/2), [supplemental audit PR #17](https://github.com/Fahd74/fe_alkhedma/pull/17).  
 **Start gate:** Start immediately — shared repository + backend foundation
 
 **Deliverable**
@@ -111,6 +113,8 @@ High: Codex can scaffold the monorepo baseline, backend skeleton, .gitignore, .e
 **Planning target date:** 2026-12-10  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the SH-API-01 contract baseline through PRs #3/#15 and the later merged PR #20. PR #15 records the OpenAPI build, 6 contract tests, OpenAPI 3.1 validation, JSON Schema examples, and `git diff --check` as passed. The Owner-approved shared baseline is accepted; capability-owner DTO/field-validation/authorization reviews and Flutter consumer alignment remain follow-up work and keep the API Capability Gate open.  
+**Evidence:** [PR #3](https://github.com/Fahd74/fe_alkhedma/pull/3), [PR #15](https://github.com/Fahd74/fe_alkhedma/pull/15), [PR #20](https://github.com/Fahd74/fe_alkhedma/pull/20).  
 **Start gate:** Start immediately — contract gate
 
 **Deliverable**
@@ -163,6 +167,8 @@ High: Codex can scaffold, run analyzer/tests and review architecture.
 **Planning target date:** 2026-12-11  
 **Dependencies:** SH-BE-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (13 Dec 2026 audit):** `Implemented — Verification Incomplete / Owner Acceptance Pending` — Fahd contributed implementation and verification evidence through merged PRs #13 and #18, but neither PR was submitted by the task Owner Amir as final acceptance. PR #18 reports successful Emulator seeding of 11 fixtures, four representative query checks passed, and 12/12 compound indexes `[READY]`; repeatability, final implementation field catalogue, explicit deployed-index/manifest comparison, and Amir's Owner acceptance remain outstanding. Do not mark SH-DB-01 accepted or close its database/query gate yet.  
+**Evidence:** [PR #13](https://github.com/Fahd74/fe_alkhedma/pull/13), [PR #18](https://github.com/Fahd74/fe_alkhedma/pull/18).  
 **Start gate:** After Backend foundation and API contract
 
 **Deliverable**
