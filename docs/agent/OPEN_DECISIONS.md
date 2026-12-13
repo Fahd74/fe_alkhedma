@@ -57,11 +57,11 @@
 
 | Field | Current record |
 |---|---|
-| Status | **SHARED BASELINE APPROVED BY OWNER — capability-owner review pending** |
+| Status | **SH-API-01 ACCEPTED BY HUMAN OWNER — API CAPABILITY GATE OPEN** |
 | Shared baseline completed by SH-API-01 | `/api/v1`; success/error envelopes with `meta.requestId`; opaque cursor pagination (default 20, maximum 50); `Idempotency-Key` same-key/same-canonical-payload replay, different-payload `409 IDEMPOTENCY_KEY_REUSED`, atomic duplicate handling and 24-hour retention; Booking `expectedVersion`, initial version 1, atomic comparison/write and `409 VERSION_CONFLICT`; Firebase Bearer authentication and standard HTTP error envelope/status mapping. |
-| Evidence | Draft PR [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), commit `8bf9650d0f89adfce46b405482ba12c4f7073cc1`; OpenAPI 3.1 validator passed; request/response JSON Schema examples passed; contract suite passed 6/6, covering all 50 operations and shared pagination/idempotency/version invariants. |
-| Owner decision | On 13 December 2026, Fahd explicitly approved the shared API baseline in the SH-API-01 conversation. This approves the shared transport/idempotency/concurrency baseline only; it does not record capability-owner agreement or task acceptance. |
-| Remaining | Obtain capability-owner review of endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; record each approval. Obtain Flutter consumer agreement through `SH-API-02` (Owner: Omnia). Resolve endpoint-specific details flagged below by module owners; do not mark the API Capability Gate passed until those reviews are recorded. |
+| Evidence | Owner handoff / merged PRs [#3](https://github.com/Fahd74/fe_alkhedma/pull/3), [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), and [#20](https://github.com/Fahd74/fe_alkhedma/pull/20). PR #15 records OpenAPI 3.1 validation, JSON Schema example validation, 6/6 contract tests, and shared invariants across 50 operations. |
+| Owner decision | Under the approved acceptance rule, Fahd's final Owner handoff and submission of the SH-API-01 PR constitute `Accepted by Human Owner` for the shared-baseline scope. This does not imply capability-owner approvals or API Capability Gate passage. |
+| Remaining | Create/track follow-up work for capability-owner review of endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; obtain Flutter consumer agreement through `SH-API-02` (Owner: Omnia); resolve endpoint-specific details flagged below. These follow-ups do not revoke SH-API-01 Owner acceptance, but the API Capability Gate remains OPEN until all required reviews are recorded. |
 | Related WBS | `SH-API-01` (Owner: Fahd); affected capability WBS dependencies per Task Board. |
 | Gate | API Capability Gate. |
 | Decision/review | Shared baseline: Fahd / `SH-API-01`. Capability-specific contracts: the owner of each listed Backend task. Flutter agreement: Omnia / `SH-API-02`. |
@@ -92,7 +92,7 @@ Do not infer owner approval from PR existence, test success, or the current endp
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — implementation validation** |
+| Status | **OPEN — implementation validation; SH-DB-01 Owner acceptance pending** |
 | Designed | Collection/document mapping, key conventions, relationships and major query/read paths are documented in Architecture v1.0.1 Section 18. |
 | Remaining | Final implementation field catalogue, complete composite-index manifest and representative production-like query tests in Emulator/test project. |
 | Related WBS | `SH-DB-01` (Owner: Amir) and consuming Backend query tasks. |
@@ -260,7 +260,7 @@ No task in this table is complete merely because its target date passed.
 
 The Handoff Pack README v1.2 records that repository creation/connection and implementation were not performed **as part of preparing that pack on 07 Dec 2026**. That is a historical note, not a live statement about the repository.
 
-The repository has since been connected as `Fahd74/Fe-Alkhedma`, default branch `main`, and the Agent Context Framework files have been added. This does **not** mean the full repository-baseline WBS task is accepted.
+The repository has since been connected as `Fahd74/fe_alkhedma`, default branch `main`, and the Agent Context Framework files have been added. The `SH-BE-01` WBS task is now recorded as **Accepted by Human Owner** based on Fahd's final task PR handoff and merged implementation/evidence PRs [#1](https://github.com/Fahd74/fe_alkhedma/pull/1), [#2](https://github.com/Fahd74/fe_alkhedma/pull/2), and supplemental security audit [#17](https://github.com/Fahd74/fe_alkhedma/pull/17). This acceptance is limited to the repository baseline and Flask foundation acceptance criteria; it does not imply downstream tasks or production hosting are complete.
 
 - Related WBS: `SH-BE-01` (Owner: Fahd).
 - Required task deliverable includes a verified repository baseline and runnable Flask Modular Monolith skeleton.
