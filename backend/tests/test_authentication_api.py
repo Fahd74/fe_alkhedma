@@ -24,7 +24,7 @@ class OtpService:
             raise self.error
 
 
-def build_app(*, lookup=None, service=None, reset_service=None):
+def build_app(*, lookup=None, service=None, reset_service=None, registration_service=None):
     class TestConfig:
         APP_ENV = "test"
         LOG_LEVEL = "ERROR"
@@ -32,6 +32,7 @@ def build_app(*, lookup=None, service=None, reset_service=None):
         AUTH_OTP_SERVICE = service or OtpService()
         AUTH_ACCOUNT_LOOKUP = lookup or AccountLookup()
         AUTH_PASSWORD_RESET_SERVICE = reset_service
+        AUTH_REGISTRATION_SERVICE = registration_service
 
     return create_app(TestConfig)
 
@@ -130,3 +131,49 @@ def test_password_reset_returns_acknowledgement_with_idempotency_key():
 
     assert response.status_code == 200
     assert response.get_json()["data"] == {"accepted": True}
+
+
+def test_customer_registration_requires_customer_address_and_auth_headers():
+    client = build_app().test_client()
+    body = {"verificationCode": "123456", "fullName": "Mona", "role": "customer"}
+
+    response = client.post("/api/v1/auth/register", json=body)
+
+    assert response.status_code == 422
+    assert "defaultAddress" in response.get_json()["error"]["details"]["fieldErrors"]
+
+
+def test_provider_registration_rejects_customer_address_and_requires_firebase_token():
+    body = {
+        "verificationCode": "123456", "fullName": "Provider", "role": "provider",
+        "defaultAddress": {"governorateId": "gov-cairo"},
+    }
+    response = build_app().test_client().post(
+        "/api/v1/auth/register", json=body,
+        headers={"Idempotency-Key": "00000000-0000-4000-8000-000000000001"},
+    )
+
+    assert response.status_code == 422
+
+
+def test_registration_uses_otp_then_creates_account_and_returns_contract_response():
+    class RegistrationService:
+        def register(self, **kwargs):
+            assert kwargs["token"] == "firebase-token"
+            assert kwargs["code"] == "123456"
+            assert kwargs["role"] == "provider"
+            assert kwargs["default_address"] is None
+            assert kwargs["key"] == "00000000-0000-4000-8000-000000000001"
+            return {"accountId": "account-1", "role": "provider", "status": "active"}
+
+    response = build_app(registration_service=RegistrationService()).test_client().post(
+        "/api/v1/auth/register",
+        json={"verificationCode": "123456", "fullName": "Provider", "role": "provider"},
+        headers={
+            "Authorization": "Bearer firebase-token",
+            "Idempotency-Key": "00000000-0000-4000-8000-000000000001",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()["data"]["status"] == "active"

@@ -33,10 +33,11 @@ class FirestoreIdempotencyStore:
         value = "\0".join((scope, principal, key)).encode("utf-8")
         return hmac.new(self._pepper, value, hashlib.sha256).hexdigest()
 
-    @staticmethod
-    def payload_hash(payload: dict) -> str:
+    def payload_hash(self, payload: dict) -> str:
         encoded = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
-        return hashlib.sha256(encoded).hexdigest()
+        # Payloads can contain passwords (password reset). A keyed digest prevents
+        # an offline dictionary attack against the stored payload fingerprint.
+        return hmac.new(self._pepper, encoded, hashlib.sha256).hexdigest()
 
     def begin(
         self,

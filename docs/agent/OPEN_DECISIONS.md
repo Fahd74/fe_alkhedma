@@ -57,12 +57,34 @@
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — technical contract/design** |
-| Approved shared decisions | `/api/v1` prefix; success/error envelopes; opaque cursor pagination; `Idempotency-Key` 24-hour semantics; Booking `expectedVersion`; Bearer Firebase ID Token; standard HTTP status conventions. |
-| Remaining | Complete capability DTOs, field-level validation, request/response examples, error catalogue/mapping, pagination detail per endpoint, and generated/validated OpenAPI baseline. |
+| Status | **SHARED BASELINE APPROVED BY OWNER — capability-owner review pending** |
+| Shared baseline completed by SH-API-01 | `/api/v1`; success/error envelopes with `meta.requestId`; opaque cursor pagination (default 20, maximum 50); `Idempotency-Key` same-key/same-canonical-payload replay, different-payload `409 IDEMPOTENCY_KEY_REUSED`, atomic duplicate handling and 24-hour retention; Booking `expectedVersion`, initial version 1, atomic comparison/write and `409 VERSION_CONFLICT`; Firebase Bearer authentication and standard HTTP error envelope/status mapping. |
+| Evidence | Draft PR [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), commit `8bf9650d0f89adfce46b405482ba12c4f7073cc1`; OpenAPI 3.1 validator passed; request/response JSON Schema examples passed; contract suite passed 6/6, covering all 50 operations and shared pagination/idempotency/version invariants. |
+| Owner decision | On 13 December 2026, Fahd explicitly approved the shared API baseline in the SH-API-01 conversation. This approves the shared transport/idempotency/concurrency baseline only; it does not record capability-owner agreement or task acceptance. |
+| Remaining | Obtain capability-owner review of endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; record each approval. Obtain Flutter consumer agreement through `SH-API-02` (Owner: Omnia). Resolve endpoint-specific details flagged below by module owners; do not mark the API Capability Gate passed until those reviews are recorded. |
 | Related WBS | `SH-API-01` (Owner: Fahd); affected capability WBS dependencies per Task Board. |
 | Gate | API Capability Gate. |
-| Decision/review | Fahd / relevant capability Owner according to Task Board. |
+| Decision/review | Shared baseline: Fahd / `SH-API-01`. Capability-specific contracts: the owner of each listed Backend task. Flutter agreement: Omnia / `SH-API-02`. |
+
+**Capability-owner review assignments**
+
+| Owner | Related WBS contracts to review |
+|---|---|
+| Ramez | `BE-AUTH-01`, `BE-ACCOUNT-01`, `BE-CHAT-01`, `BE-NOTIF-01` |
+| Amir | `BE-PROV-01`, `BE-DISC-01`, `BE-MEDIA-01` |
+| Fares | `BE-BOOK-01`, `BE-BOOK-02`, `BE-BOOK-03`, `BE-REV-01` |
+| Omnia (Flutter consumer alignment) | `SH-API-02` |
+
+**Known endpoint-detail topics for owner review**
+
+- Auth / Accounts (Ramez): endpoint DTOs and public errors/validation; account/profile projections, writable fields and field-level authorization; confirm registration request aligns with Architecture §17.13.
+- Provider Management / Discovery (Amir): field validation and error mapping; per-list filters, ordering/tie-breakers, cursor behavior and whether every reference-data list needs pagination; Provider/Media boundary.
+- Booking / Negotiation / Lifecycle (Fares): request/response fields and validation for each command; operation-specific error codes and authorization; idempotency-required command coverage; active/history/schedule/offer/clarification/proposal ordering and page behavior. Booking expectedVersion rules are shared and already documented, but command coverage needs owner confirmation.
+- Chat (Ramez): send/read payload validation, Accepted/participant eligibility, cursor ordering and limits, and explicit confirmation that Chat is an independent Aggregate without Booking `expectedVersion`.
+- Reviews (Fares): publish/reply/list DTOs, eligibility and error mapping, review ordering/pagination, and independent duplicate-protection semantics.
+- Shared Media / Devices (Amir / Ramez): upload-session and completion DTO validation, failure mapping, deletion semantics, device token registration/deactivation fields and retry/idempotency requirements.
+
+Do not infer owner approval from PR existence, test success, or the current endpoint catalog. Add a dated owner decision/review link for each capability before closing TECH-01.
 
 **Agent instruction:** Do not invent DTOs or endpoint behavior where the contract is not frozen. Implement a dependent capability only after its required contract is available and accepted.
 

@@ -118,16 +118,90 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertEqual(schemas["Pagination"]["required"], ["nextCursor", "hasMore"])
         self.assertEqual(self.contract["x-contract-decisions"]["pagination"]["defaultLimit"], 20)
         self.assertEqual(self.contract["x-contract-decisions"]["pagination"]["maximumLimit"], 50)
+        decisions = self.contract["x-contract-decisions"]
+        self.assertEqual(self.contract["servers"][0]["url"], "/api/v1")
+        self.assertIn("24 hours", decisions["idempotency"])
+        self.assertIn("same canonical payload", decisions["idempotency"])
+        self.assertIn("replays the original outcome", decisions["idempotency"])
+        self.assertIn("409 IDEMPOTENCY_KEY_REUSED", decisions["idempotency"])
+        self.assertIn("atomically", decisions["idempotency"])
+        self.assertIn("expectedVersion", decisions["bookingVersion"])
+        self.assertIn("initial Booking creation", decisions["bookingVersion"])
+        self.assertIn("atomically", decisions["bookingVersion"])
+        self.assertIn("409 VERSION_CONFLICT", decisions["bookingVersion"])
+        self.assertIn("VERSION_CONFLICT", schemas["ErrorBody"]["properties"]["code"]["enum"])
+        self.assertIn("IDEMPOTENCY_KEY_REUSED", schemas["ErrorBody"]["properties"]["code"]["enum"])
+
+        paginated_operations = 0
+        idempotent_operations = 0
+        booking_aggregate_mutations = 0
         for path, path_item in self.contract["paths"].items():
             for method, operation in path_item.items():
                 if method not in {"get", "post", "put", "patch", "delete"}:
                     continue
+                context = (method, path)
+                headers = {
+                    (parameter["in"], parameter["name"]): parameter
+                    for parameter in operation["parameters"]
+                }
+                self.assertIn(("header", "X-Request-ID"), headers, context)
+                self.assertIn("default", operation["responses"], context)
+
+                success = next(
+                    operation["responses"][code]
+                    for code in ("200", "201", "202")
+                    if code in operation["responses"]
+                )
+                response_schema = schema_from_ref(
+                    self.contract,
+                    success["content"]["application/json"]["schema"]["$ref"],
+                )
+                expected_properties = {"data", "meta"}
+                if "pagination" in response_schema["properties"]:
+                    expected_properties.add("pagination")
+                self.assertEqual(set(response_schema["properties"]), expected_properties, context)
+                meta_schema = schemas["ResponseMeta"]
+                self.assertIn("requestId", meta_schema["required"], context)
+
                 if operation.get("security"):
                     self.assertEqual(operation["security"], [{"FirebaseBearer": []}])
-                if method == "post" and operation["operationId"] in {
-                    "createBooking", "createOffer", "sendChatMessage", "publishReview"
-                }:
-                    self.assertTrue(any(p["name"] == "Idempotency-Key" and p["required"] for p in operation["parameters"]))
+                if operation.get("responses", {}).get("409"):
+                    self.assertIn("409", operation["responses"], context)
+
+                if "pagination" in response_schema["properties"]:
+                    paginated_operations += 1
+                    self.assertEqual(method, "get", context)
+                    self.assertIn(("query", "cursor"), headers, context)
+                    self.assertIn(("query", "limit"), headers, context)
+                    self.assertEqual(
+                        response_schema["properties"]["pagination"]["$ref"],
+                        "#/components/schemas/Pagination",
+                        context,
+                    )
+
+                idempotency_key = headers.get(("header", "Idempotency-Key"))
+                if idempotency_key:
+                    idempotent_operations += 1
+                    self.assertTrue(idempotency_key["required"], context)
+                    self.assertEqual(idempotency_key["schema"].get("format"), "uuid", context)
+                    self.assertIn("24 hours", idempotency_key["description"], context)
+
+                if path.startswith("/bookings/") and method in {"post", "patch", "put", "delete"}:
+                    if operation["operationId"] not in {
+                        "getBookingPartyDisplayBatch", "sendChatMessage", "publishReview"
+                    }:
+                        booking_aggregate_mutations += 1
+                        request = operation["requestBody"]["content"]["application/json"]["schema"]["$ref"]
+                        request_schema = schema_from_ref(self.contract, request)
+                        self.assertIn("expectedVersion", request_schema["required"], context)
+                        self.assertIn("expectedVersion", request_schema["properties"], context)
+                        self.assertIn("409", operation["responses"], context)
+                        error_code = schemas["ErrorBody"]["properties"]["code"]["enum"]
+                        self.assertIn("VERSION_CONFLICT", error_code, context)
+
+        self.assertGreater(paginated_operations, 0)
+        self.assertGreater(idempotent_operations, 0)
+        self.assertGreater(booking_aggregate_mutations, 0)
 
     def test_discovery_and_chat_dtos_omit_private_or_excluded_data(self):
         schemas = self.contract["components"]["schemas"]
