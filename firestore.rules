@@ -1,0 +1,64 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uidMappingPath() {
+      return /databases/$(database)/documents/firebaseUidMappings/$(request.auth.uid);
+    }
+
+    function hasUidMapping() {
+      return signedIn() && exists(uidMappingPath());
+    }
+
+    function mappedAccountId() {
+      return get(uidMappingPath()).data.accountId;
+    }
+
+    function accountPath() {
+      return /databases/$(database)/documents/userAccounts/$(mappedAccountId());
+    }
+
+    function hasAccount() {
+      return hasUidMapping()
+        && mappedAccountId() is string
+        && exists(accountPath());
+    }
+
+    function activeApplicationAccount() {
+      return hasAccount()
+        && get(accountPath()).data.firebaseUid == request.auth.uid
+        && get(accountPath()).data.status == 'active'
+        && get(accountPath()).data.role in ['customer', 'provider'];
+    }
+
+    function isCardProjection() {
+      return resource.data.keys().hasOnly([
+        'providerId',
+        'governorateId',
+        'serviceCategoryId',
+        'providerName',
+        'nameSearchPrefixes',
+        'profilePictureMediaAssetId',
+        'startingPricePiastres',
+        'averageRating',
+        'reviewCount',
+        'hasReviews',
+        'updatedAt'
+      ]);
+    }
+
+    match /providerDiscoveryEntries/{entryId} {
+      allow get, list: if activeApplicationAccount() && isCardProjection();
+      allow create, update, delete: if false;
+    }
+
+    // Keep all resources outside the currently implementable allowlist closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

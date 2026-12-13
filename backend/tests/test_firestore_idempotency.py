@@ -1,4 +1,6 @@
 from datetime import datetime, timezone
+import hashlib
+import json
 
 import pytest
 from firebase_admin import firestore
@@ -92,6 +94,18 @@ def test_idempotency_record_does_not_store_key_or_password():
     document = next(iter(db.documents.values()))
     assert "raw-idempotency-key" not in repr(document)
     assert "secret-password" not in repr(document)
+    raw_digest = hashlib.sha256(
+        json.dumps({"newPassword": "secret-password"}, sort_keys=True, separators=(",", ":")).encode()
+    ).hexdigest()
+    assert raw_digest not in repr(document)
+
+
+def test_payload_fingerprint_is_keyed_by_the_idempotency_pepper():
+    payload = {"newPassword": "guessable-password"}
+    first = FirestoreIdempotencyStore(FakeFirestore(), "pepper-one").payload_hash(payload)
+    second = FirestoreIdempotencyStore(FakeFirestore(), "pepper-two").payload_hash(payload)
+
+    assert first != second
 
 
 def test_idempotency_expiry_allows_a_new_reservation_after_24_hours():

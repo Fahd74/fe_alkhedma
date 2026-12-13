@@ -514,7 +514,7 @@ def build():
         SCHEMAS[f"{operation_id}Response"] = wrapper
 
     add("POST", "/auth/registration-otp", "requestRegistrationOtp", "Authentication", "Request email verification code", request="OtpRequest", response="Ack", auth=False, status="202", errors=(400, 422, 429, 500, 503), description="Returns the same accepted response whether or not the email is eligible, to prevent account enumeration. The six-digit code is valid for five minutes; resend is available after 60 seconds, with at most five sends per hour per email and purpose.")
-    add("POST", "/auth/register", "registerAccount", "Authentication", "Verify email and create the application account", request="RegistrationRequest", response="Account", status="201", errors=(400, 401, 409, 422, 429, 500, 503), description="Requires a Firebase ID Token for the just-created Firebase identity. The token is used only to bind UID/email; PendingVerification users gain no protected-resource access until code verification succeeds.")
+    add("POST", "/auth/register", "registerAccount", "Authentication", "Verify email and create the application account", request="RegistrationRequest", response="Account", status="201", errors=(400, 401, 409, 422, 429, 500, 503), description="Requires a Firebase ID Token for the just-created Firebase identity. Flask verifies the email OTP before creating the UserAccount and exactly one role profile; the new application account is active only after OTP success. The optional phone number is contact data only. Password and confirmation stay in Firebase Authentication / Flutter.")
     add("POST", "/auth/password-reset-otp", "requestPasswordResetOtp", "Authentication", "Request password reset code", request="OtpRequest", response="Ack", auth=False, status="202", errors=(400, 422, 429, 500, 503), description="Returns the same accepted response regardless of account existence. The reset purpose is separate from email verification.")
     add("POST", "/auth/password-reset", "resetPassword", "Authentication", "Verify reset code and set a new password", request="PasswordResetRequest", response="Ack", auth=False, errors=(400, 409, 422, 429, 500, 503))
     add("GET", "/accounts/me", "getMyAccount", "Accounts", "Read the authenticated account", response="Account")
@@ -600,13 +600,13 @@ def build():
             "pagination": {"defaultLimit": 20, "maximumLimit": 50, "cursor": "Opaque, server-owned; clients round-trip unchanged; stable per-endpoint ordering and ID tie-breaker."},
             "patch": "Omitted properties are unchanged; explicit null clears only nullable fields; PUT replaces the complete representation.",
             "errors": {"malformedRequest": "400 INVALID_REQUEST", "authentication": "401 UNAUTHENTICATED", "authorization": "403 FORBIDDEN", "resourceUnavailable": "404 NOT_FOUND", "validation": "422 VALIDATION_ERROR", "conflict": "409; use VERSION_CONFLICT for stale Booking expectedVersion and IDEMPOTENCY_KEY_REUSED for same key with a different canonical payload.", "rateLimit": "429 RATE_LIMITED", "server": "500 INTERNAL_ERROR", "dependency": "503 SERVICE_UNAVAILABLE"},
-            "idempotency": "Required on non-idempotent business commands as described per operation; 24-hour retention and atomic duplicate handling.",
-            "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial creation; stale values return VERSION_CONFLICT and are never silently retried.",
+            "idempotency": "Where required by an operation, the same key with the same canonical payload replays the original outcome; the same key with a different payload returns 409 IDEMPOTENCY_KEY_REUSED. Concurrent duplicates are handled atomically. Records are retained for 24 hours; reconcile an ambiguous outcome before creating a new key after that window.",
+            "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial Booking creation, which starts at version 1. Compare the version and write atomically; increment once per successful relevant mutation. A stale value returns 409 VERSION_CONFLICT and is never silently retried. Chat and Review are independent Aggregates and do not use Booking expectedVersion.",
         },
         "x-contract-status": {
             "wbs": "SH-API-01",
             "humanOwner": "Fahd",
-            "approval": "Owner-directed contract baseline; remains subject to pull request review and dependent capability implementation evidence.",
+            "approval": "Shared baseline approved by Fahd, SH-API-01 Owner, on 2026-12-13; capability-owner contract reviews and pull request review remain pending.",
             "date": "2026-12-08",
         },
     }

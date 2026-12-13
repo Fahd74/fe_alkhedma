@@ -264,7 +264,7 @@ The communication path depends on operation type, trust requirements, realtime n
 
 • Flask verifies token validity and resolves the Firebase identity using a trusted server-side mechanism.
 
-• Backend loads UserAccount and checks PendingVerification, role, resource ownership, booking participation, and current state.
+• Backend loads UserAccount and checks active account state, role, resource ownership, booking participation, and current state. Registration does not create UserAccount or a role profile before email OTP verification.
 
 • Application Service executes the use case; Domain enforces invariants; required persistence changes commit atomically.
 
@@ -346,7 +346,7 @@ Conceptual Domain Design is documented for all approved business areas. This doe
 | CustomerDefaultAddress | Governorate, manually entered City/Area, Street, Building Number, optional Floor/Apartment, optional Landmark.                                                                        |
 | ProviderProfile        | Owns optional bio and yearsOfExperience. ProviderService, ProviderCoverage, and ProviderWorkingSchedule belong to Provider Management, not this profile.                              |
 | Rating ownership       | Average rating and review count are owned/derived by Reviews & Ratings, not ProviderProfile fields.                                                                                   |
-| Account verification   | Registration creates UserAccount and the matching profile as PendingVerification. Application access is blocked until email verification succeeds.                                    |
+| Account verification   | Firebase Auth may establish the credential identity first, but the Backend creates UserAccount and the matching role profile only after the required email OTP succeeds; the new application account is active only then. |
 
 ### Authentication & OTP Policy
 
@@ -488,7 +488,7 @@ The following invariants are approved across Domain boundaries and are binding r
 | 5      | Idempotency                    | Central Firestore Idempotency Records collection; 24-hour retention; same key + different payload = Conflict; concurrent duplicate commands are handled atomically.                                                                                  |
 | 6      | Write-path boundary            | Business writes go through Flask. Flutter uses Firebase Auth and authorized Firestore reads/listeners under Rules. Signup/verification and device-token registration need dedicated flows.                                                           |
 | 7      | Review transaction             | Review publication and RatingSummary update succeed/fail together; idempotency prevents double count.                                                                                                                                                |
-| 8      | Account access                 | PendingVerification has no app access. Backend checks role/permissions; direct Firestore reads are separately restricted by Security Rules.                                                                                                          |
+| 8      | Account access                 | No UserAccount/profile is created before email OTP success. Only the resulting active account can enter protected app flows; Backend checks role/permissions and Rules separately restrict direct reads.                              |
 | 9      | Multi-device push              | Send to every active DeviceRegistration of recipient account, not only last-used device.                                                                                                                                                             |
 | 10     | Booking + Chat atomic creation | Booking Accepted and BookingChat creation occur in one transaction. BookingId uniquely identifies chat; no Accepted Booking without its chat.                                                                                                        |
 | 11     | Domain ownership               | Booking owns booking state; Provider Management owns service/coverage/schedule; Reviews owns rating summary; Shared Media owns asset/file lifecycle; Discovery is read-only. Chat/Reviews use Booking eligibility contracts.                         |
@@ -539,7 +539,7 @@ Security is enforced at multiple layers. Hiding a control in Flutter is not auth
 | **Control**               | **Approved Direction**                                                                                                                                           | **Implementation Detail**                                                         |
 |---------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
 | Authentication            | Firebase Authentication; email/password only. Email is fixed; role is immutable.                                                                                 | Signup orchestration, ID-token verification adapter, and account synchronization. |
-| Verification gate         | UserAccount and matching profile are created PendingVerification; no application access until email verification.                                                | Exact Firebase Auth state transition and backend provisioning flow.               |
+| Verification gate         | Email OTP must succeed before UserAccount or matching role profile is created. Firebase Auth identity may exist first; it grants no application access without the Backend account. | Exact failure recovery for Firebase/Firestore partial operations.              |
 | Role authorization        | Each account has exactly one immutable role: Customer or Provider, and only the matching profile exists.                                                         | Detailed role-resource-action-state authorization matrix.                         |
 | Password & login controls | Password minimum 8 characters; support at least 64. Five failed logins within 15 minutes trigger progressive delays of 1, 5, then 15 minutes; no permanent lock. | Exact enforcement location, telemetry, and abuse thresholds.                      |
 
@@ -679,7 +679,7 @@ All conceptual Domain decisions summarized in Sections 8–10 are approved for t
 | REST API contracts           | Endpoint inventory, methods, request/response DTOs, validation, auth middleware, error catalogue, pagination, idempotency handling, versioning.                                                                                                                                                         |                     |
 | Security implementation      | Complete Firestore Rules, query-compatible access, authorization test matrix, media access policies, secrets/rate-limit controls.                                                                                                                                                                       |                     |
 | Media implementation         | Supabase buckets/policies, signed URL lifecycle, exact compression parameters, metadata validation, orphan-cleanup jobs.                                                                                                                                                                                |                     |
-| Identity and OTP integration | Firebase Auth ↔ UserAccount synchronization, signup/verification sequencing, Brevo delivery PoC, abuse/failure handling.                                                                                                                                                                                |                     |
+| Identity and OTP integration | Registration sequencing is approved in Section 17.13. Remaining work: Firebase Auth ↔ UserAccount synchronization, partial-failure recovery, Brevo delivery PoC, OTP abuse handling, and sign-in throttle enforcement location.                                  |                     |
 | Deployment and runtime       | Render/PythonAnywhere validation, workers/schedulers, CI/CD, environment configuration, health checks, rollback.                                                                                                                                                                                        |                     |
 | Testing                      | Unit, integration, API, security/rules, media, offline/conflict, notification send-failure and invalid-token handling, transaction/idempotency, E2E and 25-user load tests.                                                                                                                             |                     |
 | Production recovery PoC      | Independent export/restore tooling, storage destination, quarterly restore evidence, alerts, cost and no-billing verification.                                                                                                                                                                          |                     |
@@ -727,7 +727,7 @@ This is a consolidated snapshot of key architectural, cross-domain, and database
 
 • All business writes go through Flask; client Firestore reads require Security Rules.
 
-• PendingVerification accounts cannot access the application.
+• An unverified Firebase identity without a Backend-created UserAccount cannot access the application.
 
 # Appendix B. Glossary
 
@@ -868,7 +868,7 @@ The architecture decision-planning phase and conceptual Domain Design are comple
 | REST API contracts           | Specify endpoint inventory, methods, request/response DTOs, validation, authentication middleware, error catalogue, pagination, idempotency header/key handling, and versioning.                                                                                |
 | Security implementation      | Write and test the complete Firestore Security Rules, query-compatible access constraints, media policies, field-level exposure, rate limits, and authorization test matrix.                                                                                    |
 | Media implementation         | Define Supabase buckets, private access policies, signed URL TTL/renewal, upload lifecycle, metadata validation, exact compression dimensions/quality/output format, and cleanup jobs.                                                                          |
-| Identity and OTP integration | Complete Firebase Auth ↔ UserAccount synchronization, signup/verification sequencing, Brevo sender verification and delivery PoC, OTP abuse controls, and failure recovery.                                                                                     |
+| Identity and OTP integration | Complete Firebase Auth ↔ UserAccount synchronization, partial-failure recovery, Brevo sender verification and delivery PoC, OTP abuse controls, and sign-in throttle enforcement design. Registration sequencing is approved in Section 17.13.                    |
 | Deployment and runtime       | Validate Render/PythonAnywhere free-tier limits, cold starts, outbound access, worker/scheduler strategy, deployment pipeline, environment configuration, secrets rotation, health checks, and rollback.                                                        |
 | Testing                      | Create unit, integration, API, Firestore Rules, security, media, offline/conflict, notification send-failure/invalid-token, transaction/idempotency and end-to-end test plans; execute the 25-concurrent-user workload.                                         |
 | Production recovery PoC      | Select and validate the independent export destination/tool, restore procedure, quarterly restore evidence, monitoring/alerting, and cost/no-billing compliance.                                                                                                |
@@ -883,6 +883,17 @@ The architecture decision-planning phase and conceptual Domain Design are comple
 | Implementation                 | Not started / separate execution phase |
 
 MVP boundary reminder: no in-app payments, no Firebase Blaze or billing account, no Admin role, and no Production backup/recovery acceptance requirement. Any change requires explicit scope/cost approval and alignment with the Baseline/SRS.
+
+## 17.13 Approved Authentication Registration Sequence — 12 December 2026
+
+Decision source: Technical Lead review on BE-AUTH-01 PR #7, approved by Fahd74 on 12 December 2026. This decision resolves the registration-sequencing implementation detail without changing SRS v2.1's requirement that email OTP is mandatory and unverified users cannot access the app.
+
+- Email OTP is required for both Customer and Provider registration.
+- Firebase Authentication may create the email/password identity before OTP so the client can present its Firebase ID Token to Flask. This Firebase identity is not a UserAccount and has no application access without a Backend-created account.
+- Flask verifies the submitted email OTP before creating `userAccounts/{accountId}`, `firebaseUidMappings/{firebaseUid}`, and exactly one matching `customerProfiles/{accountId}` or `providerProfiles/{accountId}` record. These Firestore writes are atomic; a newly created account is active because the OTP has already succeeded.
+- The Backend marks the Firebase identity email-verified only after successful custom OTP verification. It never accepts phone OTP; the optional phone number is stored only as contact data.
+- Registration fields are kept in transient in-memory client state and submitted to Flask with the OTP; do not persist a pre-verification registration draft to disk or Firestore. Clear the fields on OTP expiry, cancellation, or successful registration. Do not send or persist a password/confirmation outside Firebase Authentication, and do not create a pre-verification application-account draft in Firestore.
+- OTP reservation, Firebase Admin update, Firestore account creation, challenge consumption, and idempotency completion span separate operations. Use the same Idempotency-Key and action-bound challenge reservation for safe retries; do not claim cross-service atomicity. No UserAccount/profile is created when OTP verification fails.
 
 # 18. Database Detailed Design Update — v0.7
 

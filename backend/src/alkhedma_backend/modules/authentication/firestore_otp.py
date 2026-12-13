@@ -186,6 +186,10 @@ class FirestoreOtpChallengeStore:
                 if data.get("actionId") == action_id and data.get("actionPayloadHash") == payload_hash:
                     return OtpVerificationResult.VALID
                 return OtpVerificationResult.USED
+            if state == "consumed":
+                if data.get("actionId") == action_id and data.get("actionPayloadHash") == payload_hash:
+                    return OtpVerificationResult.VALID
+                return OtpVerificationResult.USED
             if state == "exhausted":
                 return OtpVerificationResult.EXHAUSTED
             if state == "expired":

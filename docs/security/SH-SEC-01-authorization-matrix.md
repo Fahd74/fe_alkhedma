@@ -1,6 +1,6 @@
 # SH-SEC-01 Authorization Matrix
 
-**Status:** Draft — implementation and security-gate evidence pending
+**Status:** Draft — partial Rules implementation; remaining paths and security-gate evidence pending
 **Human Owner:** Ramez
 **Purpose:** Trace the approved direct Firestore read paths and Backend authorization responsibilities without introducing a new data schema or changing product policy.
 
@@ -21,7 +21,7 @@ This matrix is derived from Architecture v1.0.1, Sections 12.3 and 18.2–18.7, 
 
 | Resource / operation | Permitted actor and constraints | Client writes | Required negative cases |
 |---|---|---|---|
-| `providerDiscoveryEntries/{providerId}_{governorateId}` — Discovery cards | Authenticated, eligible Customer or Service Provider; only approved governorate/category/name-prefix query combinations and rating/starting-price orderings. Expose only the approved card projection. | Deny all. | Unauthenticated or PendingVerification caller; unlisted query shape; access to non-card/private profile data. |
+| `providerDiscoveryEntries/{providerId}_{governorateId}` — Discovery cards | Authenticated active Customer or Service Provider resolved through `firebaseUidMappings` and `userAccounts`; document keys are restricted to the Architecture's card-only projection. The approved query behavior remains the SH-API-01/Discovery contract. | Deny all. | Unauthenticated, missing/mismatched account mapping, non-active account, unsupported role, extra/private projection fields, or any write. |
 | `bookings/{bookingId}` — Customer active list | Authenticated, eligible Customer; `customerAccountId` equals the caller's internal Account ID; status is Pending, Clarification, Accepted, On The Way, or In Progress; order by `latestActivityAt` descending then document ID. | Deny all. | Other Customer, Provider, unrelated account, unapproved status, or query without the caller constraint. |
 | `bookings/{bookingId}` — Provider requests | Authenticated, eligible Service Provider; `providerAccountId` equals the caller's internal Account ID; status is Pending or Clarification; order by `latestActivityAt` descending then document ID. | Deny all. | Other Provider, Customer, unrelated account, unapproved status, or query without the caller constraint. |
 | `bookings/{bookingId}` — Provider schedule | Authenticated, eligible Service Provider; `providerAccountId` equals the caller's internal Account ID; status is Accepted, On The Way, or In Progress; constrain to the selected calendar view and use the approved appointment ordering. | Deny all. | Other Provider, Customer, unrelated account, unapproved state, or query without the caller constraint. |
@@ -42,10 +42,11 @@ This matrix is derived from Architecture v1.0.1, Sections 12.3 and 18.2–18.7, 
 
 These are intentionally left unresolved; this matrix does not choose a new contract.
 
-1. **Account-state and UID-mapping fields:** Architecture v1.0.1 Section 18.2 defines `firebaseUidMappings/{firebaseUid}` and `userAccounts/{accountId}` conceptually, but leaves exact field definitions open. Current repository evidence differs: the SH-DB-01 fixture uses `accountState: "Active"`, while `backend/src/alkhedma_backend/modules/authentication/firestore_accounts.py` checks `status == "active"`. Rules cannot safely implement account-state checks until the authoritative field/value mapping is reconciled.
-2. **Booking address visibility:** SRS v2.1 FR-BOOK-007 says the Provider sees the full service address upon request, while SRS NFR-PRIV-001 describes Booking details and full addresses as accessible to both associated participants. Architecture v1.0.1 Section 12.3 says the full Booking address is available only to the relevant Provider. The approved direct-read paths permit Customer reads of whole Booking documents, where the address is embedded. Firestore document Rules cannot redact an embedded field, so the allowed Customer Booking reads require an explicit Project Owner / Technical Lead decision on this exposure.
-3. **Emulator and index evidence:** SH-DB-01 PR #5 records the seed issue and missing evidence that all indexes reached `READY`; the matching query/Rules compatibility evidence remains necessary before the Security Gate can pass.
+1. **Account fixture mismatch:** Rules follow the live registration writer's concrete account shape (`firebaseUid`, lower-case `role`, and `status: "active"`) and mapping shape (`accountId`). The SH-DB seed fixture still uses `accountState: "Active"` and title-cased roles, so it cannot serve as a Rules identity fixture until SH-DB-01 reconciles the fixture with the registration writer. SH-DB-01's field catalogue and Owner acceptance remain open in `docs/agent/OPEN_DECISIONS.md`.
+2. **Booking address visibility:** SRS v2.1 FR-BOOK-007 says the Provider sees the full service address upon request, while SRS NFR-PRIV-001 describes Booking details and full addresses as accessible to both associated participants. Architecture v1.0.1 Section 12.3 says the full Booking address is available only to the relevant Provider. The approved direct-read paths permit Customer reads of whole Booking documents, where the address is embedded. Firestore document Rules cannot redact an embedded field, so Customer Booking reads remain denied pending an explicit Project Owner / Technical Lead decision on this exposure.
+3. **Chat document schema:** The direct-read path and response DTO are identified, but the exact stored ChatMessage fields and projection are not frozen in the database design. Chat reads remain denied until the storage shape can be checked for private or unapproved fields.
+4. **Dependency acceptance and API gate:** SH-DB-01 query/index evidence and SH-API-01 baseline validation are present in merged PRs, but their Owner acceptance and capability-level API review are still pending. The relevant gate is not marked passed in `OPEN_DECISIONS.md`.
 
 ## Gate status
 
-This draft records the logical matrix only. It is not executable Firestore Rules, does not resolve the open implementation blockers above, and is not positive/negative Emulator evidence. Protected direct-read integration remains gated on the Security Gate in `docs/agent/QUALITY_GATES.md`.
+`firestore.rules` currently implements only the Discovery card read and denies every other path and every client write. Emulator positive/negative evidence and Backend authorization test helpers remain outstanding; this partial Rules file does not pass the Security Gate. Protected direct-read integration remains gated on `docs/agent/QUALITY_GATES.md`.
