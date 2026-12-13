@@ -1,0 +1,13 @@
+{
+  "name": "alkhedma-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test",
+    "test:emulator": "npx --yes firebase-tools@15.39.0 emulators:exec --project demo-sh-sec-01 --only firestore --config ../../firebase.json \"npm test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "6.0.0",
+    "firebase": "13.5.0"
+  }
+}
