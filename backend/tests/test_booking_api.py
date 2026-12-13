@@ -1,0 +1,97 @@
+from alkhedma_backend import create_app
+
+
+class BookingService:
+    def create(self, *, token, key, payload):
+        self.created = (token, key, payload)
+        return {"bookingId": "booking-1", "status": "pending", "version": 1}
+
+    def get(self, *, token, booking_id):
+        return {"bookingId": booking_id, "status": "pending", "version": 1}
+
+    def list_active(self, *, token, limit, cursor):
+        return [], {"nextCursor": None, "hasMore": False}
+
+    def list_history(self, *, token, limit, cursor, status):
+        self.history_status = status
+        return [], {"nextCursor": None, "hasMore": False}
+
+    def list_schedule(self, *, token, month, limit, cursor):
+        self.schedule_month = month
+        return [], {"nextCursor": None, "hasMore": False}
+
+
+def build_client(service=None):
+    class TestConfig:
+        APP_ENV = "test"
+        LOG_LEVEL = "ERROR"
+        SECRET_KEY = "test-only"
+        BOOKING_SERVICE = service
+
+    return create_app(TestConfig).test_client()
+
+
+def body():
+    return {
+        "providerId": "provider-1",
+        "providerServiceId": "service-1",
+        "problemDescription": "A leaking tap",
+        "initialOffer": {"amountPiastres": 35000},
+        "requestedAppointmentAt": "2026-12-14T10:30:00Z",
+    }
+
+
+def test_create_booking_returns_201_contract_envelope_and_passes_verified_transport_values():
+    service = BookingService()
+    response = build_client(service).post(
+        "/api/v1/bookings",
+        json=body(),
+        headers={
+            "Authorization": "Bearer test-token",
+            "Idempotency-Key": "3b4c5315-21cf-4e53-ae48-e5f65c6b2280",
+            "X-Request-ID": "booking-request-1",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.get_json() == {
+        "data": {"bookingId": "booking-1", "status": "pending", "version": 1},
+        "meta": {"requestId": "booking-request-1"},
+    }
+    assert service.created[0] == "test-token"
+    assert service.created[1] == "3b4c5315-21cf-4e53-ae48-e5f65c6b2280"
+
+
+def test_booking_reads_require_bearer_token_and_return_paginated_envelope():
+    client = build_client(BookingService())
+    missing = client.get("/api/v1/bookings/me/active")
+    listed = client.get("/api/v1/bookings/me/active?limit=4", headers={"Authorization": "Bearer token"})
+
+    assert missing.status_code == 401
+    assert listed.status_code == 200
+    assert listed.get_json()["pagination"] == {"nextCursor": None, "hasMore": False}
+
+
+def test_history_filter_and_provider_schedule_month_are_passed_through():
+    service = BookingService()
+    client = build_client(service)
+    headers = {"Authorization": "Bearer token"}
+
+    history = client.get("/api/v1/bookings/me/history?status=completed", headers=headers)
+    schedule = client.get("/api/v1/bookings/me/schedule?month=2026-12", headers=headers)
+    invalid = client.get("/api/v1/bookings/me/schedule?month=2026-13", headers=headers)
+
+    assert history.status_code == 200 and service.history_status == "completed"
+    assert schedule.status_code == 200 and service.schedule_month == "2026-12"
+    assert invalid.status_code == 422
+
+
+def test_create_booking_rejects_missing_or_invalid_idempotency_key():
+    client = build_client(BookingService())
+    missing = client.post("/api/v1/bookings", json=body(), headers={"Authorization": "Bearer token"})
+    invalid = client.post(
+        "/api/v1/bookings", json=body(),
+        headers={"Authorization": "Bearer token", "Idempotency-Key": "not-a-uuid"},
+    )
+    assert missing.status_code == 400
+    assert invalid.status_code == 400
