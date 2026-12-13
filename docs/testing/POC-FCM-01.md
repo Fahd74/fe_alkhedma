@@ -38,7 +38,7 @@ Complete this section after a physical Android run.
 
 | Scenario | Device / Android version | Steps | Result / evidence |
 |---|---|---|---|
-| Permission allowed | Pending | Press the request button and allow. Confirm a masked token appears. | Not run |
-| Test push received | Pending | Copy the token, send a test notification from the Firebase Console, and confirm receipt. | Not run |
-| Permission denied | Pending | Clear app data or reinstall, request once, then deny. | Not run |
-| No repeat prompt | Pending | Relaunch the app after denial. Confirm no automatic prompt; verify the denied state remains documented. | Not run |
+| Permission allowed | OPPO CPH1823 / Android 10 (API 29) | Open the FCM test screen and allow notifications. Confirm the masked token appears. | Verified 2026-12-13: app showed that the device was registered in FCM; the token was not added to this repository. |
+| Test push received | OPPO CPH1823 / Android 10 (API 29) | Send a test notification to the device token from the Firebase Console while the app is open. | Verified 2026-12-13: Firebase Console test send was followed by an Android logcat entry for `FlutterFirebaseMessagingReceiver` handling `com.google.android.c2dm.intent.RECEIVE` (16:39 Cairo time). No device token or credentials were recorded. |
+| Permission denied | OPPO CPH1823 / Android 10 (API 29) | Clear app data or reinstall, request once, then deny. | Not run on-device. The denied/disabled state and the explicit-request-only behavior are documented above and implemented in the test screen. |
+| No repeat prompt | OPPO CPH1823 / Android 10 (API 29) | Relaunch the app after denial. Confirm no automatic prompt; verify the denied state remains documented. | Not run on-device. The one-time request marker is persisted locally; denied state remains documented above. |
