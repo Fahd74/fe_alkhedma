@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator, FormatChecker
 from firebase_admin import firestore
 
 from alkhedma_backend import create_app
-from alkhedma_backend.application.accounts_profiles import AccountProfileService
+from alkhedma_backend.application.accounts_profiles import AccountProfileService, ProfilePictureNotUsable
 from alkhedma_backend.modules.accounts_profiles.firestore_profiles import (
     FirestoreAccountProfileStore,
     ProfileInvariantViolation,
@@ -109,7 +109,7 @@ class ProfilePictureValidator:
     def assert_usable(self, account_id, asset_id):
         self.calls.append((account_id, asset_id))
         if not self.allowed:
-            raise ValueError("asset is not available to this account")
+            raise ProfilePictureNotUsable()
 
 
 @pytest.fixture(autouse=True)
@@ -362,7 +362,7 @@ def test_profile_photo_requires_authorized_media_reference_and_does_not_store_un
         headers={"Authorization": "Bearer valid-token"},
     )
 
-    assert denied.status_code == 503
+    assert denied.status_code == 404
     assert "profilePictureMediaAssetId" not in db.documents[("userAccounts", "customer-1")]
 
     validator = ProfilePictureValidator()

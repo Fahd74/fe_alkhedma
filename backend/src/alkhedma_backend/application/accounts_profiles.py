@@ -12,7 +12,11 @@ class ProfileValidationError(Exception):
 
 
 class ProfilePictureUnavailable(Exception):
-    """Profile-picture authorization is unavailable or rejected the asset."""
+    """Profile-picture authorization could not be completed."""
+
+
+class ProfilePictureNotUsable(Exception):
+    """The media asset is missing, not owned by the caller, or wrong-purpose."""
 
 
 class AccountProfileService:
@@ -57,6 +61,8 @@ class AccountProfileService:
                 raise ProfilePictureUnavailable()
             try:
                 validator.assert_usable(account_id, fields["profilePictureMediaAssetId"])
+            except ProfilePictureNotUsable:
+                raise
             except Exception:
                 raise ProfilePictureUnavailable() from None
         return self._store.patch_account(account_id, fields)

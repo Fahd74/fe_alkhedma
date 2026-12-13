@@ -3,7 +3,11 @@
 from flask import Blueprint, current_app, g, jsonify
 
 from alkhedma_backend.api.protected import current_caller, error_response, json_body
-from alkhedma_backend.application.accounts_profiles import ProfilePictureUnavailable, ProfileValidationError
+from alkhedma_backend.application.accounts_profiles import (
+    ProfilePictureNotUsable,
+    ProfilePictureUnavailable,
+    ProfileValidationError,
+)
 from alkhedma_backend.modules.accounts_profiles.firestore_profiles import (
     AccountNotAuthorized,
     AccountNotFound,
@@ -64,6 +68,8 @@ def patch_my_account():
         return error_response(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": exc.field_errors})
     except ProfilePictureUnavailable:
         return error_response(503, "SERVICE_UNAVAILABLE", "Profile picture authorization is unavailable.")
+    except ProfilePictureNotUsable:
+        return error_response(404, "NOT_FOUND", "The profile picture asset was not found.")
     except AccountNotFound:
         return error_response(404, "NOT_FOUND", "The account was not found.")
     except ProfileNotFound:
