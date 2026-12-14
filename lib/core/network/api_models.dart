@@ -1,4 +1,6 @@
-﻿class PaginatedResponse<T> {
+import 'dart:math';
+
+class PaginatedResponse<T> {
   final List<T> items;
   final String? nextCursor;
   final bool hasMore;
@@ -13,15 +15,23 @@
     Map<String, dynamic> json,
     T Function(Map<String, dynamic> itemJson) fromItemJson,
   ) {
-    final rawItems = json['items'] as List<dynamic>? ?? const [];
+    final pagination = json['pagination'] is Map<String, dynamic>
+        ? json['pagination'] as Map<String, dynamic>
+        : json;
+    final rawItems =
+        json['data'] as List<dynamic>? ??
+        json['items'] as List<dynamic>? ??
+        const [];
     final items = rawItems
         .whereType<Map<String, dynamic>>()
         .map(fromItemJson)
         .toList();
     final cursor =
-        json['next_cursor'] as String? ?? json['nextCursor'] as String?;
-    final hasMoreValue = json['has_more'] as bool? ??
-        json['hasMore'] as bool? ??
+        pagination['nextCursor'] as String? ??
+        pagination['next_cursor'] as String?;
+    final hasMoreValue =
+        pagination['hasMore'] as bool? ??
+        pagination['has_more'] as bool? ??
         (cursor != null && cursor.isNotEmpty);
 
     return PaginatedResponse<T>(
@@ -52,7 +62,14 @@ class RequestOptions {
   });
 
   static String generateIdempotencyKey() {
-    final now = DateTime.now().microsecondsSinceEpoch;
-    return 'idem-$now';
+    final bytes = List<int>.generate(16, (_) => Random.secure().nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes
+        .map((byte) => byte.toRadixString(16).padLeft(2, '0'))
+        .join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-'
+        '${hex.substring(12, 16)}-${hex.substring(16, 20)}-'
+        '${hex.substring(20)}';
   }
 }
