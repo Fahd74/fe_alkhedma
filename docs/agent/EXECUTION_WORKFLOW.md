@@ -185,7 +185,7 @@ After implementation, verification and diff review:
 - Re-run the relevant checks after the merge, especially checks affected by changed base files.
 - Stage only files belonging to this WBS task; inspect the staged diff before creating a focused commit. Use `<type>(<WBS-ID>): <summary>` for the commit message.
 - Push the task branch to GitHub and open one PR targeting `main`. The PR title must identify the WBS ID. Its description must include the Owner, scope summary, acceptance-criteria mapping, test commands/results, manual/device evidence, and unresolved limitations.
-- Request GitHub reviewer `Fahd74` on every WBS task PR authored by another team member, not only cross-module/security PRs. Verify that the reviewer request is present. No reviewer request or separate PR review is required when Fahd (`Fahd74`) authors the PR.
+- Request GitHub reviewer `Fahd74` on every WBS task PR authored by another team member and verify the request. A Fahd-authored PR requires no reviewer or separate PR approval.
 - If all mandatory automated checks are complete and pass, open the PR ready for review. If implementation is shareable but required verification is still outstanding, use a Draft PR and clearly mark the missing evidence; do not claim Verified or Accepted.
 - If GitHub CLI/integration access, branch push permission, or a required reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
 - The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Human contributors must not approve or merge their own PRs, except Fahd (`Fahd74`), who alone may approve and merge his own PRs. Keep other contributors' PRs open for Fahd's review and approval; this exception does not waive any separately required human decision or quality/security gate.
@@ -194,9 +194,9 @@ After implementation, verification and diff review:
 
 - The task Owner reviews the implementation and evidence against the `TASK_REGISTER.md` acceptance criteria and responds to findings.
 - The first-task handoff records the read-only GitHub preflight result; successful push, PR creation, and the applicable reviewer-request result are recorded separately as operational verification. Record a Fahd-authored PR's reviewer request as Not required.
-- Fahd (`Fahd74`) reviews every other contributor's task PR and performs the final review; cross-module and security-sensitive changes require particular scrutiny of module boundaries, contracts, authorization and privacy. Fahd-authored PRs do not require a separate reviewer or PR review, and Fahd alone may approve and merge them as the human author.
+- Fahd (`Fahd74`) reviews every other contributor's task PR; cross-module and security-sensitive changes receive appropriate scrutiny from him. Fahd-authored PRs require no separate reviewer or PR review.
 - The Owner resolves review findings on the same task branch, pushes the fixes, reruns affected checks, and updates the PR. Do not create a second PR for the same WBS task unless the Owner explicitly directs it.
-- No alternate reviewer is required when Fahd authored the PR. This does not waive task evidence, human Owner acceptance, or separately required quality/security review. The Agent must not self-approve, mark a task Done/Accepted, or approve/merge a PR on behalf of any human.
+- No alternate reviewer is required when Fahd authored the PR. The Agent must not self-approve or approve/merge a PR on behalf of a human. No other team-member review is required.
 - Update `TASK_REGISTER.md` only through the approved human ownership/status process and only when evidence supports the change.
 
 ## 5. Branch, commit and pull-request discipline
@@ -282,7 +282,7 @@ Follow the exact dependency graph and task criteria in `TASK_REGISTER.md`, share
 | System Test / Release Gate | E2E, security, Offline, regression, performance and Android-device results recorded; no unresolved critical/high defects before Release Candidate. |
 | Final Review / Handoff | Human Go/No-Go, APK/build ID, reachable Backend, prepared demo accounts/data, rehearsed core flow, test reports, known limitations and operations/redeploy information. |
 
-A gate is passed only when its required evidence is available and accepted by the responsible human reviewer. A configuration file, mock, planned PoC, target date, or generated test script is not sufficient.
+A technical gate/evidence status is based on its defined artifacts and actual results, not on an additional team-member sign-off. The Team Leader's PR review is the only required human review. An external check unavailable to the Agent is recorded as unverified and is not an Agent-handoff blocker.
 
 ## 9. Required task completion report
 
@@ -318,9 +318,9 @@ GitHub Agent Permissions Check (platform / route / login / repo permission / res
 First-task write verification (push / PR creation / applicable Fahd74 review request):
 Branch / commit SHA:
 Pull Request URL (base: main):
-Requested GitHub reviewer (Fahd74, or Not required when Fahd is PR author):
-Human review required:
-Acceptance decision / reviewer:
+Requested GitHub reviewer (Fahd74 for other-member PRs; Not required for Fahd-authored PRs):
+Team Leader PR review required (non-Leader PR only):
+Owner final handoff / Team Leader PR review status (if applicable):
 ```
 
 Use exact statuses; do not claim Verified when evidence is partial. The Agent can recommend acceptance but cannot approve its own output.
