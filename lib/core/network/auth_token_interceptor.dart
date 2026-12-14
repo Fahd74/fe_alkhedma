@@ -13,6 +13,8 @@ class AuthTokenInterceptor {
     final updated = Map<String, String>.from(headers);
     if (!requiresAuth) return updated;
 
+    updated.removeWhere((key, _) => key.toLowerCase() == 'authorization');
+
     final token = await tokenProvider?.call(forceRefresh: forceRefresh);
     if (token != null && token.trim().isNotEmpty) {
       updated['Authorization'] = 'Bearer ${token.trim()}';

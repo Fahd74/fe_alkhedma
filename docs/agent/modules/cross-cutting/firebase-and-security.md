@@ -103,7 +103,7 @@ Never treat an existing document ID as sufficient evidence of permission. Valida
 - Provider name and profile picture may be visible to Customers in Discovery and Provider Details.
 - Customer name and profile picture are visible only to the Provider participating in the relevant Booking.
 - Phone number is not visible to other users.
-- Full Booking address is available only to the relevant Provider for that Booking.
+- The Customer and relevant Provider may read the complete Booking document, including its full address snapshot; unrelated accounts cannot read it.
 - Booking, Chat, and Media content are accessible only to authorized Booking participants, subject to lifecycle and attachment rules.
 - Batch APIs use Booking IDs as input and resolve participants server-side; do not accept arbitrary Account IDs for unconstrained identity lookup.
 - Return only counterpart display-safe fields. Do not expose private email/phone data.

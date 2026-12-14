@@ -61,7 +61,7 @@ Superpowers is useful as a set of optional engineering methods. Apply methods pr
 | `test-driven-development` | Prefer test-first for behavior that can be reliably tested. Do not force the ritual for generated code, config, visual-only work, or cases where a pre-code test is impractical; follow the task DoD and Quality Gates. |
 | `systematic-debugging` | Strongly recommended for bugs, failing tests, build failures, and integration issues. Find and verify the root cause before changing code. |
 | `verification-before-completion` | Strongly recommended before any completion claim. Fresh command output and direct evidence are required. |
-| `requesting-code-review` / `receiving-code-review` | Use for substantial changes and before merge when the platform/repository process supports review. Verify reviewer comments against project sources and code. |
+| `requesting-code-review` / `receiving-code-review` | Use only for the required Team Leader review of PRs authored by other members. Do not request reviews from other team members or for Team Leader-authored PRs. |
 | `subagent-driven-development` | Optional only when Antigravity supports the required subagent tools and the work is genuinely separable. Preserve one accountable WBS Owner and do not delegate scope/security decisions. |
 | `using-git-worktrees` / branch-finishing skills | Follow only the repository's approved branch/PR conventions. Do not invent a convention, commit to the default branch, or push/merge without authorization. |
 
@@ -70,10 +70,10 @@ Superpowers is useful as a set of optional engineering methods. Apply methods pr
 - A request to understand or plan a task is read-only.
 - A WBS task's approved record and canonical sources are the specification; do not start a new brainstorming interview when the requirement is already settled.
 - Do not create `docs/superpowers/plans/` or one task-context file per WBS item by default.
-- Do not autonomously resolve a product, architecture, data, API, security, billing, or scope decision that requires human approval.
+- Do not autonomously resolve a genuinely unresolved product, architecture, data, API, security, billing, or scope decision; escalate it only to the Team Leader. Do not request routine approval from any other team member.
 - Do not continue through a failed dependency/gate, an irreversible action, a security-sensitive action, or a required human decision.
 - Do not claim completion without the verification evidence required by `AGENTS.md` and `QUALITY_GATES.md`.
-- The human task Owner and required reviewer retain acceptance authority.
+- The task Owner makes the final handoff; the Team Leader is the only required PR reviewer for PRs authored by other team members.
 
 ## 5. Future Skill additions
 
@@ -88,3 +88,13 @@ Do not add a large catalogue of overlapping Skills. Consider further Skills only
 - Do not duplicate authoritative requirements or copy entire project specifications into Skills.
 - Review third-party plugins before installation and after upstream upgrades. Never grant broad permissions or expose project secrets simply to enable a Skill.
 - Record shared project Skills in Git. Record third-party plugin installation and version in each member's local Antigravity environment.
+
+
+## 7. Applying the approved review and verification policy
+
+All Skills and upstream Superpowers methods are subordinate to the Agent Workflow Governance Decision dated 14 December 2026:
+
+- Do not request review or approval from any team member other than the Team Leader's PR review for PRs authored by other members.
+- Do not request a reviewer for a Team Leader-authored PR.
+- Run relevant checks that the Agent can execute. Checks unavailable to the Agent (including external CI/CD, E2E platforms, physical/manual verification, or third-party reviews) must be reported honestly but are not Agent-handoff blockers.
+- Skills may recommend additional checks, but must not turn an unavailable or non-Agent-executable check into a mandatory human approval gate.

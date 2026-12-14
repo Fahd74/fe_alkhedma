@@ -1,107 +1,454 @@
-﻿import 'package:drift/native.dart';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:drift/native.dart';
 import 'package:fe_alkhedma/core/storage/storage.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 void main() {
   group('DatabaseKeyManager', () {
-    test('requireExistingKey throws MISSING_ENCRYPTION_KEY when empty', () async {
-      final manager = DatabaseKeyManager(
-        secureStorage: _InMemorySecureStorage(),
-      );
+    test(
+      'requires an existing key instead of generating a replacement',
+      () async {
+        final manager = DatabaseKeyManager(
+          secureStorage: _InMemorySecureStorage(),
+        );
 
-      expect(
-        () => manager.requireExistingKey(),
-        throwsA(
-          isA<DatabaseKeyException>().having(
-            (e) => e.code,
-            'code',
-            'MISSING_ENCRYPTION_KEY',
+        await expectLater(
+          manager.requireExistingKey(),
+          throwsA(
+            isA<DatabaseKeyException>().having(
+              (error) => error.code,
+              'code',
+              'MISSING_ENCRYPTION_KEY',
+            ),
           ),
-        ),
-      );
-    });
+        );
+      },
+    );
 
-    test('getOrCreateKey creates and reuses a valid 256-bit hex key', () async {
+    test('creates separate reusable 256-bit database and media keys', () async {
       final storage = _InMemorySecureStorage();
       final manager = DatabaseKeyManager(secureStorage: storage);
 
-      final firstKey = await manager.getOrCreateKey();
-      final secondKey = await manager.getOrCreateKey();
+      final databaseKey = await manager.getOrCreateKey();
+      final reusedDatabaseKey = await manager.getOrCreateKey();
+      final mediaKey = await manager.getOrCreateDraftMediaKey();
+      final reusedMediaKey = await manager.getOrCreateDraftMediaKey();
 
-      expect(firstKey.length, 64);
-      expect(secondKey, firstKey);
+      expect(databaseKey, hasLength(64));
+      expect(reusedDatabaseKey, databaseKey);
+      expect(mediaKey, hasLength(64));
+      expect(reusedMediaKey, mediaKey);
+      expect(mediaKey, isNot(databaseKey));
     });
   });
 
-  group('AppDatabase and EncryptedStorageService', () {
-    late AppDatabase db;
-    late EncryptedStorageService service;
+  group('AppDatabase schema and owner isolation', () {
+    late Directory supportDirectory;
+    late AppDatabase database;
+    late EncryptedStorageService storage;
 
     setUp(() async {
-      db = AppDatabase(NativeDatabase.memory());
-      service = EncryptedStorageService(
-        database: db,
+      supportDirectory = await Directory.systemTemp.createTemp(
+        'alkhedma-offline-',
+      );
+      database = AppDatabase(NativeDatabase.memory());
+      storage = EncryptedStorageService(
+        database: database,
         keyManager: DatabaseKeyManager(secureStorage: _InMemorySecureStorage()),
+        supportDirectory: supportDirectory,
       );
     });
 
     tearDown(() async {
-      await db.close();
+      await database.close();
+      if (await supportDirectory.exists()) {
+        await supportDirectory.delete(recursive: true);
+      }
     });
 
-    test('isolates drafts per account and clears only target account data', () async {
-      final now = DateTime.utc(2026, 12, 12, 20, 0);
+    test(
+      'creates all Architecture 22 logical tables and query indexes',
+      () async {
+        final tableRows = await database
+            .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .get();
+        final tableNames = tableRows
+            .map((row) => row.read<String>('name'))
+            .toSet();
 
-      await service.upsertDraft(
-        accountId: 'acc_1',
-        draftId: 'draft_1',
-        draftType: 'booking',
-        payload: {'note': 'account 1 draft'},
+        expect(
+          tableNames,
+          containsAll({
+            'cached_provider_summaries',
+            'cached_search_pages',
+            'cached_provider_details',
+            'cached_provider_reviews',
+            'cached_bookings',
+            'cached_account_profile',
+            'cache_metadata',
+            'drafts',
+            'draft_media',
+            'sync_metadata',
+          }),
+        );
+
+        final indexRows = await database
+            .customSelect("SELECT name FROM sqlite_master WHERE type = 'index'")
+            .get();
+        final indexNames = indexRows
+            .map((row) => row.read<String>('name'))
+            .toSet();
+        expect(
+          indexNames,
+          containsAll({
+            'cached_provider_summaries_owner_category_governorate',
+            'cached_provider_reviews_owner_provider',
+            'cached_bookings_owner_status_updated',
+            'cache_metadata_expires_at',
+            'drafts_owner_state_updated',
+            'draft_media_owner_draft',
+          }),
+        );
+      },
+    );
+
+    test('isolates drafts and cache metadata by Firebase owner UID', () async {
+      final now = DateTime.utc(2026, 12, 14, 8);
+      for (final owner in ['firebase-uid-a', 'firebase-uid-b']) {
+        await storage.upsertDraft(
+          ownerUid: owner,
+          draftId: 'draft-$owner',
+          featureType: 'booking',
+          operationType: 'create',
+          payload: {'note': owner},
+          createdAt: now,
+          updatedAt: now,
+        );
+        await storage.upsertCacheMetadata(
+          ownerUid: owner,
+          cacheKey: 'home',
+          dataType: 'provider-search',
+          fetchedAt: now,
+          expiresAt: now.add(const Duration(minutes: 15)),
+        );
+      }
+
+      expect(await storage.getDraftsForOwner('firebase-uid-a'), hasLength(1));
+      expect(await storage.getDraftsForOwner('firebase-uid-b'), hasLength(1));
+      expect(
+        await storage.getDraftsForOwner('firebase-uid-a'),
+        everyElement(
+          isA<DraftEntry>().having(
+            (draft) => draft.ownerUid,
+            'ownerUid',
+            'firebase-uid-a',
+          ),
+        ),
+      );
+      expect(
+        await storage.getCacheMetadata(
+          ownerUid: 'firebase-uid-a',
+          cacheKey: 'home',
+        ),
+        isNotNull,
+      );
+      expect(
+        await storage.getCacheMetadata(
+          ownerUid: 'firebase-uid-c',
+          cacheKey: 'home',
+        ),
+        isNull,
+      );
+    });
+
+    test('rejects credential fields from persisted draft payloads', () async {
+      final now = DateTime.utc(2026, 12, 14, 8);
+
+      expect(
+        () => storage.upsertDraft(
+          ownerUid: 'firebase-uid-a',
+          draftId: 'unsafe-draft',
+          featureType: 'booking',
+          operationType: 'create',
+          payload: {
+            'details': {'refresh_token': 'must-not-persist'},
+          },
+          createdAt: now,
+          updatedAt: now,
+        ),
+        throwsArgumentError,
+      );
+    });
+
+    test(
+      'encrypts draft media, binds it to owner and detects tampering',
+      () async {
+        final now = DateTime.utc(2026, 12, 14, 8);
+        const ownerUid = 'firebase-uid-a';
+        const draftId = 'draft-a';
+        const mediaId = 'media-a';
+        final clearBytes = Uint8List.fromList(
+          List<int>.generate(64, (index) => 65 + index % 26),
+        );
+        await storage.upsertDraft(
+          ownerUid: ownerUid,
+          draftId: draftId,
+          featureType: 'booking',
+          operationType: 'create',
+          payload: {'note': 'private draft text'},
+          createdAt: now,
+          updatedAt: now,
+        );
+        await storage.saveDraftMedia(
+          ownerUid: ownerUid,
+          draftId: draftId,
+          mediaId: mediaId,
+          bytes: clearBytes,
+          mimeType: 'image/jpeg',
+          createdAt: now,
+        );
+
+        final metadata = await (database.select(
+          database.draftMediaEntries,
+        )..where((row) => row.ownerUid.equals(ownerUid))).getSingle();
+        final encryptedFile = File(
+          p.join(
+            supportDirectory.path,
+            'draft_media',
+            metadata.encryptedFileName,
+          ),
+        );
+        final encryptedBytes = await encryptedFile.readAsBytes();
+        expect(encryptedBytes, isNot(containsAll(clearBytes)));
+        expect(
+          await storage.readDraftMedia(ownerUid: ownerUid, mediaId: mediaId),
+          orderedEquals(clearBytes),
+        );
+        expect(
+          await storage.readDraftMedia(
+            ownerUid: 'firebase-uid-b',
+            mediaId: mediaId,
+          ),
+          isNull,
+        );
+
+        encryptedBytes[encryptedBytes.length - 1] ^= 0xff;
+        await encryptedFile.writeAsBytes(encryptedBytes, flush: true);
+        await expectLater(
+          storage.readDraftMedia(ownerUid: ownerUid, mediaId: mediaId),
+          throwsA(isA<FormatException>()),
+        );
+      },
+    );
+
+    test('does not save media to a draft owned by another UID', () async {
+      final now = DateTime.utc(2026, 12, 14, 8);
+      await storage.upsertDraft(
+        ownerUid: 'firebase-uid-a',
+        draftId: 'shared-draft-id',
+        featureType: 'booking',
+        operationType: 'create',
+        payload: const {},
+        createdAt: now,
         updatedAt: now,
       );
-      await service.upsertDraft(
-        accountId: 'acc_2',
-        draftId: 'draft_2',
-        draftType: 'booking',
-        payload: {'note': 'account 2 draft'},
-        updatedAt: now,
-      );
 
-      final acc1DraftsBefore = await service.getDraftsForAccount('acc_1');
-      final acc2DraftsBefore = await service.getDraftsForAccount('acc_2');
-      expect(acc1DraftsBefore.length, 1);
-      expect(acc2DraftsBefore.length, 1);
-
-      await db.clearAccountScopedData('acc_1');
-
-      final acc1DraftsAfter = await service.getDraftsForAccount('acc_1');
-      final acc2DraftsAfter = await service.getDraftsForAccount('acc_2');
-      expect(acc1DraftsAfter, isEmpty);
-      expect(acc2DraftsAfter.length, 1);
-    });
-
-    test('evaluates cache expiration accurately', () async {
-      final fetched = DateTime.utc(2026, 12, 12, 18, 0);
-      final expiredAt = DateTime.utc(2026, 12, 12, 19, 0);
-
-      await service.upsertCacheMetadata(
-        cacheKey: 'providers_home',
-        fetchedAt: fetched,
-        expiresAt: expiredAt,
-      );
-
-      final entry = await service.getCacheMetadata(cacheKey: 'providers_home');
-      expect(entry, isNotNull);
-      expect(
-        service.isCacheExpired(entry!, now: DateTime.utc(2026, 12, 12, 19, 1)),
-        isTrue,
-      );
-      expect(
-        service.isCacheExpired(entry, now: DateTime.utc(2026, 12, 12, 18, 30)),
-        isFalse,
+      await expectLater(
+        storage.saveDraftMedia(
+          ownerUid: 'firebase-uid-b',
+          draftId: 'shared-draft-id',
+          mediaId: 'media-b',
+          bytes: Uint8List.fromList([1, 2, 3]),
+          mimeType: 'image/jpeg',
+          createdAt: now,
+        ),
+        throwsStateError,
       );
     });
+
+    test(
+      'marks a cache stale at its expiry boundary without deleting it',
+      () async {
+        final fetchedAt = DateTime.utc(2026, 12, 14, 8);
+        final expiresAt = fetchedAt.add(const Duration(minutes: 15));
+        await storage.upsertCacheMetadata(
+          ownerUid: 'firebase-uid-a',
+          cacheKey: 'home',
+          dataType: 'provider-search',
+          fetchedAt: fetchedAt,
+          expiresAt: expiresAt,
+        );
+
+        final entry = await storage.getCacheMetadata(
+          ownerUid: 'firebase-uid-a',
+          cacheKey: 'home',
+        );
+        expect(entry, isNotNull);
+        expect(storage.isCacheExpired(entry!, now: expiresAt), isTrue);
+        expect(
+          storage.isCacheExpired(
+            entry,
+            now: expiresAt.subtract(const Duration(microseconds: 1)),
+          ),
+          isFalse,
+        );
+        expect(
+          await storage.getCacheMetadata(
+            ownerUid: 'firebase-uid-a',
+            cacheKey: 'home',
+          ),
+          isNotNull,
+        );
+      },
+    );
+  });
+
+  group('SQLCipher persistence and migrations', () {
+    late Directory supportDirectory;
+    const encryptionKey =
+        '00112233445566778899aabbccddeeff'
+        '00112233445566778899aabbccddeeff';
+
+    setUp(() async {
+      supportDirectory = await Directory.systemTemp.createTemp(
+        'alkhedma-cipher-',
+      );
+      final secureStorage = _InMemorySecureStorage();
+      await secureStorage.write(
+        key: 'fe_alkhedma_drift_sqlcipher_key_v1',
+        value: encryptionKey,
+      );
+    });
+
+    tearDown(() async {
+      if (await supportDirectory.exists()) {
+        await supportDirectory.delete(recursive: true);
+      }
+    });
+
+    test(
+      'stores an encrypted database and reopens it with the same key',
+      () async {
+        final database = AppDatabase(
+          AppDatabase.openEncryptedConnection(
+            databaseDirectory: supportDirectory,
+            encryptionKey: encryptionKey,
+          ),
+        );
+        await database.select(database.cacheMetadataEntries).get();
+        await database.close();
+
+        final databaseFile = File(
+          p.join(supportDirectory.path, 'fe_alkhedma_offline.db'),
+        );
+        final bytes = await databaseFile.readAsBytes();
+        expect(
+          bytes.take(15),
+          isNot(orderedEquals('SQLite format 3'.codeUnits)),
+        );
+
+        final reopened = AppDatabase(
+          AppDatabase.openEncryptedConnection(
+            databaseDirectory: supportDirectory,
+            encryptionKey: encryptionKey,
+          ),
+        );
+        expect(
+          await reopened.select(reopened.cacheMetadataEntries).get(),
+          isEmpty,
+        );
+        await reopened.close();
+      },
+    );
+
+    test('wrong key fails closed without falling back to plaintext', () async {
+      final database = AppDatabase(
+        AppDatabase.openEncryptedConnection(
+          databaseDirectory: supportDirectory,
+          encryptionKey: encryptionKey,
+        ),
+      );
+      await database.select(database.draftEntries).get();
+      await database.close();
+
+      final wrongKeyDatabase = AppDatabase(
+        AppDatabase.openEncryptedConnection(
+          databaseDirectory: supportDirectory,
+          encryptionKey:
+              'ffeeddccbbaa99887766554433221100'
+              'ffeeddccbbaa99887766554433221100',
+        ),
+      );
+      await expectLater(
+        wrongKeyDatabase.select(wrongKeyDatabase.draftEntries).get(),
+        throwsA(anything),
+      );
+      await wrongKeyDatabase.close();
+    });
+
+    test(
+      'upgrades an existing version-zero encrypted database to schema v1',
+      () async {
+        final file = File(
+          p.join(supportDirectory.path, 'fe_alkhedma_offline.db'),
+        );
+        final rawDatabase = sqlite.sqlite3.open(file.path);
+        rawDatabase.execute("PRAGMA key = '$encryptionKey';");
+        expect(rawDatabase.select('PRAGMA cipher_version;'), isNotEmpty);
+        rawDatabase.execute(
+          'CREATE TABLE legacy_marker (id INTEGER PRIMARY KEY);',
+        );
+        rawDatabase.execute('PRAGMA user_version = 0;');
+        rawDatabase.close();
+
+        final database = AppDatabase(
+          AppDatabase.openEncryptedConnection(
+            databaseDirectory: supportDirectory,
+            encryptionKey: encryptionKey,
+          ),
+        );
+        final rows = await database
+            .customSelect("SELECT name FROM sqlite_master WHERE type = 'table'")
+            .get();
+        final names = rows.map((row) => row.read<String>('name')).toSet();
+        expect(names, contains('legacy_marker'));
+        expect(names, contains('drafts'));
+        expect(names, contains('sync_metadata'));
+        await database.close();
+      },
+    );
+
+    test(
+      'does not create a replacement key when a database already exists',
+      () async {
+        final file = File(
+          p.join(supportDirectory.path, 'fe_alkhedma_offline.db'),
+        );
+        await file.writeAsBytes([0x00, 0x01, 0x02]);
+        final managerWithoutKey = DatabaseKeyManager(
+          secureStorage: _InMemorySecureStorage(),
+        );
+
+        await expectLater(
+          EncryptedStorageService.open(
+            databaseDirectory: supportDirectory,
+            keyManager: managerWithoutKey,
+          ),
+          throwsA(
+            isA<DatabaseKeyException>().having(
+              (error) => error.code,
+              'code',
+              'MISSING_ENCRYPTION_KEY',
+            ),
+          ),
+        );
+      },
+    );
   });
 }
 
@@ -117,8 +464,7 @@ class _InMemorySecureStorage extends Fake implements FlutterSecureStorage {
     WebOptions? webOptions,
     AppleOptions? mOptions,
     WindowsOptions? wOptions,
-  }) async =>
-      _store[key];
+  }) async => _store[key];
 
   @override
   Future<void> write({

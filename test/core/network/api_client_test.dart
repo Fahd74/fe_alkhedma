@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:fe_alkhedma/core/network/network.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -29,11 +32,15 @@ void main() {
       );
 
       final headers = await interceptor.attachAuthHeader(
-        headers: {'Accept': 'application/json'},
+        headers: {
+          'Accept': 'application/json',
+          'authorization': 'Bearer stale-token',
+        },
         requiresAuth: true,
       );
 
       expect(headers['Authorization'], 'Bearer test-firebase-token');
+      expect(headers.containsKey('authorization'), isFalse);
     });
 
     test('skips Authorization header when requiresAuth is false', () async {
@@ -48,21 +55,47 @@ void main() {
 
       expect(headers.containsKey('Authorization'), isFalse);
     });
+
+    test('rejects a protected request when the token is unavailable', () async {
+      var requestCount = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        requestCount++;
+        request.response.close();
+      });
+
+      final client = ApiClient(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+        authInterceptor: const AuthTokenInterceptor(),
+      );
+
+      await expectLater(
+        client.get(
+          '/protected',
+          options: const RequestOptions(
+            headers: {'Authorization': 'Bearer caller-supplied-token'},
+          ),
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.statusCode, 'statusCode', 401)
+              .having((error) => error.code, 'code', 'UNAUTHENTICATED'),
+        ),
+      );
+      await server.close(force: true);
+      expect(requestCount, 0);
+    });
   });
 
   group('PaginatedResponse & RequestOptions', () {
     test('parses items and cursor metadata accurately', () {
-      final page = PaginatedResponse<String>.fromJson(
-        {
-          'items': [
-            {'id': '1'},
-            {'id': '2'},
-          ],
-          'next_cursor': 'cursor_abc',
-          'has_more': true,
-        },
-        (item) => item['id'] as String,
-      );
+      final page = PaginatedResponse<String>.fromJson({
+        'data': [
+          {'id': '1'},
+          {'id': '2'},
+        ],
+        'pagination': {'nextCursor': 'cursor_abc', 'hasMore': true},
+      }, (item) => item['id'] as String);
 
       expect(page.items, ['1', '2']);
       expect(page.nextCursor, 'cursor_abc');
@@ -71,7 +104,285 @@ void main() {
 
     test('generates non-empty idempotency keys', () {
       final key1 = RequestOptions.generateIdempotencyKey();
-      expect(key1.startsWith('idem-'), isTrue);
+      expect(
+        RegExp(
+          r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ).hasMatch(key1),
+        isTrue,
+      );
+    });
+  });
+
+  group('ApiClient HTTP contract behavior', () {
+    test(
+      'attaches the provided Firebase token to protected requests',
+      () async {
+        String? authorization;
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) async {
+          authorization = request.headers.value(
+            HttpHeaders.authorizationHeader,
+          );
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write('{}');
+          await request.response.close();
+        });
+
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+          authInterceptor: const AuthTokenInterceptor(
+            tokenProvider: _fakeTokenProvider,
+          ),
+        );
+        await client.get('/protected');
+
+        await server.close(force: true);
+        expect(authorization, 'Bearer test-firebase-token');
+      },
+    );
+
+    test(
+      'sends expectedVersion in the JSON body and preserves idempotency key',
+      () async {
+        late Map<String, String> requestHeaders;
+        late Map<String, dynamic> requestBody;
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) async {
+          requestHeaders = {
+            'idempotency-key': request.headers.value('Idempotency-Key') ?? '',
+            'expected-version-header':
+                request.headers.value('X-Expected-Version') ?? '',
+          };
+          requestBody =
+              jsonDecode(await utf8.decoder.bind(request).join())
+                  as Map<String, dynamic>;
+          request.response
+            ..statusCode = HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'data': {'id': 'booking-1'},
+                'meta': {'requestId': 'r1'},
+              }),
+            );
+          await request.response.close();
+        });
+
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+        );
+        await client.post(
+          '/bookings/booking-1/offers',
+          body: {'amountPiastres': 30000},
+          options: const RequestOptions(
+            requiresAuth: false,
+            expectedVersion: 4,
+            idempotencyKey: '5b452c33-d988-47a7-8f12-7c993877ce16',
+          ),
+        );
+
+        await server.close(force: true);
+        expect(
+          requestHeaders['idempotency-key'],
+          '5b452c33-d988-47a7-8f12-7c993877ce16',
+        );
+        expect(requestHeaders['expected-version-header'], isEmpty);
+        expect(requestBody, {'amountPiastres': 30000, 'expectedVersion': 4});
+      },
+    );
+
+    test('maps the approved nested API error envelope', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        request.response
+          ..statusCode = HttpStatus.conflict
+          ..headers.contentType = ContentType.json
+          ..write(
+            jsonEncode({
+              'error': {
+                'code': 'VERSION_CONFLICT',
+                'message': 'راجع حالة الحجز الحالية',
+                'details': {
+                  'fieldErrors': {
+                    'expectedVersion': ['stale'],
+                  },
+                },
+              },
+              'meta': {'requestId': 'r2'},
+            }),
+          );
+        await request.response.close();
+      });
+
+      final client = ApiClient(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+      );
+      await expectLater(
+        client.get(
+          '/bookings/booking-1',
+          options: const RequestOptions(requiresAuth: false),
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.statusCode, 'statusCode', 409)
+              .having((error) => error.code, 'code', 'VERSION_CONFLICT')
+              .having(
+                (error) => error.message,
+                'message',
+                'راجع حالة الحجز الحالية',
+              )
+              .having(
+                (error) => error.fieldErrors?['expectedVersion'],
+                'fieldErrors',
+                ['stale'],
+              ),
+        ),
+      );
+      await server.close(force: true);
+    });
+
+    test(
+      'maps authentication, authorization, not-found, and validation errors',
+      () async {
+        const errorCodes = {
+          401: 'UNAUTHENTICATED',
+          403: 'FORBIDDEN',
+          404: 'NOT_FOUND',
+          422: 'VALIDATION_ERROR',
+        };
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) async {
+          final statusCode = int.parse(request.uri.pathSegments.single);
+          request.response
+            ..statusCode = statusCode
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'error': {
+                  'code': errorCodes[statusCode],
+                  'message': 'error-$statusCode',
+                  if (statusCode == 422)
+                    'details': {
+                      'fieldErrors': {
+                        'email': ['INVALID_FORMAT'],
+                      },
+                    },
+                },
+                'meta': {'requestId': 'request-$statusCode'},
+              }),
+            );
+          await request.response.close();
+        });
+
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+        );
+        for (final statusCode in errorCodes.keys) {
+          await expectLater(
+            client.get(
+              '/$statusCode',
+              options: const RequestOptions(requiresAuth: false),
+            ),
+            throwsA(
+              isA<ApiException>()
+                  .having((error) => error.statusCode, 'statusCode', statusCode)
+                  .having((error) => error.code, 'code', errorCodes[statusCode])
+                  .having(
+                    (error) => error.message,
+                    'message',
+                    'error-$statusCode',
+                  )
+                  .having(
+                    (error) => error.isValidationError,
+                    'isValidationError',
+                    statusCode == 422,
+                  )
+                  .having(
+                    (error) => error.fieldErrors?['email'],
+                    'email field errors',
+                    statusCode == 422 ? equals(['INVALID_FORMAT']) : isNull,
+                  ),
+            ),
+          );
+        }
+
+        await server.close(force: true);
+      },
+    );
+
+    test('does not automatically retry a timed-out mutation', () async {
+      var requestCount = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) {
+        requestCount++;
+      });
+      final client = ApiClient(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+      );
+
+      await expectLater(
+        client.post(
+          '/bookings',
+          body: const {},
+          options: const RequestOptions(
+            requiresAuth: false,
+            timeout: Duration(milliseconds: 100),
+            maxRetries: 2,
+          ),
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.isTimeout,
+            'isTimeout',
+            isTrue,
+          ),
+        ),
+      );
+      await server.close(force: true);
+      expect(requestCount, 1);
+    });
+
+    test('applies the request timeout while reading a response body', () async {
+      var requestCount = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        requestCount++;
+        request.response
+          ..statusCode = HttpStatus.ok
+          ..headers.contentType = ContentType.json
+          ..write('{"data":');
+        await request.response.flush();
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        try {
+          request.response.write('{"id":"1"}}');
+          await request.response.close();
+        } catch (_) {}
+      });
+
+      final client = ApiClient(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+      );
+      await expectLater(
+        client.get(
+          '/slow-body',
+          options: const RequestOptions(
+            requiresAuth: false,
+            timeout: Duration(milliseconds: 50),
+          ),
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.isTimeout,
+            'isTimeout',
+            isTrue,
+          ),
+        ),
+      );
+
+      await server.close(force: true);
+      expect(requestCount, 1);
     });
   });
 }
