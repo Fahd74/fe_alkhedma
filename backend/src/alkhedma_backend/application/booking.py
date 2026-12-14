@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
 import re
 
 
@@ -64,12 +65,22 @@ class BookingDependenciesUnavailable(BookingError):
     pass
 
 
+class BookingMutationResult(dict):
+    """API result plus an internal, post-commit notification hint."""
+
+    def __init__(self, response: dict, notification_context: dict | None = None) -> None:
+        super().__init__(response)
+        self.notification_context = notification_context
+
+
 class BookingService:
     """Authenticate protected Booking requests and delegate to the module port."""
 
-    def __init__(self, identity_provider, repository) -> None:
+    def __init__(self, identity_provider, repository, notification_service=None, logger=None) -> None:
         self._identity = identity_provider
         self._repository = repository
+        self._notification_service = notification_service
+        self._logger = logger or logging.getLogger(__name__)
 
     def _principal(self, token: str) -> tuple[str, dict]:
         claims = self._identity.verify_id_token(token)
@@ -141,7 +152,7 @@ class BookingService:
     def mutate(self, *, token: str, operation: str, booking_id: str,
                clarification_id: str | None, key: str, payload: dict) -> dict:
         uid, principal = self._principal(token)
-        return self._repository.mutate_booking(
+        result = self._repository.mutate_booking(
             firebase_uid=uid,
             principal=principal,
             operation=operation,
@@ -150,6 +161,23 @@ class BookingService:
             key=key,
             payload=payload,
         )
+        notification_context = getattr(result, "notification_context", None)
+        if notification_context:
+            try:
+                notification_service = self._notification_service
+                if callable(notification_service):
+                    notification_service = notification_service()
+                if notification_service is not None:
+                    notification_service.notify_business_event(
+                        notification_context["eventType"],
+                        booking_id,
+                        notification_context["recipientAccountId"],
+                    )
+            except Exception:
+                # The Booking transaction has already committed. Push delivery
+                # is best effort and must not turn that success into an API error.
+                self._logger.warning("booking_notification_dispatch_failed")
+        return dict(result)
 
 
 def validate_booking_lifecycle_command(kind: str, body: object) -> dict:

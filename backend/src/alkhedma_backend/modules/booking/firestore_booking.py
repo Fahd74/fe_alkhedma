@@ -19,6 +19,7 @@ from alkhedma_backend.application.booking import (
     BookingConflict,
     BookingDependenciesUnavailable,
     BookingForbidden,
+    BookingMutationResult,
     BookingNotFound,
     BookingValidationError,
 )
@@ -417,7 +418,17 @@ class FirestoreBookingRepository:
             raise BookingConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Booking idempotency record has no response")
-        return response
+        # Older idempotency records stored the public response directly. New
+        # records store the response and event context together so a replay can
+        # return the same API result without sending another push.
+        if "apiResponse" not in response:
+            return BookingMutationResult(response)
+        notification_context = (
+            response.get("notificationContext")
+            if state is IdempotencyState.STARTED
+            else None
+        )
+        return BookingMutationResult(response["apiResponse"], notification_context)
 
     def _mutate_booking_in_transaction(
         self,
@@ -589,7 +600,14 @@ class FirestoreBookingRepository:
             result = _clarification_to_api(clarification_ref.id, clarification)
         else:
             result = _booking_to_api({**booking, **changes})
-        return result
+        return {
+            "apiResponse": result,
+            "notificationContext": _booking_notification_context(
+                operation=operation,
+                booking=booking,
+                actor_account_id=account_id,
+            ),
+        }
 
     def _validate_clarification_media(self, tx, media_ids: list[str], account_id: str) -> None:
         if not media_ids:
@@ -868,6 +886,26 @@ def _booking_to_api(booking: dict) -> dict:
     if booking.get("agreedPricePiastres") is not None:
         result["agreedPricePiastres"] = booking["agreedPricePiastres"]
     return result
+
+
+def _booking_notification_context(
+    *, operation: str, booking: dict, actor_account_id: str
+) -> dict | None:
+    event_types = {
+        "clarification_create": "clarificationRequested",
+        "clarification_respond": "clarificationResponded",
+        "reject": "bookingRejected",
+        "cancel": "bookingCancelled",
+        "status_transition": "bookingExecutionStatusChanged",
+    }
+    event_type = event_types.get(operation)
+    if event_type is None:
+        return None
+
+    customer_id = booking["customerAccountId"]
+    provider_id = booking["providerAccountId"]
+    recipient_id = provider_id if actor_account_id == customer_id else customer_id
+    return {"eventType": event_type, "recipientAccountId": recipient_id}
 
 
 def _offer_to_api(offer_id: str, offer: dict, booking: dict) -> dict:

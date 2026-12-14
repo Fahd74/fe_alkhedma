@@ -717,7 +717,13 @@ def test_text_clarification_lifecycle_is_atomic_repeatable_and_participant_scope
     second_create_idem_ref = None
     try:
         created = repository.mutate_booking(**create_args)
-        assert created == repository.mutate_booking(**create_args)
+        replayed = repository.mutate_booking(**create_args)
+        assert created == replayed
+        assert created.notification_context == {
+            "eventType": "clarificationRequested",
+            "recipientAccountId": customer_id,
+        }
+        assert replayed.notification_context is None
         clarification_id = created["clarificationId"]
         clarification_ref = booking_ref.collection("clarificationRequests").document(clarification_id)
         assert created["status"] == "open"

@@ -132,7 +132,12 @@ def _configure_booking(app: Flask) -> None:
             media_validator=app.config.get("BOOKING_MEDIA_VALIDATOR"),
         )
         identity = FirebaseIdentityProvider(app.config.get("FIREBASE_PROJECT_ID"))
-        app.extensions["booking_service"] = BookingService(identity, repository)
+        app.extensions["booking_service"] = BookingService(
+            identity,
+            repository,
+            notification_service=lambda: app.extensions.get("notification_service"),
+            logger=app.logger,
+        )
     except Exception:
         app.logger.warning("booking_dependencies_unavailable")
         app.extensions["booking_service"] = None

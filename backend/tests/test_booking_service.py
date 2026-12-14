@@ -2,6 +2,7 @@ import pytest
 
 from alkhedma_backend.application.booking import (
     BookingForbidden,
+    BookingMutationResult,
     BookingService,
     BookingUnauthenticated,
 )
@@ -116,3 +117,68 @@ def test_lifecycle_commands_use_verified_identity_and_clarification_reads_use_ac
     assert repository.lifecycle_call["clarification_id"] == "clarification-1"
     assert repository.clarifications_call["account_id"] == "customer-1"
     assert listed == ([], {"nextCursor": None, "hasMore": False})
+
+
+def test_lifecycle_notification_dispatch_happens_after_commit_and_hides_internal_context():
+    repository = BookingRepository({"accountId": "customer-1", "role": "customer"})
+    repository.committed = False
+
+    def commit_mutation(**kwargs):
+        repository.lifecycle_call = kwargs
+        repository.committed = True
+        return BookingMutationResult(
+            {"bookingId": "booking-1", "status": "pending", "version": 3},
+            {"eventType": "clarificationResponded", "recipientAccountId": "provider-1"},
+        )
+
+    repository.mutate_booking = commit_mutation
+
+    class RecordingNotifications:
+        def __init__(self):
+            self.calls = []
+
+        def notify_business_event(self, event_type, booking_id, recipient_account_id):
+            assert repository.committed
+            self.calls.append((event_type, booking_id, recipient_account_id))
+
+    notifications = RecordingNotifications()
+    service = BookingService(IdentityProvider(), repository, notifications)
+
+    result = service.mutate(
+        token="verified-token",
+        operation="clarification_respond",
+        booking_id="booking-1",
+        clarification_id="clarification-1",
+        key="key-1",
+        payload={"expectedVersion": 2, "text": "Fixed.", "mediaAssetIds": []},
+    )
+
+    assert result == {"bookingId": "booking-1", "status": "pending", "version": 3}
+    assert notifications.calls == [
+        ("clarificationResponded", "booking-1", "provider-1")
+    ]
+
+
+def test_lifecycle_notification_failure_does_not_fail_the_committed_command():
+    repository = BookingRepository({"accountId": "customer-1", "role": "customer"})
+    repository.mutate_booking = lambda **kwargs: BookingMutationResult(
+        {"bookingId": "booking-1", "status": "cancelled", "version": 4},
+        {"eventType": "bookingCancelled", "recipientAccountId": "provider-1"},
+    )
+
+    class FailingNotifications:
+        def notify_business_event(self, *args):
+            raise RuntimeError("FCM unavailable")
+
+    service = BookingService(IdentityProvider(), repository, FailingNotifications())
+
+    result = service.mutate(
+        token="verified-token",
+        operation="cancel",
+        booking_id="booking-1",
+        clarification_id=None,
+        key="key-2",
+        payload={"expectedVersion": 3, "reasonCode": "other"},
+    )
+
+    assert result == {"bookingId": "booking-1", "status": "cancelled", "version": 4}
