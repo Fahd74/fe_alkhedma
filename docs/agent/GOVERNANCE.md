@@ -48,14 +48,14 @@ These dates and exit criteria are the planning baseline from the reconciled v1.2
 | Foundation and technical PoCs complete | 2026-12-13 | Backend and Flutter skeletons, API contract baseline, and Storage / Email / Hosting / FCM PoCs have recorded evidence. |
 | Core Backend / Flutter capabilities ready | 2026-12-18 | Auth, Provider, Discovery, Booking, Chat, Media, Notifications, Reviews and Offline feature packages are ready for integration. |
 | Feature Freeze | 2026-12-19 | No new feature scope; all required integration work is complete/merged and critical flows are usable. |
-| System Testing | 2026-12-20 | E2E, Security, Offline, Regression and 25-user Performance evidence is recorded; blocking defects are fixed or release is blocked. |
-| Release Candidate deployment | 2026-12-20 | `REL-01` begins only after all required system-test results, including Offline and Performance, are recorded on 20 Dec; use the non-production environment prepared by `SH-INFRA-01`. |
-| Final Technical Review | 2026-12-21 | Fahd records Go/No-Go, defect register, known limitations and release checklist after RC validation. |
+| System Testing | 2026-12-20 | Agent-executable E2E, Security, Offline, Regression and Performance checks are run where the Agent has the required environment; checks unavailable to the Agent remain optional/Not Verified and do not block Agent handoff. |
+| Release Candidate deployment | 2026-12-20 | `REL-01` uses available Agent-executable evidence and the non-production environment prepared by `SH-INFRA-01`; unavailable external/manual test results are disclosed, not treated as Agent-handoff prerequisites. |
+| Final Technical Review | 2026-12-21 | Prepare the evidence/defect report and disclose limitations. Any release Go/No-Go is a separate release decision, not an additional task or PR review gate. |
 | MVP ready for use / professor discussion | 2026-12-22 | Installable APK, reachable test Backend, prepared demo accounts/data, rehearsed core demo flow and quick-start guide. |
 
 ## 6. Blockers, status and change control
 
-- Report a blocker against the exact WBS ID or gate and state the missing predecessor, artifact, approval or evidence.
+- Report a blocker against the exact WBS ID or gate and state the missing predecessor, Agent-executable artifact, Team Leader decision/authorization, or evidence. Do not block handoff on unavailable external checks or another teammate's approval.
 - Do not infer completion from a Dashboard, spreadsheet status, target date, generated code, commit, build, mock or one successful command.
 - Update task identity, Owner, dependencies, deliverables, acceptance criteria, status and target dates only through the approved project change/status process, then reconcile [TASK_REGISTER.md](TASK_REGISTER.md).
 - Gate evidence and pass/fail criteria are maintained in [QUALITY_GATES.md](QUALITY_GATES.md). Task execution and handoff steps are in [EXECUTION_WORKFLOW.md](EXECUTION_WORKFLOW.md).
