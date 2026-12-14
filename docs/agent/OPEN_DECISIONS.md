@@ -75,16 +75,16 @@
 | Fares | `BE-BOOK-01`, `BE-BOOK-02`, `BE-BOOK-03`, `BE-REV-01` |
 | Omnia (Flutter consumer alignment) | `SH-API-02` |
 
-**Known endpoint-detail topics for owner review**
+**Capability implementation and Agent-executable validation topics**
 
-- Auth / Accounts (Ramez): endpoint DTOs and public errors/validation; account/profile projections, writable fields and field-level authorization; confirm registration request aligns with Architecture §17.13.
-- Provider Management / Discovery (Amir): field validation and error mapping; per-list filters, ordering/tie-breakers, cursor behavior and whether every reference-data list needs pagination; Provider/Media boundary.
-- Booking / Negotiation / Lifecycle (Fares): request/response fields and validation for each command; operation-specific error codes and authorization; idempotency-required command coverage; active/history/schedule/offer/clarification/proposal ordering and page behavior. Booking expectedVersion rules are shared and already documented, but command coverage needs owner confirmation.
-- Chat (Ramez): send/read payload validation, Accepted/participant eligibility, cursor ordering and limits, and explicit confirmation that Chat is an independent Aggregate without Booking `expectedVersion`.
-- Reviews (Fares): publish/reply/list DTOs, eligibility and error mapping, review ordering/pagination, and independent duplicate-protection semantics.
-- Shared Media / Devices (Amir / Ramez): upload-session and completion DTO validation, failure mapping, deletion semantics, device token registration/deactivation fields and retry/idempotency requirements.
+- Auth / Accounts: endpoint DTOs and public errors/validation; account/profile projections, writable fields and field-level authorization; verify registration request alignment with Architecture §17.13.
+- Provider Management / Discovery: field validation and error mapping; per-list filters, ordering/tie-breakers, cursor behavior and pagination; Provider/Media boundary.
+- Booking / Negotiation / Lifecycle: request/response fields and validation for each command; operation-specific error codes and authorization; idempotency-required command coverage; active/history/schedule/offer/clarification/proposal ordering and page behavior. Booking expectedVersion rules are shared; validate command coverage in the implementation.
+- Chat: send/read payload validation, Accepted/participant eligibility, cursor ordering and limits, and the independent Chat Aggregate boundary without Booking `expectedVersion`.
+- Reviews: publish/reply/list DTOs, eligibility and error mapping, review ordering/pagination, and independent duplicate-protection semantics.
+- Shared Media / Devices: upload-session and completion DTO validation, failure mapping, deletion semantics, device token registration/deactivation fields and retry/idempotency requirements.
 
-Do not infer owner approval from PR existence, test success, or the current endpoint catalog. Add a dated owner decision/review link for each capability before closing TECH-01.
+The Agent inspects approved sources and implementation, runs applicable checks it can execute, and records assumptions or unresolved technical issues. No capability-owner, Flutter-consumer, database-owner or other teammate review/approval is requested or required. Escalate only a genuinely unresolved project-level decision to the Team Leader.
 
 **Agent instruction:** Do not invent DTOs or endpoint behavior where the contract is not frozen. Implement a dependent capability only after its required contract is available and accepted.
 
@@ -110,7 +110,7 @@ Do not infer owner approval from PR existence, test success, or the current endp
 
 - Review commit 6 and repeat the seed to confirm repeatability are deferred until after `POC-HOST-01`, at Fahd's request.
 - Final implementation field catalogue and comparison of the deployed index definitions against the approved manifest still need explicit closure evidence.
-- Amir, the `SH-DB-01` Owner, must review the task evidence and decide acceptance. This evidence update does not mark the WBS task accepted or close the database/query gate.
+- Amir remains the `SH-DB-01` task Owner and completes the task's final handoff/PR submission when his assigned work is complete. No separate review or approval from Amir is required for another contributor's PR; the Team Leader reviews only PRs authored by other members. This evidence update does not itself mark the WBS task accepted or close the database/query gate.
 
 **Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task.
 
@@ -209,6 +209,8 @@ Do not treat the selected design as already implemented. Do not auto-submit draf
 
 ## 7. NOT TESTED — system, device and release evidence
 
+**Agent workflow rule:** A test/review is mandatory for Agent completion only when the Agent can and does execute it with available tools, permissions and environment. Any check the Agent does not execute—including external E2E platforms, physical-device/manual checks, unavailable performance environments, CI/CD and provider-side checks—is optional/non-blocking for Agent handoff. Keep its status Not Run/Not Verified; never mark it Passed. This does not prove a quality gate or release readiness.
+
 ### TEST-01 — 25-user performance report
 
 | Field | Current record |
@@ -251,8 +253,8 @@ These source-snapshot statuses are not live assertions; confirm current artifact
 
 | WBS | Current responsibility | Remaining evidence |
 |---|---|---|
-| `REL-01` | Owner: Amir | Release candidate Backend deployment, HTTPS health/log checks, environment config, secrets safety, rollback/redeploy notes; only after required test results are recorded. |
-| `REVIEW-01` | Owner: Fahd | Final defect register, explicit exceptions/non-blocking dispositions, evidence review, scope/no-billing check, human Go/No-Go. |
+| `REL-01` | Owner: Amir | Release candidate Backend deployment, HTTPS health/log checks, environment config, secrets safety and rollback/redeploy notes, based on actions/evidence the Agent can actually execute. Unavailable external test reports are optional/non-blocking for Agent handoff. |
+| `REVIEW-01` | Owner: Fahd | Agent-prepared defect/readiness report, explicit exceptions and unverified checks, scope/no-billing check. Any release Go/No-Go is separate from task/PR acceptance and is not an additional review gate. |
 | `READY-01` | Owner: Omnia | Installable APK/build ID, reachable test Backend, prepared Customer/Provider demo accounts/data, setup/run guide, rehearsed core journey, known limitations. |
 
 No task in this table is complete merely because its target date passed.
