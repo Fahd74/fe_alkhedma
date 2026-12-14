@@ -9,7 +9,7 @@
 
 ## 1. Gate policy
 
-A gate is a mandatory prerequisite, not a calendar milestone or a checklist that can be waived by an Agent.
+A gate defines technical evidence and readiness boundaries; it is not a human approval step. In the Agent workflow, only applicable checks the Agent can actually execute are mandatory for Agent completion and PR handoff. Checks not executed by the Agent are optional/non-blocking and remain Not Run/Not Verified. This does not authorize bypassing a technical security/architecture guardrail or claiming a gate is satisfied without its evidence.
 
 - Agent workflow completion depends on the Agent-executable checks and evidence. External CI/CD, E2E, physical-device/manual checks, provider-side checks, and third-party reviews that the Agent cannot execute are not mandatory and do not block task handoff. The only required human review is the Team Leader's PR review for PRs authored by other team members.
 - A planned task, configuration file, generated test, mock, local build, Git commit, or target date is not proof that a gate passed.
@@ -53,7 +53,7 @@ A WBS task does not become Done merely because its target date passed or code wa
 - Authentication/authorization expectation and resource ownership/eligibility rules.
 - Mutation semantics, including `Idempotency-Key` and Booking `expectedVersion` where applicable.
 - OpenAPI document, representative request/response examples, and contract tests.
-- Approval / owner record for the contract freeze.
+- No approval or owner sign-off record is required; retain the frozen contract, OpenAPI, examples and Agent-executable validation evidence.
 
 ### Shared API decisions already approved
 
@@ -306,38 +306,40 @@ Test at least:
 
 **Related WBS:** `REL-01` (Owner: Amir), `REVIEW-01` (Owner: Fahd), `READY-01` (Owner: Omnia).
 
-### Before `REL-01`
+### Agent workflow completion and `REL-01`
 
-Record and run the relevant checks the Agent can execute for the task. TEST-PERF, TEST-REG, TEST-E2E, CI/CD, physical-device, manual, and provider-side checks that the Agent cannot execute are optional and must not block Agent task completion or PR handoff. If they are not run, disclose them as Not Run/Not Verified; never claim success. Use a non-production environment for any check that is actually run.
+- The Agent runs the applicable checks it can execute with the available repository, tools, permissions, test data and non-production environment.
+- TEST-PERF, TEST-REG, TEST-E2E, external CI/CD, physical-device/manual and provider-side checks that the Agent cannot execute are optional/non-blocking for Agent completion and PR handoff.
+- Record unexecuted checks as Not Run / Not Available / Not Verified with the reason. Never claim they passed or fabricate evidence.
+- Use a non-production environment for any check the Agent actually runs. Do not perform deployments or privileged live operations without the required explicit authorization.
 
-### Release Candidate exit evidence
+### Available Release Candidate evidence
 
-- Reachable HTTPS Backend and passed health/log checks.
-- Documented environment/configuration, secrets handling, and rollback/redeploy notes.
-- Build/backend identifiers and deployment evidence.
+- Record reachable HTTPS Backend and health/log results only when the Agent actually performs the authorized check.
+- Document environment/configuration, secrets handling and rollback/redeploy notes from available evidence.
+- Record build/backend identifiers and deployment evidence only when verified.
 - No committed secrets.
-- Reports for checks actually executed by the Agent are available with exact results. Non-Agent-executable test reports are not mandatory release-candidate prerequisites under this Agent workflow policy; list their absence as a limitation.
+- Non-Agent-executable test reports are not mandatory Agent-handoff prerequisites. Their absence is a disclosed limitation, not a Passed result or proof of release readiness.
 
-### Final Go/No-Go — `REVIEW-01`
+### Final evidence report — `REVIEW-01`
 
-- No unresolved critical/high defects.
-- All exceptions and non-blocking defects are explicit, with Owner and disposition.
-- Review the Agent-executable security/offline evidence and disclose any unavailable E2E, performance, regression, or device verification as unverified; do not create an additional human review/approval gate.
-- Scope still matches SRS v2.1 and Scope Baseline v1.1.
-- No Firebase Blaze/Billing dependency.
-- Fahd records the final human Go/No-Go decision.
+- Prepare the defect/readiness report from evidence actually available to the Agent.
+- List critical/high defects, exceptions and non-blocking issues with their status and disposition; do not infer that none exist when the relevant checks were not run.
+- Disclose unavailable E2E, performance, regression, physical-device or external validation as Not Run/Not Verified.
+- Confirm scope against SRS v2.1 and Scope Baseline v1.1; confirm no Firebase Blaze/Billing dependency.
+- Any release Go/No-Go is a separate release decision, not an additional human review or Agent-handoff approval gate.
 
 ### Usable MVP handoff — `READY-01`
 
-The intended handoff includes:
+The intended handoff includes available evidence for:
 - Installable APK and build/version identifier.
 - Reachable test Backend and health check.
 - Prepared Customer/Provider demo accounts and seeded data, transferred securely.
-- Rehearsed core journey: registration/login → Provider setup → Discovery → Booking/offer → negotiation/clarification → Accepted → chat → completion → review.
+- Core journey evidence where the Agent can execute it; otherwise disclose the unverified portions.
 - Test reports and known limitations.
 - Setup/run quick guide and deployment/restart/rollback information.
 
-A successful build alone is not a usable MVP handoff.
+A successful build alone is not a usable MVP handoff; equally, unavailable external checks do not block the Agent's own task/PR handoff.
 
 ## 11. Evidence format
 
@@ -362,7 +364,9 @@ Use only these statuses:
 - Implemented — Not Verified
 - Verified — Evidence Available
 - Blocked
-- Accepted by Human Owner / Reviewer
+- Task acceptance: Accepted by Human Owner only after Agent-required work and handoff are complete and the Owner submits the PR.
+- PR review: Not Required (Team Leader-authored), Pending Team Leader Review, Changes Requested, Approved by Team Leader, or Merged.
+- Gate status: Not Satisfied, Partially Satisfied, Not Verified, or Gate Satisfied based on actual technical evidence only.
 
 ## 12. Source references
 
