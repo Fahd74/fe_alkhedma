@@ -144,7 +144,7 @@ Proceed if the task is sufficiently specified, prerequisites pass, and the work 
 - Keep Flask controllers thin and place invariants in the owning Domain/Application Service.
 - Use adapters for Firebase, FCM, email, storage and other infrastructure providers.
 - Do not bypass Backend for business writes.
-- Do not change API/data/security contracts or module ownership without the required human decision/review.
+- Do not change API/data/security contracts or module ownership without documenting the impact. Escalate only genuinely unresolved project decisions to the Team Leader; do not seek approval from other team members.
 - Do not add deferred/Production-only scope.
 - Keep secrets and private user data out of source control and logs.
 
@@ -186,16 +186,16 @@ After implementation, verification and diff review:
 - Stage only files belonging to this WBS task; inspect the staged diff before creating a focused commit. Use `<type>(<WBS-ID>): <summary>` for the commit message.
 - Push the task branch to GitHub and open one PR targeting `main`. The PR title must identify the WBS ID. Its description must include the Owner, scope summary, acceptance-criteria mapping, test commands/results, manual/device evidence, and unresolved limitations.
 - Request GitHub reviewer `Fahd74` on every WBS task PR authored by another team member and verify the request. A Fahd-authored PR requires no reviewer or separate PR approval.
-- If all mandatory automated checks are complete and pass, open the PR ready for review. If implementation is shareable but required verification is still outstanding, use a Draft PR and clearly mark the missing evidence; do not claim Verified or Accepted.
+- Open the PR when the Agent's own implementation, self-review, and executable checks are complete. External or otherwise non-Agent-executable checks may be listed as optional/unverified limitations; they do not require a Draft PR or block handoff. Never claim unrun checks passed.
 - If GitHub CLI/integration access, branch push permission, or a required reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
-- The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Human contributors must not approve or merge their own PRs, except Fahd (`Fahd74`), who alone may approve and merge his own PRs. Keep other contributors' PRs open for Fahd's review and approval; this exception does not waive any separately required human decision or quality/security gate.
+- The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Fahd (`Fahd74`) may approve and merge his own PRs without a second reviewer. Other contributors' PRs remain open for Fahd's review; no other team-member approval is required.
 
 ### Stage 7 — Human review and acceptance
 
-- The task Owner reviews the implementation and evidence against the `TASK_REGISTER.md` acceptance criteria and responds to findings.
+- The task Owner completes the final handoff and submits the PR after the Agent's required work is complete. This is not an additional peer-review gate.
 - The first-task handoff records the read-only GitHub preflight result; successful push, PR creation, and the applicable reviewer-request result are recorded separately as operational verification. Record a Fahd-authored PR's reviewer request as Not required.
 - Fahd (`Fahd74`) reviews every other contributor's task PR; cross-module and security-sensitive changes receive appropriate scrutiny from him. Fahd-authored PRs require no separate reviewer or PR review.
-- The Owner resolves review findings on the same task branch, pushes the fixes, reruns affected checks, and updates the PR. Do not create a second PR for the same WBS task unless the Owner explicitly directs it.
+- For a non-Leader-authored PR, the Owner/Agent addresses Fahd's PR review findings on the same task branch, reruns affected Agent-executable checks, and updates the PR. Do not create a second PR for the same WBS task unless explicitly directed.
 - No alternate reviewer is required when Fahd authored the PR. The Agent must not self-approve or approve/merge a PR on behalf of a human. No other team-member review is required.
 - Update `TASK_REGISTER.md` only through the approved human ownership/status process and only when evidence supports the change.
 
@@ -239,9 +239,9 @@ Do not generalize the framework direct-commit permission to ordinary WBS impleme
 - One Owner per WBS task; no Buddy/shared ownership assignment.
 - Team members report blockers against the exact dependency/WBS/gate promptly.
 - Fahd is Technical Lead and the requested GitHub reviewer (`Fahd74`) on every WBS task PR authored by another member; cross-module and security changes require particular technical scrutiny from him. His own PRs do not require a separate PR reviewer.
-- The Owner remains responsible for accepting their assigned work. A commit or open PR does not equal acceptance; the PR remains open pending human review.
+- The Owner is responsible for final handoff of the assigned work. A non-Leader-authored PR remains pending the Team Leader's review; a Leader-authored PR has no separate review requirement.
 - Ask for a Project Owner decision when product scope, an unresolved policy, or a cross-source conflict affects implementation.
-- Ask for Technical Lead review when a solution changes architecture, module ownership, shared contracts, database/security boundaries or shared infrastructure.
+- Do not request a separate technical sign-off for architecture, module ownership, shared contracts, database/security boundaries, or shared infrastructure. Escalate a genuinely unresolved project-level decision to the Team Leader; the Team Leader's PR review remains the only required review.
 - Never silently change WBS ownership, dependencies, acceptance criteria, scope, architecture or authorization boundaries.
 
 ### 6.1 Blocker report
@@ -254,7 +254,7 @@ Every blocker report should contain:
 - Relevant source section / API / module / file.
 - Implementation or acceptance impact.
 - Safe independent work that can continue.
-- Exact human decision/review needed.
+- Exact Team Leader decision/authorization needed, if any.
 
 Do not use vague labels such as "blocked by backend" without identifying the exact contract or prerequisite.
 
