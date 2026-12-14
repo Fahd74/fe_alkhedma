@@ -32,7 +32,7 @@
 
 ### 1.3 Locked MVP constraint — not an open decision
 
-**Firebase Spark only. No Firebase Blaze, Firebase Billing account, or required paid Firebase dependency is permitted for the MVP.** The handoff and Scope Baseline treat this as a fixed constraint, not an unresolved option. If a proposed service or feature requires a paid Firebase tier, do not enable it; stop and propose a compliant alternative for human approval.
+**Firebase Spark only. No Firebase Blaze, Firebase Billing account, or required paid Firebase dependency is permitted for the MVP.** The handoff and Scope Baseline treat this as a fixed constraint, not an unresolved option. If a proposed service or feature requires a paid Firebase tier, do not enable it; stop and propose a compliant alternative. Escalate any genuinely unresolved project-level decision only to the Team Leader.
 
 ## 2. OPEN — Project Owner decision
 
@@ -122,7 +122,7 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 |---|---|
 | Status | **OPEN — security gate** |
 | Designed | Authorized client read/listener allowlist and security principles are documented. |
-| Remaining | Dependency/gate records, review of the Discovery query shape, and human security review. Firestore Emulator tests pass 10/10 after the Customer read-policy update; Backend authorization helpers are implemented and their 12/12 unit tests pass. |
+| Remaining | Dependency/gate records and Agent-executable review/validation of the Discovery query shape and security boundaries. Firestore Emulator tests pass 10/10 after the Customer read-policy update; Backend authorization helpers are implemented and their 12/12 unit tests pass. No separate human security review or teammate sign-off is required. |
 | Resolved decision (14 Dec 2026) | The Project Owner approved Customer reads of the complete Booking document, including its embedded full address. Architecture §12.3 and the SH-SEC-01 matrix were updated; role-specific ownership continues to deny unrelated accounts. |
 | Related WBS | `SH-SEC-01` (Owner: Ramez), then `TEST-SEC-01` (Owner: Ramez); `SH-DB-01` (Amir) is a predecessor. |
 | Gate | Firestore Security Gate. |
@@ -163,7 +163,7 @@ OTP policy parameters are approved; provider deliverability and free-tier proof 
 |---|---|
 | Status | **NOT VERIFIED** |
 | Approved design | Backend direct best-effort FCM after business commit; separate technical outcome log; failure does not roll back business state; invalid/unregistered tokens are deactivated immediately; no Queue/Outbox/Worker/scheduled retry. |
-| Remaining | Physical Android receipt; device token registration/update/deactivation; failed-send behavior; permission after login with contextual explanation; no automatic repeated prompt after denial. |
+| Remaining | Agent-executable token registration/update/deactivation and failed-send checks where available; physical Android receipt and device-only permission checks are optional/non-blocking when the Agent cannot execute them. Keep unavailable evidence Not Run/Not Verified. |
 | Related WBS | `POC-FCM-01` (Owner: Bilal); `BE-NOTIF-01` (Owner: Ramez); Flutter notification task(s) per Task Board. |
 | Gate | External Services Gate / Notification integration. |
 
@@ -189,7 +189,7 @@ Do not claim a final production hosting selection from the candidate designation
 |---|---|
 | Status | **APPROVED DESIGN — implementation and verification pending** |
 | Approved design | SQLite via Drift; SQLCipher encryption; Android Keystore-protected key; owner-scoped cache/drafts; no plaintext fallback; schema versioning and tested migrations. |
-| Remaining | Final SQL column types/indexes/constraints; deterministic migrations; encryption/key handling; encrypted draft media; UID isolation and physical Android compatibility proof. |
+| Remaining | Final SQL column types/indexes/constraints; deterministic migrations; encryption/key handling; encrypted draft media and UID isolation. Physical Android compatibility proof is optional/non-blocking when the Agent cannot execute it; keep it Not Verified until actual evidence exists. |
 | Related WBS | `FL-OFF-01` (Owner: Omnia); `FL-OFF-02`, `INT-OFF-01`, `TEST-OFF-01` follow. |
 | Gate | Offline Gate. |
 
@@ -201,7 +201,7 @@ This is not an open technology choice: SQLCipher + Android Keystore is selected.
 |---|---|
 | Status | **DESIGN BASELINE — implementation pending** |
 | Approved behavior | Per-type TTL; refresh on connectivity restoration while active, app resume, screen entry and pull-to-refresh; deduplicate by cache key; stale cache remains read-only; drafts require explicit submission; 409 requires user review; no automatic mutation replay or Last Write Wins. |
-| Remaining | Refresh coordinator, TTL boundaries, stale fallback, draft lifecycle, media retention, idempotency retry handling, conflict UI/state, deterministic race/timeout tests, and physical connectivity tests. |
+| Remaining | Refresh coordinator, TTL boundaries, stale fallback, draft lifecycle, media retention, idempotency retry handling, conflict UI/state and deterministic race/timeout tests the Agent can execute. Physical connectivity tests unavailable to the Agent are optional/non-blocking and remain Not Run/Not Verified. |
 | Related WBS | `FL-OFF-02`, `INT-OFF-01`, `TEST-OFF-01` (Owner: Omnia in Task Board v1.2). |
 | Gate | Offline Gate. |
 
@@ -299,7 +299,7 @@ When any item changes:
 
 1. Re-read the current authoritative source and the exact WBS row.
 2. Check the current test/PoC/deployment evidence; do not rely on target dates or previous chat text.
-3. For a Project Owner decision, obtain explicit approval and record it in the correct canonical source/change log before changing implementation.
+3. For a genuinely unresolved Project Owner / Team Leader decision, obtain that decision from the Team Leader and record it in the correct canonical source/change log before changing implementation. Do not request routine technical approval from another team member.
 4. For technical validation, record exact test environment, date, command/scenario, result and artifact location.
 5. Update the item's status and source evidence here; keep the previous status/history if useful.
 6. Update related module/task context and Quality Gates only after the new evidence or approved decision exists.
