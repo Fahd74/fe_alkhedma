@@ -7,7 +7,12 @@ import pytest
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
-from alkhedma_backend.application.booking import BookingConflict, BookingNotFound, BookingValidationError
+from alkhedma_backend.application.booking import (
+    BookingConflict,
+    BookingForbidden,
+    BookingNotFound,
+    BookingValidationError,
+)
 from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
 from alkhedma_backend.modules.booking import firestore_booking
 from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
@@ -32,7 +37,7 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
     uid = f"booking-test-uid-{uuid.uuid4()}"
     customer_id = str(uuid.uuid4())
     provider_id = str(uuid.uuid4())
-    service_id = str(uuid.uuid4())
+    service_id = provider_id
     coverage_id = str(uuid.uuid4())
     refs = [
         db.collection("userAccounts").document(customer_id),
@@ -49,7 +54,12 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
     refs[3].set({"defaultAddress": {
         "governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Test Street", "buildingNumber": "10"
     }})
-    refs[4].set({"providerAccountId": provider_id, "serviceCategoryId": "cat-plumbing", "startingPricePiastres": 30000})
+    refs[4].set({
+        "providerServiceId": provider_id,
+        "providerAccountId": provider_id,
+        "serviceCategoryId": "cat-plumbing",
+        "startingPricePiastres": 45000,
+    })
     refs[5].set({"providerAccountId": provider_id, "governorateId": "gov-cairo"})
     refs[6].set({"workingDays": [1, 2, 3, 4, 5, 6, 7], "workingPeriods": [{"startTime": "00:00", "endTime": "23:59"}]})
 
@@ -60,7 +70,7 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
         "providerServiceId": service_id,
         "problemDescription": "Synthetic emulator booking",
         "mediaAssetIds": [],
-        "initialOffer": {"amountPiastres": 35000},
+        "initialOffer": {"amountPiastres": 50000},
         "requestedAppointmentAt": appointment,
     }
     principal = {"accountId": customer_id, "role": "customer"}
@@ -76,6 +86,8 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
     concurrent_idem_ref = db.collection("idempotencyRecords").document(
         idempotency._record_id("booking.create", uid, "concurrent-key")
     )
+    below_floor_idem_ref = None
+    invalid_mapping_idem_ref = None
     failure_ref = db.collection("bookings").document(f"atomic-failure-{uuid.uuid4()}")
     history_ref = db.collection("bookings").document(f"test-booking-history-{uuid.uuid4()}")
     schedule_ref = db.collection("bookings").document(f"test-booking-schedule-{uuid.uuid4()}")
@@ -98,7 +110,7 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
         assert booking["version"] == 1
         assert booking["participantAccountIds"] == [customer_id, provider_id]
         assert booking["serviceAddress"]["governorateId"] == "gov-cairo"
-        assert booking["providerServiceSnapshot"]["startingPriceSnapshot"] == 30000
+        assert booking["providerServiceSnapshot"]["startingPriceSnapshot"] == 45000
         assert len(list(booking_ref.collection("priceOffers").stream())) == 1
         assert len(list(booking_ref.collection("appointmentProposals").stream())) == 1
         assert repository.get_booking(account_id=customer_id, booking_id=first["bookingId"])["bookingId"] == first["bookingId"]
@@ -134,12 +146,55 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
         assert len(list(concurrent_booking_ref.collection("priceOffers").stream())) == 1
         assert len(list(concurrent_booking_ref.collection("appointmentProposals").stream())) == 1
 
+        below_floor_key = "below-provider-starting-price"
+        below_floor_idem_ref = db.collection("idempotencyRecords").document(
+            idempotency._record_id("booking.create", uid, below_floor_key)
+        )
+        with pytest.raises(BookingValidationError) as minimum_price_error:
+            repository.create_booking(
+                firebase_uid=uid,
+                principal=principal,
+                key=below_floor_key,
+                payload={**payload, "initialOffer": {"amountPiastres": 40000}},
+            )
+        assert minimum_price_error.value.field_errors["initialOffer.amountPiastres"] == [
+            "below_starting_price"
+        ]
+        assert not below_floor_idem_ref.get().exists
+
+        # Changes to the Provider's current records must not mutate Booking snapshots.
+        refs[4].update({"startingPricePiastres": 70000})
+        refs[3].update({"defaultAddress.street": "Changed after Booking creation"})
+        persisted_booking = repository.get_booking(account_id=customer_id, booking_id=first["bookingId"])
+        assert persisted_booking["startingPricePiastres"] == 45000
+        assert persisted_booking["serviceAddress"]["street"] == "Test Street"
+        assert booking_ref.get().to_dict()["providerServiceSnapshot"]["startingPriceSnapshot"] == 45000
+
+        refs[4].update({"providerServiceId": "mismatched-service-id"})
+        invalid_mapping_key = "invalid-provider-service-mapping"
+        invalid_mapping_idem_ref = db.collection("idempotencyRecords").document(
+            idempotency._record_id("booking.create", uid, invalid_mapping_key)
+        )
+        with pytest.raises(BookingConflict) as mapping_error:
+            repository.create_booking(
+                firebase_uid=uid,
+                principal=principal,
+                key=invalid_mapping_key,
+                payload=payload,
+            )
+        assert mapping_error.value.code == "PROVIDER_OR_SERVICE_UNAVAILABLE"
+        assert not invalid_mapping_idem_ref.get().exists
+
+        refs[0].update({"status": "pendingVerification"})
+        with pytest.raises(BookingForbidden):
+            repository.resolve_identity(uid)
+
         history_record = {
             "bookingId": history_ref.id, "customerAccountId": customer_id,
             "providerAccountId": provider_id, "participantAccountIds": [customer_id, provider_id],
             "providerServiceId": service_id, "status": "Completed", "version": 2,
             "problemDescription": "Synthetic history", "serviceAddress": refs[3].get().to_dict()["defaultAddress"],
-            "startingPricePiastres": 30000, "serviceAppointmentAt": appointment,
+            "startingPricePiastres": 45000, "serviceAppointmentAt": appointment,
             "createdAt": now, "updatedAt": now, "latestActivityAt": now,
         }
         schedule_record = {
@@ -201,3 +256,7 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
         idem_ref.delete()
         second_idem_ref.delete()
         concurrent_idem_ref.delete()
+        if below_floor_idem_ref is not None:
+            below_floor_idem_ref.delete()
+        if invalid_mapping_idem_ref is not None:
+            invalid_mapping_idem_ref.delete()

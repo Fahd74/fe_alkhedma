@@ -116,6 +116,15 @@ def validate_booking_create(body: object, *, now: datetime | None = None) -> dic
         if not isinstance(value, str) or not 1 <= len(value) <= 128:
             errors[name] = ["invalid_length"]
 
+    provider_id = body.get("providerId")
+    provider_service_id = body.get("providerServiceId")
+    if (
+        isinstance(provider_id, str)
+        and isinstance(provider_service_id, str)
+        and provider_service_id != provider_id
+    ):
+        errors["providerServiceId"] = ["must_match_provider_id"]
+
     description = body.get("problemDescription")
     if not isinstance(description, str) or not 1 <= len(description.strip()) <= 1000:
         errors["problemDescription"] = ["invalid_length"]

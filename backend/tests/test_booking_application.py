@@ -11,7 +11,7 @@ NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
 def valid_request(**changes):
     body = {
         "providerId": "provider-1",
-        "providerServiceId": "service-1",
+        "providerServiceId": "provider-1",
         "problemDescription": "The kitchen tap is leaking",
         "initialOffer": {"amountPiastres": 35000, "note": "Please call first"},
         "requestedAppointmentAt": "2026-12-14T10:30:00Z",
@@ -36,6 +36,7 @@ def test_booking_create_accepts_contract_request_and_normalizes_appointment_to_u
         ({"mediaAssetIds": ["asset-1", "asset-2"]}, "mediaAssetIds"),
         ({"mediaAssetIds": ["asset-1", "asset-1"]}, "mediaAssetIds"),
         ({"initialOffer": {"amountPiastres": 29999}}, "initialOffer.amountPiastres"),
+        ({"providerServiceId": "another-service"}, "providerServiceId"),
         ({"requestedAppointmentAt": "2026-12-14T10:30:15Z"}, "requestedAppointmentAt"),
         ({"requestedAppointmentAt": "2026-12-14T10:30:00"}, "requestedAppointmentAt"),
         ({"requestedAppointmentAt": "2026-12-14 10:30:00Z"}, "requestedAppointmentAt"),
