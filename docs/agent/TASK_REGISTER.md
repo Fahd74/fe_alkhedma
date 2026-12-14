@@ -113,7 +113,7 @@ High: Codex can scaffold the monorepo baseline, backend skeleton, .gitignore, .e
 **Planning target date:** 2026-12-10  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the SH-API-01 contract baseline through PRs #3/#15 and the later merged PR #20. PR #15 records the OpenAPI build, 6 contract tests, OpenAPI 3.1 validation, JSON Schema examples, and `git diff --check` as passed. Remaining work is Agent-executable DTO/field-validation/authorization validation and Flutter consumer implementation/alignment; no capability-owner or Flutter-consumer review/approval is required. The API Capability Gate remains open only for missing technical implementation or Agent-executable evidence.  
+**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the SH-API-01 contract baseline through PRs #3/#15 and the later merged PR #20. PR #15 records the OpenAPI build, 6 contract tests, OpenAPI 3.1 validation, JSON Schema examples, and `git diff --check` as passed. Remaining work is Agent-executable DTO/field-validation/authorization validation and Flutter consumer implementation/alignment; no capability-owner or Flutter-consumer review/approval is required. The API Capability Gate remains open only for missing technical implementation or Agent-executable evidence.
 **Evidence:** [PR #3](https://github.com/Fahd74/fe_alkhedma/pull/3), [PR #15](https://github.com/Fahd74/fe_alkhedma/pull/15), [PR #20](https://github.com/Fahd74/fe_alkhedma/pull/20).  
 **Start gate:** Start immediately — contract gate
 
@@ -1339,7 +1339,7 @@ High: Codex can automate repeatable emulator checks. Physical-device and real-ne
 **Human Owner:** Amir  
 **Size / Complexity:** L / 5 points  
 **Planning target date:** 2026-12-20  
-**Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)  
+**Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
 **Start gate:** Use the prepared non-production environment from SH-INFRA-01 and the results of applicable Agent-executable tests. External CI/CD, E2E-platform, performance, physical-device or manual checks the Agent cannot execute are optional/non-blocking for Agent handoff.
 
@@ -1365,7 +1365,7 @@ High: Codex can inspect pipeline, run available smoke tests and review diffs. Li
 **Human Owner:** Fahd  
 **Size / Complexity:** L / 5 points  
 **Planning target date:** 2026-12-21  
-**Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)  
+**Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
 **Start gate:** After available Agent-executable test evidence and Release Candidate evidence; unavailable external/manual checks do not block Agent handoff.
 
