@@ -1,3 +1,5 @@
+from datetime import datetime, timedelta, timezone
+
 from alkhedma_backend import create_app
 
 
@@ -20,6 +22,21 @@ class BookingService:
         self.schedule_month = month
         return [], {"nextCursor": None, "hasMore": False}
 
+    def list_offers(self, *, token, booking_id, limit, cursor):
+        self.offer_booking_id = booking_id
+        return [], {"nextCursor": None, "hasMore": False}
+
+    def list_appointment_proposals(self, *, token, booking_id, limit, cursor):
+        self.proposal_booking_id = booking_id
+        return [], {"nextCursor": None, "hasMore": False}
+
+    def negotiate(self, *, token, operation, booking_id, record_id, key, payload):
+        command = (operation, booking_id, record_id, key, payload)
+        self.commands = getattr(self, "commands", []) + [command]
+        if operation.endswith("create"):
+            return {"offerId": "offer-1", "status": "pending"}
+        return {"bookingId": booking_id, "status": "pending", "version": payload["expectedVersion"] + 1}
+
 
 def build_client(service=None):
     class TestConfig:
@@ -32,12 +49,13 @@ def build_client(service=None):
 
 
 def body():
+    requested_appointment = (datetime.now(timezone.utc) + timedelta(days=1)).replace(second=0, microsecond=0)
     return {
         "providerId": "provider-1",
         "providerServiceId": "service-1",
         "problemDescription": "A leaking tap",
         "initialOffer": {"amountPiastres": 35000},
-        "requestedAppointmentAt": "2026-12-14T10:30:00Z",
+        "requestedAppointmentAt": requested_appointment.isoformat().replace("+00:00", "Z"),
     }
 
 
@@ -95,3 +113,33 @@ def test_create_booking_rejects_missing_or_invalid_idempotency_key():
     )
     assert missing.status_code == 400
     assert invalid.status_code == 400
+
+
+def test_negotiation_routes_validate_and_pass_commands_to_the_service():
+    service = BookingService()
+    client = build_client(service)
+    headers = {
+        "Authorization": "Bearer token",
+        "Idempotency-Key": "3b4c5315-21cf-4e53-ae48-e5f65c6b2280",
+    }
+    listed = client.get("/api/v1/bookings/booking-1/offers?limit=5", headers=headers)
+    created = client.post(
+        "/api/v1/bookings/booking-1/offers",
+        json={"expectedVersion": 1, "amountPiastres": 35000}, headers=headers,
+    )
+    accepted = client.post(
+        "/api/v1/bookings/booking-1/appointment-proposals/proposal-1/accept",
+        json={"expectedVersion": 2}, headers=headers,
+    )
+    invalid = client.post(
+        "/api/v1/bookings/booking-1/offers",
+        json={"expectedVersion": 1, "amountPiastres": 12000}, headers=headers,
+    )
+
+    assert listed.status_code == 200 and service.offer_booking_id == "booking-1"
+    assert created.status_code == 201
+    assert service.commands[0][0] == "offer_create"
+    assert service.commands[0][4] == {"expectedVersion": 1, "amountPiastres": 35000}
+    assert accepted.status_code == 200
+    assert service.commands[1][0:3] == ("appointment_accept", "booking-1", "proposal-1")
+    assert invalid.status_code == 422

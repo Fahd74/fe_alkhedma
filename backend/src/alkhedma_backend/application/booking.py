@@ -91,6 +91,69 @@ class BookingService:
             principal=principal, month=month, limit=limit, cursor=cursor
         )
 
+    def list_offers(self, *, token: str, booking_id: str, limit: int, cursor: str | None):
+        _, principal = self._principal(token)
+        return self._repository.list_offers(
+            account_id=principal["accountId"], booking_id=booking_id, limit=limit, cursor=cursor
+        )
+
+    def list_appointment_proposals(self, *, token: str, booking_id: str, limit: int, cursor: str | None):
+        _, principal = self._principal(token)
+        return self._repository.list_appointment_proposals(
+            account_id=principal["accountId"], booking_id=booking_id, limit=limit, cursor=cursor
+        )
+
+    def negotiate(self, *, token: str, operation: str, booking_id: str,
+                  record_id: str | None, key: str, payload: dict) -> dict:
+        uid, principal = self._principal(token)
+        return self._repository.negotiate(
+            firebase_uid=uid, principal=principal, operation=operation, booking_id=booking_id,
+            record_id=record_id, key=key, payload=payload,
+        )
+
+
+def validate_negotiation_command(kind: str, body: object, *, now: datetime | None = None) -> dict:
+    if not isinstance(body, dict):
+        raise BookingValidationError({"body": ["invalid_object"]})
+    errors: dict[str, list[str]] = {}
+    if kind == "offer_create":
+        allowed = {"expectedVersion", "amountPiastres", "note"}
+        required = {"expectedVersion", "amountPiastres"}
+    elif kind == "appointment_create":
+        allowed = {"expectedVersion", "appointmentAt"}
+        required = allowed
+    else:
+        allowed = required = {"expectedVersion"}
+    if set(body) - allowed:
+        errors["body"] = ["unexpected_field"]
+    if required - set(body):
+        errors["body"] = ["missing_required_field"]
+    version = body.get("expectedVersion")
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        errors["expectedVersion"] = ["minimum_1"]
+    if kind == "offer_create":
+        amount = body.get("amountPiastres")
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 30000:
+            errors["amountPiastres"] = ["minimum_30000"]
+        if "note" in body and (not isinstance(body["note"], str) or len(body["note"]) > 500):
+            errors["note"] = ["invalid_length"]
+    if kind == "appointment_create":
+        appointment = _parse_rfc3339(body.get("appointmentAt"))
+        if appointment is None:
+            errors["appointmentAt"] = ["invalid_date_time"]
+        elif appointment <= _utc(now):
+            errors["appointmentAt"] = ["must_be_future"]
+    if errors:
+        raise BookingValidationError(errors)
+    command = {"expectedVersion": version}
+    if kind == "offer_create":
+        command["amountPiastres"] = body["amountPiastres"]
+        if "note" in body:
+            command["note"] = body["note"]
+    if kind == "appointment_create":
+        command["appointmentAt"] = appointment.astimezone(timezone.utc)
+    return command
+
 
 def validate_booking_create(body: object, *, now: datetime | None = None) -> dict:
     """Validate the frozen transport shape without trusting client identities."""

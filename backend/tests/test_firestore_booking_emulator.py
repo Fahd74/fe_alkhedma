@@ -4,6 +4,7 @@ import os
 import uuid
 
 import pytest
+from google.api_core.exceptions import AlreadyExists
 from google.auth.credentials import AnonymousCredentials
 from google.cloud import firestore
 
@@ -201,3 +202,368 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
         idem_ref.delete()
         second_idem_ref.delete()
         concurrent_idem_ref.delete()
+
+
+def test_booking_counteroffer_supersedes_pending_offer_and_is_idempotent():
+    project_id = "alkhedma-test"
+    db = firestore.Client(project=project_id, credentials=AnonymousCredentials())
+    idempotency = FirestoreIdempotencyStore(db, "booking-negotiation-emulator-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    customer_id = str(uuid.uuid4())
+    provider_id = str(uuid.uuid4())
+    firebase_uid = f"booking-negotiation-uid-{uuid.uuid4()}"
+    booking_ref = db.collection("bookings").document()
+    offer_ref = booking_ref.collection("priceOffers").document()
+    first_key = str(uuid.uuid4())
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "startingPricePiastres": 30000,
+        "status": "Pending",
+        "version": 1,
+        "createdAt": datetime.now(timezone.utc),
+        "updatedAt": datetime.now(timezone.utc),
+        "latestActivityAt": datetime.now(timezone.utc),
+    })
+    offer_ref.set({
+        "senderAccountId": customer_id,
+        "amountPiastres": 35000,
+        "status": "Pending",
+        "createdAt": datetime.now(timezone.utc),
+    })
+    principal = {"accountId": provider_id, "role": "provider"}
+    payload = {"expectedVersion": 1, "amountPiastres": 40000, "note": "Includes parts"}
+    args = {
+        "firebase_uid": firebase_uid,
+        "principal": principal,
+        "operation": "offer_create",
+        "booking_id": booking_ref.id,
+        "record_id": None,
+        "key": first_key,
+        "payload": payload,
+    }
+    idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.offer_create", firebase_uid, first_key)
+    )
+    try:
+        with pytest.raises(BookingConflict) as wrong_party:
+            repository.negotiate(
+                firebase_uid=f"customer-uid-{uuid.uuid4()}",
+                principal={"accountId": customer_id, "role": "customer"},
+                operation="offer_accept", booking_id=booking_ref.id,
+                record_id=offer_ref.id, key=str(uuid.uuid4()), payload={"expectedVersion": 1},
+            )
+        assert wrong_party.value.code == "STATE_CONFLICT"
+        created = repository.negotiate(**args)
+        replay = repository.negotiate(**args)
+        assert created == replay
+        assert created["senderRole"] == "provider"
+        assert created["status"] == "pending"
+        assert offer_ref.get().to_dict()["status"] == "Superseded"
+        assert booking_ref.get().to_dict()["version"] == 2
+        offers, pagination = repository.list_offers(
+            account_id=provider_id, booking_id=booking_ref.id, limit=10, cursor=None
+        )
+        assert [offer["status"] for offer in offers] == ["superseded", "pending"]
+        assert not pagination["hasMore"]
+        with pytest.raises(BookingConflict) as error:
+            repository.negotiate(
+                **{**args, "key": str(uuid.uuid4()), "payload": {**payload, "expectedVersion": 1}}
+            )
+        assert error.value.code == "VERSION_CONFLICT"
+    finally:
+        for child in booking_ref.collection("priceOffers").stream():
+            child.reference.delete()
+        for child in booking_ref.collection("appointmentProposals").stream():
+            child.reference.delete()
+        booking_ref.delete()
+        idem_ref.delete()
+
+
+def test_booking_appointment_counterproposal_supersedes_pending_and_keeps_history(monkeypatch):
+    monkeypatch.setattr(firestore_booking, "_provider_timezone", lambda: timezone(timedelta(hours=2)))
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"appointment-negotiation-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-appointment-emulator-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    booking_ref = db.collection("bookings").document()
+    initial_ref = booking_ref.collection("appointmentProposals").document()
+    schedule_ref = db.collection("providerWorkingSchedules").document(provider_id)
+    now = datetime.now(timezone.utc)
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "startingPricePiastres": 30000,
+        "status": "Pending",
+        "version": 1,
+        "createdAt": now,
+        "updatedAt": now,
+        "latestActivityAt": now,
+    })
+    initial_ref.set({
+        "proposedByAccountId": customer_id,
+        "requestedAppointmentAt": now + timedelta(days=2),
+        "status": "Pending",
+        "createdAt": now,
+    })
+    schedule_ref.set({
+        "workingDays": [1, 2, 3, 4, 5, 6, 7],
+        "workingPeriods": [{"startTime": "00:00", "endTime": "23:59"}],
+    })
+    key = str(uuid.uuid4())
+    payload = {"expectedVersion": 1, "appointmentAt": (now + timedelta(days=3)).replace(second=0, microsecond=0)}
+    idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.appointment_create", uid, key)
+    )
+    try:
+        result = repository.negotiate(
+            firebase_uid=uid,
+            principal={"accountId": provider_id, "role": "provider"},
+            operation="appointment_create",
+            booking_id=booking_ref.id,
+            record_id=None,
+            key=key,
+            payload=payload,
+        )
+        history, paging = repository.list_appointment_proposals(
+            account_id=customer_id, booking_id=booking_ref.id, limit=10, cursor=None
+        )
+        assert result["proposedByRole"] == "provider"
+        assert initial_ref.get().to_dict()["status"] == "Superseded"
+        assert [item["status"] for item in history] == ["superseded", "pending"]
+        assert not paging["hasMore"]
+        assert booking_ref.get().to_dict()["version"] == 2
+    finally:
+        for child in booking_ref.collection("appointmentProposals").stream():
+            child.reference.delete()
+        for child in booking_ref.collection("priceOffers").stream():
+            child.reference.delete()
+        booking_ref.delete()
+        schedule_ref.delete()
+        idem_ref.delete()
+
+
+def test_booking_acceptance_records_status_and_creates_chat_atomically():
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"booking-acceptance-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-acceptance-emulator-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    booking_ref = db.collection("bookings").document()
+    offer_ref = booking_ref.collection("priceOffers").document()
+    proposal_ref = booking_ref.collection("appointmentProposals").document()
+    now = datetime.now(timezone.utc)
+    appointment = now + timedelta(days=3)
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "startingPricePiastres": 30000,
+        "status": "Pending",
+        "version": 1,
+        "requestedAppointmentAt": appointment,
+        "serviceAppointmentAt": appointment,
+        "createdAt": now,
+        "updatedAt": now,
+        "latestActivityAt": now,
+    })
+    offer_ref.set({
+        "senderAccountId": customer_id, "amountPiastres": 35000,
+        "status": "Pending", "createdAt": now,
+    })
+    proposal_ref.set({
+        "proposedByAccountId": provider_id, "appointmentAt": appointment,
+        "status": "Pending", "createdAt": now,
+    })
+    provider_key = str(uuid.uuid4())
+    customer_key = str(uuid.uuid4())
+    provider_command = {
+        "firebase_uid": uid,
+        "principal": {"accountId": provider_id, "role": "provider"},
+        "operation": "offer_accept", "booking_id": booking_ref.id,
+        "record_id": offer_ref.id, "key": provider_key,
+        "payload": {"expectedVersion": 1},
+    }
+    customer_command = {
+        "firebase_uid": uid,
+        "principal": {"accountId": customer_id, "role": "customer"},
+        "operation": "appointment_accept", "booking_id": booking_ref.id,
+        "record_id": proposal_ref.id, "key": customer_key,
+        "payload": {"expectedVersion": 2},
+    }
+    provider_idem = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.offer_accept", uid, provider_key)
+    )
+    customer_idem = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.appointment_accept", uid, customer_key)
+    )
+    chat_ref = db.collection("bookingChats").document(booking_ref.id)
+    try:
+        pending = repository.negotiate(**provider_command)
+        assert pending["status"] == "pending"
+        assert booking_ref.get().to_dict()["agreedPricePiastres"] == 35000
+        assert not chat_ref.get().exists
+        assert list(booking_ref.collection("statusHistory").stream()) == []
+
+        accepted = repository.negotiate(**customer_command)
+        replay = repository.negotiate(**customer_command)
+        assert accepted == replay
+        assert accepted["status"] == "accepted"
+        assert accepted["agreedPricePiastres"] == 35000
+        assert accepted["confirmedAppointmentAt"] == appointment.isoformat().replace("+00:00", "Z")
+        assert chat_ref.get().exists
+        history = list(booking_ref.collection("statusHistory").stream())
+        assert len(history) == 1
+        assert history[0].to_dict() == {
+            "fromStatus": "Pending",
+            "toStatus": "Accepted",
+            "actorAccountId": customer_id,
+            "createdAt": history[0].to_dict()["createdAt"],
+        }
+        stored_booking = booking_ref.get().to_dict()
+        assert stored_booking["status"] == "Accepted"
+        assert stored_booking["version"] == 3
+        assert stored_booking["acceptedPriceOfferId"] == offer_ref.id
+    finally:
+        for collection in ("priceOffers", "appointmentProposals", "statusHistory"):
+            for child in booking_ref.collection(collection).stream():
+                child.reference.delete()
+        chat_ref.delete()
+        booking_ref.delete()
+        provider_idem.delete()
+        customer_idem.delete()
+
+
+def test_booking_acceptance_transaction_rolls_back_when_history_write_fails(monkeypatch):
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"booking-acceptance-rollback-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-acceptance-rollback-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    booking_ref = db.collection("bookings").document()
+    proposal_ref = booking_ref.collection("appointmentProposals").document()
+    history_ref = booking_ref.collection("statusHistory").document("occupied-history-record")
+    now = datetime.now(timezone.utc)
+    appointment = now + timedelta(days=3)
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "startingPricePiastres": 30000,
+        "agreedPricePiastres": 35000,
+        "acceptedPriceOfferId": "accepted-offer-1",
+        "status": "Pending",
+        "version": 4,
+        "serviceAppointmentAt": appointment,
+        "createdAt": now,
+        "updatedAt": now,
+        "latestActivityAt": now,
+    })
+    proposal_ref.set({
+        "proposedByAccountId": provider_id, "appointmentAt": appointment,
+        "status": "Pending", "createdAt": now,
+    })
+    history_ref.set({"occupied": True})
+    monkeypatch.setattr(repository, "_status_history_ref", lambda _booking_ref: history_ref)
+    key = str(uuid.uuid4())
+    idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.appointment_accept", uid, key)
+    )
+    try:
+        with pytest.raises(AlreadyExists):
+            repository.negotiate(
+                firebase_uid=uid,
+                principal={"accountId": customer_id, "role": "customer"},
+                operation="appointment_accept", booking_id=booking_ref.id,
+                record_id=proposal_ref.id, key=key, payload={"expectedVersion": 4},
+            )
+        assert booking_ref.get().to_dict()["status"] == "Pending"
+        assert booking_ref.get().to_dict()["version"] == 4
+        assert proposal_ref.get().to_dict()["status"] == "Pending"
+        assert not db.collection("bookingChats").document(booking_ref.id).get().exists
+        assert history_ref.get().to_dict() == {"occupied": True}
+        assert not idem_ref.get().exists
+    finally:
+        proposal_ref.delete()
+        history_ref.delete()
+        booking_ref.delete()
+        db.collection("bookingChats").document(booking_ref.id).delete()
+        idem_ref.delete()
+
+
+def test_rejecting_offer_and_declining_appointment_keep_booking_pending():
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"booking-decision-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-decision-emulator-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    booking_ref = db.collection("bookings").document()
+    offer_ref = booking_ref.collection("priceOffers").document()
+    proposal_ref = booking_ref.collection("appointmentProposals").document()
+    now = datetime.now(timezone.utc)
+    requested_at = now + timedelta(days=4)
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "startingPricePiastres": 30000,
+        "status": "Pending",
+        "version": 1,
+        "requestedAppointmentAt": requested_at,
+        "serviceAppointmentAt": requested_at,
+        "createdAt": now,
+        "updatedAt": now,
+        "latestActivityAt": now,
+    })
+    offer_ref.set({
+        "senderAccountId": customer_id, "amountPiastres": 35000,
+        "status": "Pending", "createdAt": now,
+    })
+    proposal_ref.set({
+        "proposedByAccountId": customer_id, "requestedAppointmentAt": requested_at,
+        "status": "Pending", "createdAt": now,
+    })
+    reject_key, decline_key = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency_refs = [
+        db.collection("idempotencyRecords").document(
+            idempotency._record_id("booking.offer_reject", uid, reject_key)
+        ),
+        db.collection("idempotencyRecords").document(
+            idempotency._record_id("booking.appointment_decline", uid, decline_key)
+        ),
+    ]
+    try:
+        repository.negotiate(
+            firebase_uid=uid,
+            principal={"accountId": provider_id, "role": "provider"},
+            operation="offer_reject", booking_id=booking_ref.id,
+            record_id=offer_ref.id, key=reject_key, payload={"expectedVersion": 1},
+        )
+        repository.negotiate(
+            firebase_uid=uid,
+            principal={"accountId": provider_id, "role": "provider"},
+            operation="appointment_decline", booking_id=booking_ref.id,
+            record_id=proposal_ref.id, key=decline_key, payload={"expectedVersion": 2},
+        )
+        stored = booking_ref.get().to_dict()
+        assert offer_ref.get().to_dict()["status"] == "Rejected"
+        assert proposal_ref.get().to_dict()["status"] == "Declined"
+        assert stored["status"] == "Pending"
+        assert stored["version"] == 3
+        assert stored["serviceAppointmentAt"] == requested_at
+        assert "confirmedAppointmentAt" not in stored
+        assert not db.collection("bookingChats").document(booking_ref.id).get().exists
+    finally:
+        offer_ref.delete()
+        proposal_ref.delete()
+        booking_ref.delete()
+        for ref in idempotency_refs:
+            ref.delete()

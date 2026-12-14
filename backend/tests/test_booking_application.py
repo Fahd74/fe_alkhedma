@@ -1,8 +1,12 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from alkhedma_backend.application.booking import BookingValidationError, validate_booking_create
+from alkhedma_backend.application.booking import (
+    BookingValidationError,
+    validate_booking_create,
+    validate_negotiation_command,
+)
 
 
 NOW = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
@@ -62,3 +66,32 @@ def test_booking_create_validates_explicit_service_address():
     with pytest.raises(BookingValidationError) as error:
         validate_booking_create(valid_request(serviceAddress={"governorateId": "gov-cairo"}), now=NOW)
     assert "serviceAddress" in error.value.field_errors
+
+
+def test_negotiation_commands_validate_expected_version_and_offer_fields():
+    assert validate_negotiation_command(
+        "offer_create", {"expectedVersion": 2, "amountPiastres": 35000, "note": "parts"}, now=NOW
+    ) == {"expectedVersion": 2, "amountPiastres": 35000, "note": "parts"}
+    for body in (
+        {"expectedVersion": True, "amountPiastres": 35000},
+        {"expectedVersion": 1, "amountPiastres": 29999},
+        {"expectedVersion": 1, "amountPiastres": 35000, "extra": "not allowed"},
+    ):
+        with pytest.raises(BookingValidationError):
+            validate_negotiation_command("offer_create", body, now=NOW)
+
+
+def test_appointment_proposal_command_requires_future_timestamp_and_minute_precision():
+    valid = (NOW + timedelta(days=2)).replace(second=0, microsecond=0)
+    command = validate_negotiation_command(
+        "appointment_create",
+        {"expectedVersion": 3, "appointmentAt": valid.isoformat().replace("+00:00", "Z")},
+        now=NOW,
+    )
+    assert command["appointmentAt"] == valid
+    with pytest.raises(BookingValidationError):
+        validate_negotiation_command(
+            "appointment_create",
+            {"expectedVersion": 3, "appointmentAt": NOW.isoformat().replace("+00:00", "Z")},
+            now=NOW,
+        )

@@ -304,6 +304,219 @@ class FirestoreBookingRepository:
             raise BookingNotFound()
         return _booking_to_api(booking)
 
+    def list_offers(self, *, account_id: str, booking_id: str, limit: int, cursor: str | None):
+        return self._list_negotiation_records(
+            account_id=account_id, booking_id=booking_id, kind="offers", limit=limit, cursor=cursor
+        )
+
+    def list_appointment_proposals(self, *, account_id: str, booking_id: str, limit: int, cursor: str | None):
+        return self._list_negotiation_records(
+            account_id=account_id, booking_id=booking_id, kind="appointment-proposals", limit=limit, cursor=cursor
+        )
+
+    def _list_negotiation_records(self, *, account_id: str, booking_id: str, kind: str,
+                                  limit: int, cursor: str | None):
+        booking_ref = self._db.collection(BOOKINGS).document(booking_id)
+        booking_snapshot = booking_ref.get()
+        if not booking_snapshot.exists:
+            raise BookingNotFound()
+        booking = booking_snapshot.to_dict() or {}
+        if account_id not in booking.get("participantAccountIds", []):
+            raise BookingNotFound()
+        collection_name = "priceOffers" if kind == "offers" else "appointmentProposals"
+        collection = booking_ref.collection(collection_name)
+        context = {"kind": kind, "bookingId": booking_id, "accountId": account_id}
+        query = collection.order_by("createdAt", direction=firestore.Query.ASCENDING)
+        if cursor:
+            document_id = self._decode_cursor(cursor, context)
+            snapshot = collection.document(document_id).get()
+            if not snapshot.exists:
+                raise BookingValidationError({"cursor": ["invalid_cursor"]})
+            query = query.start_after(snapshot)
+        documents = list(query.limit(limit + 1).stream())
+        has_more = len(documents) > limit
+        page = documents[:limit]
+        result = []
+        for snapshot in page:
+            value = snapshot.to_dict() or {}
+            if collection_name == "priceOffers":
+                result.append({
+                    "offerId": snapshot.id,
+                    "senderRole": "customer" if value.get("senderAccountId") == booking.get("customerAccountId") else "provider",
+                    "amountPiastres": value.get("amountPiastres"),
+                    "status": value.get("status", "Pending").casefold(),
+                    "createdAt": _iso(value.get("createdAt")),
+                    **({"note": value["note"]} if "note" in value else {}),
+                })
+            else:
+                proposer = value.get("proposedByAccountId")
+                appointment = value.get("appointmentAt", value.get("requestedAppointmentAt"))
+                result.append({
+                    "proposalId": snapshot.id,
+                    "proposedByRole": "customer" if proposer == booking.get("customerAccountId") else "provider",
+                    "appointmentAt": _iso(appointment),
+                    "status": value.get("status", "Pending").casefold(),
+                    "createdAt": _iso(value.get("createdAt")),
+                })
+        next_cursor = self._encode_cursor(page[-1].id, context) if has_more and page else None
+        return result, {"nextCursor": next_cursor, "hasMore": has_more}
+
+    def negotiate(self, *, firebase_uid: str, principal: dict, operation: str, booking_id: str,
+                  record_id: str | None, key: str, payload: dict) -> dict:
+        canonical = dict(payload)
+        for field in ("appointmentAt",):
+            if field in canonical:
+                canonical[field] = _iso(canonical[field])
+        now = datetime.now(timezone.utc)
+        state, response = self._idempotency.run_atomically(
+            scope=f"booking.{operation}", principal=firebase_uid, key=key, payload={
+                "bookingId": booking_id, "recordId": record_id, **canonical,
+            },
+            operation=lambda tx: self._negotiate_in_transaction(
+                tx, principal=principal, operation=operation, booking_id=booking_id,
+                record_id=record_id, payload=payload, now=now,
+            ),
+            now=now,
+        )
+        if state is IdempotencyState.PAYLOAD_MISMATCH:
+            raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
+        if state is IdempotencyState.IN_PROGRESS:
+            raise BookingConflict("STATE_CONFLICT")
+        if not isinstance(response, dict):
+            raise RuntimeError("Booking idempotency record has no response")
+        return response
+
+    def _negotiate_in_transaction(self, tx, *, principal: dict, operation: str, booking_id: str,
+                                  record_id: str | None, payload: dict, now: datetime) -> dict:
+        account_id = principal["accountId"]
+        role = principal["role"]
+        booking_ref = self._db.collection(BOOKINGS).document(booking_id)
+        booking_snapshot = booking_ref.get(transaction=tx)
+        if not booking_snapshot.exists:
+            raise BookingNotFound()
+        booking = booking_snapshot.to_dict() or {}
+        chat_ref = self._db.collection("bookingChats").document(booking_id)
+        chat_snapshot = chat_ref.get(transaction=tx)
+        if account_id not in booking.get("participantAccountIds", []):
+            raise BookingNotFound()
+        expected_role = "customer" if account_id == booking.get("customerAccountId") else "provider"
+        if role != expected_role:
+            raise BookingForbidden()
+        if booking.get("version") != payload["expectedVersion"]:
+            raise BookingConflict("VERSION_CONFLICT")
+
+        is_offer = operation.startswith("offer_")
+        collection_name = "priceOffers" if is_offer else "appointmentProposals"
+        collection = booking_ref.collection(collection_name)
+        item_ref = collection.document(record_id) if record_id else collection.document()
+        item_snapshot = item_ref.get(transaction=tx) if record_id else None
+        item = (item_snapshot.to_dict() or {}) if item_snapshot else {}
+        status = booking.get("status")
+        accepted_booking = status == "Accepted"
+        allowed_states = {"Pending", "Accepted"} if not is_offer else {"Pending"}
+        if status not in allowed_states or (is_offer and accepted_booking):
+            raise BookingConflict("STATE_CONFLICT")
+
+        changes = {}
+        result_record = None
+        actor_is_provider = role == "provider"
+        if operation in {"offer_create", "appointment_create"}:
+            if operation == "offer_create":
+                if booking.get("agreedPricePiastres") is not None:
+                    raise BookingConflict("STATE_CONFLICT")
+                if payload["amountPiastres"] < booking.get("startingPricePiastres", 30000):
+                    raise BookingValidationError({"amountPiastres": ["below_starting_price"]})
+                sender_field = "senderAccountId"
+                latest = list(collection.order_by("createdAt", direction=firestore.Query.DESCENDING).limit(1).stream(transaction=tx))
+                if latest:
+                    latest_value = latest[0].to_dict() or {}
+                    latest_sender = latest_value.get(sender_field)
+                    if latest_sender == account_id:
+                        raise BookingConflict("STATE_CONFLICT")
+                    if latest_value.get("status") == "Pending":
+                        tx.update(latest[0].reference, {"status": "Superseded"})
+                item = {
+                    "senderAccountId": account_id, "amountPiastres": payload["amountPiastres"],
+                    "status": "Pending", "createdAt": now,
+                }
+                if "note" in payload:
+                    item["note"] = payload["note"]
+                result_record = _offer_to_api(item_ref.id, item, booking)
+            else:
+                proposed_time = payload["appointmentAt"]
+                schedule_ref = self._db.collection(PROVIDER_SCHEDULES).document(booking["providerAccountId"])
+                schedule_snapshot = schedule_ref.get(transaction=tx)
+                schedule = schedule_snapshot.to_dict() or {}
+                self._validate_schedule(schedule, proposed_time, now)
+                pending = list(collection.where(filter=FieldFilter("status", "==", "Pending")).limit(1).stream(transaction=tx))
+                if pending:
+                    pending_value = pending[0].to_dict() or {}
+                    if pending_value.get("proposedByAccountId") == account_id:
+                        raise BookingConflict("STATE_CONFLICT")
+                    tx.update(pending[0].reference, {"status": "Superseded"})
+                item = {
+                    "proposedByAccountId": account_id, "appointmentAt": proposed_time,
+                    "status": "Pending", "createdAt": now,
+                }
+                result_record = _appointment_to_api(item_ref.id, item, booking)
+            # Once a Provider responds, initial booking inputs are no longer editable.
+            if actor_is_provider and booking.get("firstProviderResponseAt") is None:
+                changes["firstProviderResponseAt"] = now
+            tx.create(item_ref, item)
+        else:
+            if item_snapshot is None or not item_snapshot.exists or item.get("status") != "Pending":
+                raise BookingConflict("STATE_CONFLICT")
+            actor_field = "senderAccountId" if is_offer else "proposedByAccountId"
+            proposer_id = item.get(actor_field)
+            if proposer_id not in {booking.get("customerAccountId"), booking.get("providerAccountId")}:
+                raise BookingConflict("STATE_CONFLICT")
+            if proposer_id == account_id:
+                raise BookingConflict("STATE_CONFLICT")
+            decision = operation.rsplit("_", 1)[1]
+            if is_offer:
+                item_status = "Accepted" if decision == "accept" else "Rejected"
+                tx.update(item_ref, {"status": item_status})
+                if decision == "accept":
+                    changes["agreedPricePiastres"] = item["amountPiastres"]
+                    changes["acceptedPriceOfferId"] = item_ref.id
+            else:
+                item_status = "Accepted" if decision == "accept" else "Declined"
+                tx.update(item_ref, {"status": item_status})
+                if decision == "accept":
+                    appointment = item.get("appointmentAt", item.get("requestedAppointmentAt"))
+                    changes["confirmedAppointmentAt"] = appointment
+                    changes["serviceAppointmentAt"] = appointment
+            if actor_is_provider and booking.get("firstProviderResponseAt") is None:
+                changes["firstProviderResponseAt"] = now
+            result_record = _booking_to_api({**booking, **changes})
+
+        # A Booking becomes Accepted only after both independent agreements exist.
+        final_price = changes.get("agreedPricePiastres", booking.get("agreedPricePiastres"))
+        final_appointment = changes.get("confirmedAppointmentAt", booking.get("confirmedAppointmentAt"))
+        if status == "Pending" and final_price is not None and final_appointment is not None:
+            changes["status"] = "Accepted"
+            history_ref = self._status_history_ref(booking_ref)
+            tx.create(history_ref, {
+                "fromStatus": "Pending",
+                "toStatus": "Accepted",
+                "actorAccountId": account_id,
+                "createdAt": now,
+            })
+            if not chat_snapshot.exists:
+                tx.create(chat_ref, {})
+
+        changes["version"] = booking["version"] + 1
+        changes["updatedAt"] = now
+        changes["latestActivityAt"] = now
+        tx.update(booking_ref, changes)
+        if operation in {"offer_create", "appointment_create"}:
+            return result_record
+        return _booking_to_api({**booking, **changes})
+
+    @staticmethod
+    def _status_history_ref(booking_ref):
+        return booking_ref.collection("statusHistory").document()
+
     def list_active(self, *, principal: dict, limit: int, cursor: str | None) -> tuple[list[dict], dict]:
         account_id = principal["accountId"]
         if principal["role"] == "customer":
@@ -416,6 +629,29 @@ def _booking_to_api(booking: dict) -> dict:
     if booking.get("agreedPricePiastres") is not None:
         result["agreedPricePiastres"] = booking["agreedPricePiastres"]
     return result
+
+
+def _offer_to_api(offer_id: str, offer: dict, booking: dict) -> dict:
+    return {
+        "offerId": offer_id,
+        "senderRole": "customer" if offer.get("senderAccountId") == booking.get("customerAccountId") else "provider",
+        "amountPiastres": offer.get("amountPiastres"),
+        "status": offer.get("status", "Pending").casefold(),
+        "createdAt": _iso(offer.get("createdAt")),
+        **({"note": offer["note"]} if "note" in offer else {}),
+    }
+
+
+def _appointment_to_api(proposal_id: str, proposal: dict, booking: dict) -> dict:
+    proposer = proposal.get("proposedByAccountId")
+    appointment = proposal.get("appointmentAt", proposal.get("requestedAppointmentAt"))
+    return {
+        "proposalId": proposal_id,
+        "proposedByRole": "customer" if proposer == booking.get("customerAccountId") else "provider",
+        "appointmentAt": _iso(appointment),
+        "status": proposal.get("status", "Pending").casefold(),
+        "createdAt": _iso(proposal.get("createdAt")),
+    }
 
 
 def _iso(value: datetime) -> str:

@@ -5,7 +5,8 @@ import uuid
 
 import pytest
 import firebase_admin
-from firebase_admin import firestore
+from firebase_admin import credentials, firestore
+from google.auth.credentials import AnonymousCredentials
 
 from alkhedma_backend.application.provider_management import ProviderManagementService
 from alkhedma_backend.modules.provider_management.firestore_store import FirestoreProviderManagementStore
@@ -17,9 +18,15 @@ pytestmark = pytest.mark.skipif(
 )
 
 
+class _AnonymousEmulatorCredential(credentials.Base):
+    def get_credential(self):
+        return AnonymousCredentials()
+
+
 def test_provider_replacements_and_discovery_projection_are_atomic_in_emulator():
     project_id = os.environ.get("GOOGLE_CLOUD_PROJECT", "alkhedma-test")
     app = firebase_admin.initialize_app(
+        credential=_AnonymousEmulatorCredential(),
         options={"projectId": project_id}, name=f"provider-test-{uuid.uuid4().hex}"
     )
     db = firestore.client(app=app)
