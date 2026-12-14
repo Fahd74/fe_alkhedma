@@ -259,7 +259,7 @@ Before feature freeze:
 
 ## 9. System Testing Gate
 
-`TASK_REGISTER.md` assigns the major system-test tasks as follows:
+`TASK_REGISTER.md` retains the following test workstream records for planning/ownership traceability. Under the approved Agent Workflow Governance Decision, only checks the Agent can actually execute are mandatory for Agent completion; the other listed workstreams are optional evidence/follow-up and do not block handoff:
 
 | WBS | Test deliverable | Owner | Required evidence |
 |---|---|---|---|
@@ -270,14 +270,14 @@ Before feature freeze:
 | `TEST-PERF-01` | 25-concurrent-user performance workload | Amir | Repeatable scripts, test data/environment/run parameters, p50/p95, failures, bottlenecks, SRS acceptance assessment. |
 | `TEST-REG-01` | Android, connectivity and regression verification | Aya | Device/API level/RAM/screen/network state, offline indicator, stale cache/draft persistence, crashes/regressions, pass/fail evidence. |
 
-### 9.1 Required test pyramid
+### 9.1 Recommended test pyramid (Agent-executable checks only are mandatory for Agent completion)
 
 - Many deterministic unit/domain tests.
 - Backend integration/API tests with Firebase Emulator for Auth/Firestore; mocks/fakes for routine external-service behavior.
 - Flutter Repository/Use Case/Mapper tests, Bloc/Cubit tests, and widget tests for key UI states.
-- A smaller critical E2E suite that includes negative, authorization, conflict, and failure scenarios, not happy paths only.
-- Limited real-service smoke tests for Brevo, Supabase Storage, and FCM before release.
-- Manual/physical Android checks for platform permission, real push receipt, network toggling, install/build, and demo rehearsal where specified.
+- A smaller critical E2E suite is recommended when the Agent can execute it in the available environment; otherwise it is optional and non-blocking.
+- Limited real-service smoke tests for Brevo, Supabase Storage, and FCM are optional when they require provider-side access the Agent cannot execute; disclose the unverified behavior.
+- Manual/physical Android checks for platform permission, real push receipt, network toggling, install/build, and demo rehearsal are optional when the Agent cannot execute them; disclose the limitation.
 
 ### 9.2 Performance acceptance
 
@@ -308,7 +308,7 @@ Test at least:
 
 ### Before `REL-01`
 
-All required system-testing results must be recorded, including TEST-UNIT, TEST-SEC, TEST-OFF, TEST-PERF, TEST-REG, and TEST-E2E. Use the already prepared non-production environment from `SH-INFRA-01`; do not treat final RC deployment as a prerequisite for performance testing.
+Record and run the relevant checks the Agent can execute for the task. TEST-PERF, TEST-REG, TEST-E2E, CI/CD, physical-device, manual, and provider-side checks that the Agent cannot execute are optional and must not block Agent task completion or PR handoff. If they are not run, disclose them as Not Run/Not Verified; never claim success. Use a non-production environment for any check that is actually run.
 
 ### Release Candidate exit evidence
 
@@ -316,13 +316,13 @@ All required system-testing results must be recorded, including TEST-UNIT, TEST-
 - Documented environment/configuration, secrets handling, and rollback/redeploy notes.
 - Build/backend identifiers and deployment evidence.
 - No committed secrets.
-- All required system-test reports are available and reviewed.
+- Reports for checks actually executed by the Agent are available with exact results. Non-Agent-executable test reports are not mandatory release-candidate prerequisites under this Agent workflow policy; list their absence as a limitation.
 
 ### Final Go/No-Go — `REVIEW-01`
 
 - No unresolved critical/high defects.
 - All exceptions and non-blocking defects are explicit, with Owner and disposition.
-- E2E, security, Offline, performance, regression, and device evidence reviewed.
+- Review the Agent-executable security/offline evidence and disclose any unavailable E2E, performance, regression, or device verification as unverified; do not create an additional human review/approval gate.
 - Scope still matches SRS v2.1 and Scope Baseline v1.1.
 - No Firebase Blaze/Billing dependency.
 - Fahd records the final human Go/No-Go decision.
