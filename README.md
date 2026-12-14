@@ -1,20 +1,72 @@
-# fe_alkhedma
+# سوق الخدمات المنزلية
 
-A new Flutter project.
+تطبيق Flutter لمنصة سوق خدمات منزلية. نطاق التطبيق الحالي Android فقط، وواجهة المستخدم عربية باتجاه RTL. يستخدم التطبيق BLoC/Cubit لإدارة حالة الواجهة، وGoRouter للتنقل، وGetIt لحقن الاعتماديات.
 
-## Getting Started
+## Flutter app
 
-This project is a starting point for a Flutter application.
+### Project structure
 
-A few resources to get you started if this is your first Flutter project:
+```text
+lib/
+  core/
+    bloc/       # تطبيقات BlocObserver المشتركة
+    config/     # إعدادات وقت البناء
+    di/         # تسجيل الاعتماديات
+    network/    # عميل API والعقود والأخطاء المشتركة
+    router/     # مسارات التطبيق
+    storage/    # التخزين المحلي المشترك
+    theme/      # ربط رموز التصميم بـ ThemeData
+    tokens/     # الألوان والمسافات والطباعة والأبعاد
+    widgets/    # المكونات والحالات المشتركة
+  features/
+    <feature>/
+      application/ # Bloc/Cubit وحالات الواجهة وتنسيق الاستخدامات
+      data/        # المستودعات ومصادر البيانات وتحويل DTO
+      domain/      # النماذج والتحقق المساعد وحالات الاستخدام
+      presentation/ # الشاشات ومكونات الميزة
+```
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+هذا التقسيم يتبع طبقات التطبيق المعتمدة؛ لا تضع قواعد العمل أو التخزين أو طلبات الشبكة داخل بناء Widgets. يظل Backend هو المرجع للتحقق من العمليات وتفويضها.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+### Navigation and dependency injection
+
+- أضف مسارات التطبيق في `lib/core/router/app_router.dart`، وعرّف لكل مسار ثابتًا في `AppRoutes`.
+- يستخدم التطبيق مسارًا عربيًا عامًا عند تعذر فتح مسار، ولا يعرض تفاصيل الاستثناء للمستخدم.
+- سجّل الخدمات المشتركة في `lib/core/di/injection_container.dart`، ثم استخدم `sl<T>()` عند إنشاء Bloc/Cubit أو مستهلك الخدمة. اختر عمر التسجيل وفق عمر الاعتمادية.
+- هيّئ الاعتماديات قبل `runApp` من `main.dart`.
+
+### BLoC/Cubit and error-state conventions
+
+- يحتفظ كل Bloc/Cubit بحالة واضحة للتحميل والنجاح/البيانات والفراغ والتحقق والفشل، وبحالات عدم الاتصال/البيانات القديمة والتعارض عند انطباقها.
+- حوّل أخطاء `ApiException` إلى رسائل عربية مفهومة وحالات مناسبة؛ لا تعرض الاستثناء الخام أو تفاصيل تقنية للمستخدم.
+- استخدم `AppLoadingState` و`AppEmptyState` و`AppErrorState` من `lib/core/widgets/app_state_view.dart` للحالات المشتركة، مع ربط إعادة المحاولة بالفعل الذي يملكه Bloc/Cubit.
+- لا تعرض نجاح أي تغيير قبل تأكيد Backend. أخطاء `409` تحتاج عرض الحالة الحالية ومراجعة المستخدم، ولا تُعاد المحاولة تلقائيًا.
+- لا تسجل كلمات المرور أو رموز المصادقة أو محتوى الرسائل أو البيانات الشخصية. يطبع `AppBlocObserver` الأخطاء في وضع Debug فقط.
+
+### Environment configuration
+
+يقرأ `AppConfig` قيمًا غير سرية وقت البناء باستخدام `--dart-define`:
+
+```powershell
+flutter run --dart-define=APP_ENV=dev --dart-define="API_BASE_URL=<non-production-api-base-url>"
+```
+
+القيم الافتراضية هي `APP_ENV=dev` و`API_BASE_URL` فارغ. مرّر عنوان Backend خاصًا ببيئة التطوير أو الاختبار عند توفره. لا تضع كلمات مرور أو مفاتيح أو أسرارًا في `--dart-define`؛ القيم المضمّنة في التطبيق ليست مخزنًا آمنًا للأسرار.
+
+### Run and verify
+
+```powershell
+flutter pub get
+flutter analyze
+flutter test
+flutter build apk --debug
+```
+
+لتشغيل التطبيق على جهاز أو محاكي Android متصل:
+
+```powershell
+flutter run --dart-define=APP_ENV=dev --dart-define="API_BASE_URL=<non-production-api-base-url>"
+```
 
 ## Repository and workspace
 

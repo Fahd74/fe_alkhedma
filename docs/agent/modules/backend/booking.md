@@ -88,6 +88,7 @@ If any source data is stale or invalid, stop the command and require the Custome
 - Use CustomerDefaultAddress automatically unless the Customer selects a different Booking-specific Service Address.
 - The Booking-specific address is separate from CustomerDefaultAddress; later account-address changes must not rewrite the Booking snapshot.
 - The full service address is visible to the Provider participating in that Booking as soon as the request arrives.
+- The Customer who owns the Booking may also read the complete Booking document and its address snapshot; other accounts cannot read it.
 
 ### 3.3 Image rules
 

@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -6,12 +6,13 @@ import 'api_exceptions.dart';
 import 'api_models.dart';
 import 'auth_token_interceptor.dart';
 
-typedef HttpRequestExecutor = Future<HttpClientResponse> Function(
-  String method,
-  Uri uri,
-  Map<String, String> headers,
-  Object? body,
-);
+typedef HttpRequestExecutor =
+    Future<HttpClientResponse> Function(
+      String method,
+      Uri uri,
+      Map<String, String> headers,
+      Object? body,
+    );
 
 class ApiClient {
   final String baseUrl;
@@ -24,8 +25,8 @@ class ApiClient {
     AuthTokenInterceptor? authInterceptor,
     this.defaultTimeout = const Duration(seconds: 20),
     HttpRequestExecutor? executor,
-  })  : authInterceptor = authInterceptor ?? const AuthTokenInterceptor(),
-        _executor = executor;
+  }) : authInterceptor = authInterceptor ?? const AuthTokenInterceptor(),
+       _executor = executor;
 
   Future<dynamic> get(
     String path, {
@@ -85,10 +86,7 @@ class ApiClient {
     });
 
     return uri.replace(
-      queryParameters: {
-        ...uri.queryParameters,
-        ...filteredQuery,
-      },
+      queryParameters: {...uri.queryParameters, ...filteredQuery},
     );
   }
 
@@ -101,6 +99,7 @@ class ApiClient {
     final uri = _buildUri(path, options.queryParameters);
     final stableIdempotencyKey = options.idempotencyKey;
     final timeoutDuration = options.timeout ?? defaultTimeout;
+    final requestBody = _bodyWithExpectedVersion(body, options.expectedVersion);
 
     int attempt = 0;
     while (true) {
@@ -115,24 +114,28 @@ class ApiClient {
           headers['Idempotency-Key'] = stableIdempotencyKey;
         }
 
-        if (options.expectedVersion != null) {
-          headers['X-Expected-Version'] = options.expectedVersion.toString();
-        }
-
         final authedHeaders = await authInterceptor.attachAuthHeader(
           headers: headers,
           requiresAuth: options.requiresAuth,
         );
+        if (options.requiresAuth &&
+            !authedHeaders.containsKey('Authorization')) {
+          throw const ApiException(
+            message: 'يلزم تسجيل الدخول أو تجديد الجلسة',
+            statusCode: 401,
+            code: 'UNAUTHENTICATED',
+          );
+        }
 
-        final response = await _executeRequest(
+        final response = await _executeRequestAndReadBody(
           method,
           uri,
           authedHeaders,
-          body,
+          requestBody,
         ).timeout(timeoutDuration);
 
-        final rawBody = await utf8.decodeStream(response);
         final statusCode = response.statusCode;
+        final rawBody = response.body;
 
         if (statusCode >= 200 && statusCode < 300) {
           if (rawBody.trim().isEmpty) return null;
@@ -141,7 +144,7 @@ class ApiClient {
 
         throw _mapHttpError(statusCode, rawBody);
       } on TimeoutException {
-        if (attempt < options.maxRetries) {
+        if (method == 'GET' && attempt < options.maxRetries) {
           attempt++;
           continue;
         }
@@ -151,7 +154,7 @@ class ApiClient {
           isTimeout: true,
         );
       } on SocketException {
-        if (attempt < options.maxRetries) {
+        if (method == 'GET' && attempt < options.maxRetries) {
           attempt++;
           continue;
         }
@@ -199,6 +202,34 @@ class ApiClient {
     }
   }
 
+  Future<({int statusCode, String body})> _executeRequestAndReadBody(
+    String method,
+    Uri uri,
+    Map<String, String> headers,
+    Object? body,
+  ) async {
+    final response = await _executeRequest(method, uri, headers, body);
+    return (
+      statusCode: response.statusCode,
+      body: await utf8.decodeStream(response),
+    );
+  }
+
+  Object? _bodyWithExpectedVersion(Object? body, int? expectedVersion) {
+    if (expectedVersion == null) return body;
+    if (body == null) return {'expectedVersion': expectedVersion};
+    if (body is Map) {
+      return {
+        for (final entry in body.entries) entry.key.toString(): entry.value,
+        'expectedVersion': expectedVersion,
+      };
+    }
+    throw const ApiException(
+      message: 'بيانات الطلب غير صالحة',
+      code: 'INVALID_REQUEST',
+    );
+  }
+
   ApiException _mapHttpError(int statusCode, String rawBody) {
     Map<String, dynamic>? decoded;
     if (rawBody.trim().isNotEmpty) {
@@ -210,15 +241,24 @@ class ApiClient {
       } catch (_) {}
     }
 
-    final message = decoded?['message'] as String? ??
-        decoded?['error'] as String? ??
-        _defaultMessageForStatus(statusCode);
-    final code = decoded?['code'] as String?;
-    final fieldErrors = decoded?['errors'] is Map<String, dynamic>
-        ? decoded!['errors'] as Map<String, dynamic>
-        : decoded?['field_errors'] is Map<String, dynamic>
-            ? decoded!['field_errors'] as Map<String, dynamic>
-            : null;
+    final error = decoded?['error'];
+    final errorDetails = error is Map ? error['details'] : null;
+    final details = errorDetails is Map ? errorDetails : null;
+    final rawFieldErrors =
+        details?['fieldErrors'] ??
+        decoded?['errors'] ??
+        decoded?['field_errors'];
+    final fieldErrors = rawFieldErrors is Map
+        ? Map<String, dynamic>.from(rawFieldErrors)
+        : null;
+    final message = error is Map
+        ? _stringValue(error['message']) ?? _defaultMessageForStatus(statusCode)
+        : _stringValue(decoded?['message']) ??
+              (error is String ? error : null) ??
+              _defaultMessageForStatus(statusCode);
+    final code = error is Map
+        ? _stringValue(error['code'])
+        : _stringValue(decoded?['code']);
 
     return ApiException(
       message: message,
@@ -245,4 +285,6 @@ class ApiClient {
         return 'فشل تنفيذ الطلب (رمز الحالة: $statusCode)';
     }
   }
+
+  String? _stringValue(Object? value) => value is String ? value : null;
 }
