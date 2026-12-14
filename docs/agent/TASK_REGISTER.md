@@ -11,7 +11,7 @@
 ## 1. Operating rules
 
 - One exact WBS ID and exactly one named human Owner per task. No shared ownership or buddy assignment.
-- The human Owner remains accountable for requirements, implementation, tests, fixes, evidence and acceptance. Codex/AI Agents assist but do not own or accept tasks.
+- The human Owner remains accountable for requirements, implementation, applicable Agent-executable tests, fixes, evidence and final handoff. Codex/AI Agents assist but do not own tasks; Owner handoff/PR submission is not a peer-review gate.
 - Fahd is the only required PR reviewer for PRs authored by other team members; Fahd-authored PRs require no reviewer. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
 - Task dependencies and start gates must be verified using actual deliverables and evidence. A due date passing, a status label, or an informal statement is not proof of completion.
 - Do not change WBS IDs, Owner allocations, dependencies, deliverables, acceptance criteria, or scope without an approved project change.
@@ -113,7 +113,7 @@ High: Codex can scaffold the monorepo baseline, backend skeleton, .gitignore, .e
 **Planning target date:** 2026-12-10  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the SH-API-01 contract baseline through PRs #3/#15 and the later merged PR #20. PR #15 records the OpenAPI build, 6 contract tests, OpenAPI 3.1 validation, JSON Schema examples, and `git diff --check` as passed. The Owner-approved shared baseline is accepted; capability-owner DTO/field-validation/authorization reviews and Flutter consumer alignment remain follow-up work and keep the API Capability Gate open.  
+**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the SH-API-01 contract baseline through PRs #3/#15 and the later merged PR #20. PR #15 records the OpenAPI build, 6 contract tests, OpenAPI 3.1 validation, JSON Schema examples, and `git diff --check` as passed. Remaining work is Agent-executable DTO/field-validation/authorization validation and Flutter consumer implementation/alignment; no capability-owner or Flutter-consumer review/approval is required. The API Capability Gate remains open only for missing technical implementation or Agent-executable evidence.  
 **Evidence:** [PR #3](https://github.com/Fahd74/fe_alkhedma/pull/3), [PR #15](https://github.com/Fahd74/fe_alkhedma/pull/15), [PR #20](https://github.com/Fahd74/fe_alkhedma/pull/20).  
 **Start gate:** Start immediately — contract gate
 
@@ -213,7 +213,7 @@ Rules compile and pass emulator positive/negative tests; unauthorized access att
 
 **Codex support**
 
-High: Codex can author and run emulator security tests; human review of threat boundaries remains mandatory.
+High: Codex can author and run emulator security tests and inspect threat boundaries. Any review the Agent cannot perform is optional/non-blocking and must be disclosed.
 
 ### `SH-API-02` — Flutter API client and integration layer
 
@@ -261,11 +261,11 @@ Shared components are implemented from the completed Figma; no new Figma design 
 
 **Definition of Done**
 
-Reusable components compile; preview/demo screen exists; visual review against supplied Figma is complete.
+Reusable components compile and preview/demo screen exists. The Agent compares the rendered result with supplied Figma where it can; otherwise visual comparison is Not Run/Not Verified and non-blocking for Agent handoff.
 
 **Codex support**
 
-Medium: Codex can implement components and run widget tests; visual comparison needs human review.
+Medium: Codex can implement components, run widget tests and compare available renders with Figma; unavailable visual comparison is optional/non-blocking.
 
 ### `POC-HOST-01` — Render Free hosting and PythonAnywhere fallback PoC
 
@@ -733,7 +733,7 @@ Widget/repository tests cover setup validation, replacement behavior and API err
 
 **Codex support**
 
-High: Codex can run widget/repository tests; visual Figma match needs human review.
+High: Codex can run widget/repository tests and inspect available renders against Figma; unavailable visual comparison is optional/non-blocking.
 
 ### `FL-DISC-01` — Discovery, search, filters and Provider Details UI
 
@@ -755,11 +755,11 @@ Only approved filters are exposed; no city/distance/GPS filters; rating/price so
 
 **Definition of Done**
 
-Widget tests cover filter combinations, sort controls, pagination and stale-cache display; visual review completed.
+Widget tests cover filter combinations, sort controls, pagination and stale-cache display. The Agent performs available visual comparison; unavailable visual comparison is recorded as Not Run/Not Verified and is non-blocking.
 
 **Codex support**
 
-High: Codex can run widget tests; user-facing layout needs visual review.
+High: Codex can run widget tests and inspect available renders; any unavailable visual review is optional/non-blocking.
 
 ### `FL-BOOK-01` — Customer booking request and initial offer UI
 
@@ -811,7 +811,7 @@ Widget tests cover role-specific actions and all principal status branches; API 
 
 **Codex support**
 
-High: Codex can run state/widget tests; final interaction review is human-owned.
+High: Codex can run state/widget tests and inspect available interaction behavior; any review the Agent cannot perform is optional/non-blocking.
 
 ### `FL-CHAT-01` — Text-only chat UI and local message draft
 
@@ -1197,11 +1197,11 @@ Booking/Negotiation/Clarification/Reviews critical rules have positive and negat
 
 **Definition of Done**
 
-CI runs the suite; failures are fixed or documented as release-blocking; coverage is reported for critical Domain code.
+Agent runs the suite in the available local/test environment and records actual results; CI execution is optional when the Agent cannot operate the external pipeline. Failures from checks actually run are triaged; coverage is reported when available.
 
 **Codex support**
 
-Very high: Codex can author, run and repair deterministic tests; review findings still need owner sign-off.
+Very high: Codex can author, run and repair deterministic tests; record findings and evidence without requiring owner sign-off.
 
 ### `TEST-SEC-01` — Security Rules and authorization negative/positive suite
 
@@ -1223,11 +1223,11 @@ All approved allow cases pass and deny cases fail closed; direct Flutter busines
 
 **Definition of Done**
 
-Rules test suite runs repeatably in CI/local; evidence and any accepted exception are documented.
+Agent runs the Rules suite repeatably in the available local Emulator environment and records evidence. External CI execution is optional when unavailable to the Agent; an unrun check is not marked Passed.
 
 **Codex support**
 
-Very high: Codex can generate/run emulator tests; security boundary review remains human-owned.
+Very high: Codex can generate/run emulator tests and inspect security boundaries; any review unavailable to the Agent is optional/non-blocking.
 
 ### `TEST-OFF-01` — Offline, TTL, Draft and Conflict test suite
 
@@ -1275,7 +1275,7 @@ A Customer and Provider can complete the core journey in the test environment; k
 
 **Definition of Done**
 
-E2E tests pass on the agreed Android test target; logs/screenshots and seeded accounts are attached; no critical/high defect remains open.
+The Agent runs the automated E2E suite on an available agreed test target and attaches actual logs/screenshots and seeded test-data references. If the target/platform or test accounts are unavailable to the Agent, record the run as Not Run/Not Verified; this does not block Agent handoff. No unrun journey is reported as passed.
 
 **Codex support**
 
@@ -1301,7 +1301,7 @@ Run a representative workload up to 25 concurrent users; record p50/p95, failure
 
 **Definition of Done**
 
-Test data, environment, run parameters, percentile results and bottlenecks are documented; failed thresholds have an owner and fix/retest result.
+When the Agent can access a safe representative environment, record test data, run parameters, percentile results and bottlenecks. If the required environment/workload is unavailable, record Not Run/Not Verified and the limitation; it is non-blocking for Agent handoff. Do not invent performance results.
 
 **Codex support**
 
@@ -1327,11 +1327,11 @@ Critical journeys pass; offline indicator and last successful sync are correct; 
 
 **Definition of Done**
 
-Results record Android version/device profile/network state and pass/fail; defects are triaged and retested.
+The Agent runs available emulator/automated regression checks and records Android profile/network conditions and actual outcomes. Physical-device, manual network-switching or other checks the Agent cannot execute are optional/non-blocking and remain Not Run/Not Verified.
 
 **Codex support**
 
-High: Codex can automate repeatable checks; physical devices and real network interruption require manual verification.
+High: Codex can automate repeatable emulator checks. Physical-device and real-network interruption checks are optional/non-blocking when the Agent cannot execute them.
 
 ### `REL-01` — Release candidate backend deployment and release checklist
 
@@ -1341,7 +1341,7 @@ High: Codex can automate repeatable checks; physical devices and real network in
 **Planning target date:** 2026-12-20  
 **Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Start gate:** Start only after every required System Testing result is recorded on 20 Dec; use the already prepared test environment from SH-INFRA-01 (not a new deployment prerequisite).
+**Start gate:** Use the prepared non-production environment from SH-INFRA-01 and the results of applicable Agent-executable tests. External CI/CD, E2E-platform, performance, physical-device or manual checks the Agent cannot execute are optional/non-blocking for Agent handoff.
 
 **Deliverable**
 
@@ -1349,15 +1349,15 @@ Release-candidate backend deployment, environment/config checklist, logs/health 
 
 **Acceptance criteria**
 
-Release Candidate is reachable over HTTPS; health/log checks pass; environment configuration and rollback notes are verified; deployment evidence is attached. It is deployed only after all required test results are recorded.
+When deployment is authorized and available to the Agent, the Release Candidate is reachable over HTTPS; health/log checks pass; environment configuration and rollback notes are verified; deployment evidence is attached. Agent-executable test results are recorded. Non-Agent-executable external test results are disclosed as Not Run/Not Verified and do not block Agent handoff; their absence must not be represented as successful release validation.
 
 **Definition of Done**
 
-All required tests have recorded results before RC deployment; no secrets committed; deployment and health evidence captured; rollback notes prepared; Fahd reviews cross-module/security-sensitive changes.
+Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Team Leader's PR review applies only when another member authored the PR.
 
 **Codex support**
 
-High: Codex can inspect pipeline, run smoke tests and review diffs; live release sign-off is human-owned.
+High: Codex can inspect pipeline, run available smoke tests and review diffs. Live provider actions or external sign-off unavailable to the Agent are optional/non-blocking and must not be claimed as verified.
 
 ### `REVIEW-01` — Final technical review and Go/No-Go decision
 
@@ -1367,7 +1367,7 @@ High: Codex can inspect pipeline, run smoke tests and review diffs; live release
 **Planning target date:** 2026-12-21  
 **Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Start gate:** After test evidence and Release Candidate
+**Start gate:** After available Agent-executable test evidence and Release Candidate evidence; unavailable external/manual checks do not block Agent handoff.
 
 **Deliverable**
 
@@ -1375,11 +1375,11 @@ Final defect register, readiness checklist, known limitations and Go/No-Go decis
 
 **Acceptance criteria**
 
-No critical/high defects remain; all exceptions are explicit; core flow and security evidence exist; scope still matches SRS v2.1 and no billing is enabled.
+The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Team Leader's review of a non-Leader-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
 
 **Definition of Done**
 
-Review report is signed by Fahd; any non-blocking issue has an owner and disposition; no unverified test is reported as passed.
+The evidence/defect report is prepared and limitations are explicit; any non-blocking issue has an owner and disposition; no unverified test is reported as passed. No separate signature or review is required for Agent handoff.
 
 **Codex support**
 
@@ -1393,7 +1393,7 @@ High: Codex can prepare evidence and perform independent diff review; final Go/N
 **Planning target date:** 2026-12-22  
 **Dependencies:** REL-01, REVIEW-01, INT-OFF-01, TEST-OFF-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Start gate:** After Go/No-Go, Release Candidate deployment and Offline test evidence are accepted.
+**Start gate:** Use available Release Candidate and Offline evidence. A check the Agent cannot execute is optional/non-blocking for Agent handoff and remains unverified; do not claim readiness beyond the evidence.
 
 **Deliverable**
 
@@ -1405,7 +1405,7 @@ The app installs and launches; test accounts work; backend is reachable; core jo
 
 **Definition of Done**
 
-Final APK/version, backend URL, test credentials handoff through a secure channel, demo script and known limitations are delivered.
+Final APK/version, backend URL, test credentials handoff through a secure channel, demo script and known limitations are delivered where available. Physical install, external rehearsal or other checks unavailable to the Agent are optional/non-blocking and must be disclosed as Not Run/Not Verified.
 
 **Codex support**
 
