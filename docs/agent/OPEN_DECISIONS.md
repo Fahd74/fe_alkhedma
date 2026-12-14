@@ -92,9 +92,9 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — implementation validation; SH-DB-01 Owner acceptance pending** |
+| Status | **OPEN — implementation validation; distributed field-catalogue completion pending** |
 | Designed | Collection/document mapping, key conventions, relationships and major query/read paths are documented in Architecture v1.0.1 Section 18. |
-| Remaining | Final implementation field catalogue, complete composite-index manifest and representative production-like query tests in Emulator/test project. |
+| Remaining | Distributed implementation field catalogue for affected Backend capabilities. Composite-index manifest comparison and representative Emulator query evidence are recorded; see the remaining items below. |
 | Related WBS | `SH-DB-01` (Owner: Amir) and consuming Backend query tasks. |
 | Gate | Database/query validation prerequisite for protected integration. |
 
@@ -108,11 +108,16 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 
 **Still open / deferred:**
 
-- Review commit 6 and repeat the seed to confirm repeatability are deferred until after `POC-HOST-01`, at Fahd's request.
-- Final implementation field catalogue and comparison of the deployed index definitions against the approved manifest still need explicit closure evidence.
-- Amir remains the `SH-DB-01` task Owner and completes the task's final handoff/PR submission when his assigned work is complete. No separate review or approval from Amir is required for another contributor's PR; the Team Leader reviews only PRs authored by other members. This evidence update does not itself mark the WBS task accepted or close the database/query gate.
+- The Owners of `BE-BOOK-03`, `BE-CHAT-01`, `BE-REV-01`, `BE-NOTIF-01`, and `BE-MEDIA-01` complete the relevant implementation-backed catalogue sections as part of their own task handoffs. Do not invent fields or constraints; document unresolved details as open.
+- `SH-DB-01` completion/closure is distributed across those affected task Owners: once their assigned catalogue sections and SH-DB-01's other acceptance evidence are present, the task may be recorded complete without separate catalogue review/acceptance from Amir. Amir remains the registered WBS Owner; this decision delegates remaining schema deliverables and closure evidence, not WBS ownership.
 
-**Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task.
+**Resolved Project Owner decision — 14 December 2026:**
+
+- **Approval source:** Fahd's explicit written instruction in the Codex task conversation on 14 Dec 2026.
+- **Decision:** Distribute the remaining SH-DB-01 field-catalogue work and its completion evidence to the Owners of `BE-BOOK-03`, `BE-CHAT-01`, `BE-REV-01`, `BE-NOTIF-01`, and `BE-MEDIA-01`, limited to fields and document paths implemented by each task. Add catalogue documentation to each affected task's deliverable/Definition of Done. Close SH-DB-01 when those assigned sections and its other acceptance evidence are complete; no separate Amir catalogue acceptance is required.
+- **Boundary:** No product schema, API contract, WBS ID, dependency, or technical ownership boundary is changed by this decision.
+
+**Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task. Apply the resolved 14 Dec 2026 Project Owner decision above for distributed field-catalogue completion and SH-DB-01 closure.
 
 ## 4. OPEN — security implementation and validation
 
