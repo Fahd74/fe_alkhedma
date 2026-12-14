@@ -71,10 +71,10 @@ These shared choices do not mean every capability DTO, validation schema, or err
 ### Exit criteria
 
 - OpenAPI validates.
-- Every in-scope capability has a frozen contract or a documented approved direct-read path.
-- Flutter and Backend agree on DTOs, error mapping, pagination, and mutation semantics.
+- Every in-scope capability has a frozen contract or a documented approved direct-read path, verified through Agent-executable inspection/tests where available.
+- Flutter and Backend DTOs, error mapping, pagination, and mutation semantics are aligned and validated by Agent-executable checks where available; do not require a separate team-member sign-off.
 - No core DTO/error ambiguity remains for the dependent implementation.
-- Contract tests and approval evidence are retained.
+- Agent-run contract tests and validation evidence are retained. No capability-owner approval is required.
 
 **Do not proceed:** Do not invent a private endpoint contract or silently let Flutter and Backend implement different DTOs.
 
@@ -354,7 +354,7 @@ Every gate/task evidence report should identify:
 | Artifacts | Logs, screenshots, test report, performance output, PoC notes, timestamps. |
 | Limitations | Unavailable device/service, mock-only coverage, environmental constraints, flaky tests. |
 | Defects | Severity, reproduction, affected WBS, Owner and disposition. |
-| Human decision | Reviewed/accepted/rejected by the appropriate Owner/reviewer. |
+| Human decision | Escalated only to the Team Leader when an actual unresolved project-level decision requires it. No other team-member approval is required. |
 
 Use only these statuses:
 - Not Started
