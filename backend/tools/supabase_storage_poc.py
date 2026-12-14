@@ -42,6 +42,10 @@ ALLOWED_MIME_TYPES = {
 class PocError(Exception):
     """A safe, user-displayable PoC failure without provider response content."""
 
+    def __init__(self, message: str, *, cleanup_status: Optional[str] = None) -> None:
+        super().__init__(message)
+        self.cleanup_status = cleanup_status
+
 
 def _read_local_env(path: Path = LOCAL_ENV_FILE) -> Dict[str, str]:
     values: Dict[str, str] = {}
@@ -181,7 +185,38 @@ def _assert_denied(status: int, operation: str) -> None:
         raise PocError(operation + "_" + suffix)
 
 
-def run_poc(config: Mapping[str, str], *, sleep=time.sleep) -> Dict[str, Any]:
+def _delete_object(
+    base_url: str,
+    bucket: str,
+    object_path: str,
+    *,
+    api_key: str,
+    owner_jwt: str,
+) -> str:
+    endpoint = base_url.rstrip("/") + "/storage/v1/object/" + quote(bucket, safe="")
+    try:
+        status, _, _ = _request(
+            "DELETE",
+            endpoint,
+            api_key=api_key,
+            bearer=owner_jwt,
+            body={"prefixes": [object_path]},
+        )
+    except PocError:
+        return "failed_request"
+    if status in (200, 204):
+        return "passed"
+    if status == 404:
+        return "already_absent"
+    return f"failed_http_{status}"
+
+
+def _run_poc_checks(
+    config: Mapping[str, str],
+    *,
+    sleep,
+    cleanup_state: Dict[str, Any],
+) -> Dict[str, Any]:
     file_path = Path(config["SUPABASE_POC_FILE"]).expanduser()
     data, mime_type, checksum = _validate_file(file_path)
     base_url = config["SUPABASE_URL"].rstrip("/")
@@ -194,6 +229,16 @@ def run_poc(config: Mapping[str, str], *, sleep=time.sleep) -> Dict[str, Any]:
         raise PocError("test_users_must_be_different")
 
     object_path = f"{owner_id}/poc/{uuid.uuid4()}{file_path.suffix.lower()}"
+    cleanup_state.update(
+        {
+            "base_url": base_url,
+            "bucket": bucket,
+            "object_path": object_path,
+            "api_key": api_key,
+            "owner_jwt": owner_jwt,
+            "required": False,
+        }
+    )
     encoded_path = quote(object_path, safe="/")
     upload_endpoint = base_url + _storage_path(bucket, object_path).replace(
         "/storage/v1/object/", "/storage/v1/object/upload/sign/", 1
@@ -218,6 +263,9 @@ def run_poc(config: Mapping[str, str], *, sleep=time.sleep) -> Dict[str, Any]:
     else:
         raise PocError("signed_upload_token_missing")
 
+    # The PUT can succeed remotely even if the client times out, so cleanup
+    # starts before the request and targets only this freshly generated path.
+    cleanup_state["required"] = True
     uploaded_status, _, upload_headers = _request(
         "PUT", upload_url, data=data, content_type=mime_type
     )
@@ -291,8 +339,47 @@ def run_poc(config: Mapping[str, str], *, sleep=time.sleep) -> Dict[str, Any]:
         },
         "download_url_ttl_seconds": SIGNED_DOWNLOAD_TTL_SECONDS,
         "object_created": True,
-        "cleanup": "remove this unique test object from the Supabase dashboard after review",
     }
+
+
+def run_poc(config: Mapping[str, str], *, sleep=time.sleep) -> Dict[str, Any]:
+    cleanup_state: Dict[str, Any] = {}
+    try:
+        report = _run_poc_checks(config, sleep=sleep, cleanup_state=cleanup_state)
+    except BaseException as error:
+        if cleanup_state.get("required"):
+            cleanup_status = _delete_object(
+                cleanup_state["base_url"],
+                cleanup_state["bucket"],
+                cleanup_state["object_path"],
+                api_key=cleanup_state["api_key"],
+                owner_jwt=cleanup_state["owner_jwt"],
+            )
+            if isinstance(error, PocError):
+                error.cleanup_status = cleanup_status
+        raise
+
+    cleanup_status = "not_needed"
+    if cleanup_state.get("required"):
+        cleanup_status = _delete_object(
+            cleanup_state["base_url"],
+            cleanup_state["bucket"],
+            cleanup_state["object_path"],
+            api_key=cleanup_state["api_key"],
+            owner_jwt=cleanup_state["owner_jwt"],
+        )
+    removed = cleanup_status in ("passed", "already_absent")
+    report.update(
+        {
+            "cleanup": cleanup_status,
+            "object_present_after_run": False if removed else "unknown",
+            "manual_cleanup_required": cleanup_state.get("required", False) and not removed,
+        }
+    )
+    if not removed and cleanup_state.get("required"):
+        report["outcome"] = "failed"
+        report["reason"] = "cleanup_failed"
+    return report
 
 
 def main() -> int:
@@ -300,9 +387,14 @@ def main() -> int:
         config = _configuration(os.environ, _read_local_env())
         report = run_poc(config)
         print(json.dumps(report, sort_keys=True))
-        return 0
+        return 0 if report["outcome"] == "passed" else 2
     except PocError as error:
-        print(json.dumps({"outcome": "blocked_or_failed", "reason": str(error)}, sort_keys=True))
+        report = {"outcome": "blocked_or_failed", "reason": str(error)}
+        if error.cleanup_status is not None:
+            removed = error.cleanup_status in ("passed", "already_absent")
+            report["cleanup"] = error.cleanup_status
+            report["manual_cleanup_required"] = not removed
+        print(json.dumps(report, sort_keys=True))
         return 2
 
 

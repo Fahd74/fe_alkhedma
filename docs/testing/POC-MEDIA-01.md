@@ -14,9 +14,10 @@ The PoC checks a private Supabase Storage bucket using two separate Supabase Aut
 - An anonymous request and a second authenticated user cannot download the private object.
 - The second user cannot create an upload URL inside the first user's object namespace.
 - The download URL stops working after its configured 12-second expiry.
+- After evidence is collected, the script deletes the unique object through the Storage API using the owning test user's JWT. It also attempts deletion after a post-upload check fails.
 - Output contains only pass/fail states and non-sensitive file metadata. It does not print credentials, JWTs, signed URLs, object paths, or file bytes.
 
-The random test object is intentionally left in the bucket so the evidence can be reviewed. Remove it manually in Supabase Studio after review; the script does not request delete permission or perform cleanup.
+On a successful run, the output reports `"cleanup": "passed"` and `"object_present_after_run": false`; no test object remains to remove manually. A cleanup failure makes the run fail with a nonzero exit code and sets `"manual_cleanup_required": true`. If cleanup fails, inspect only the test owner's `poc/` folder in the configured test bucket and remove the unique test object after reviewing the result. The test bucket must have object versioning disabled: with versioning enabled, deleting a path can add a delete marker while retaining prior versions and their storage usage.
 
 ## Safe Supabase test setup
 
@@ -37,6 +38,14 @@ with check (
 create policy "media poc owner reads own files"
 on storage.objects
 for select to authenticated
+using (
+  bucket_id = 'media-poc'
+  and (storage.foldername(name))[1] = (select auth.jwt()->>'sub')
+);
+
+create policy "media poc owner deletes own files"
+on storage.objects
+for delete to authenticated
 using (
   bucket_id = 'media-poc'
   and (storage.foldername(name))[1] = (select auth.jwt()->>'sub')
@@ -64,7 +73,7 @@ Run from the repository root:
 python backend/tools/supabase_storage_poc.py
 ```
 
-Expected successful output is one JSON object with `"outcome": "passed"` and individual pass results. The command exits `0` on pass and `2` if configuration is missing or a check fails. Provider response bodies are deliberately omitted. Record the JSON output in the PR/evidence without adding credentials or signed links.
+Expected successful output is one JSON object with `"outcome": "passed"`, individual pass results, `"cleanup": "passed"`, and `"object_present_after_run": false`. The command exits `0` only when the checks and cleanup pass; it exits `2` if configuration is missing or any check/cleanup fails. Provider response bodies are deliberately omitted. Record the JSON output in the PR/evidence without adding credentials or signed links.
 
 Automated local validation:
 
@@ -75,25 +84,40 @@ python -B -m unittest discover -s tests -p "test_supabase_storage_poc.py"
 
 ## Provider limits and interpretation
 
-Supabase's current pricing documentation lists the Free plan with 1 GB file storage, 5 GB egress, 5 GB cached egress, up to two active Free projects, and project pausing after a week of low activity. Image transformations are unavailable on Free. Treat those values as the provider's published plan limits at the time the PoC ran, not a capacity guarantee. Record the actual project's plan/quota from its Dashboard because quotas apply across the organization where relevant.
+Supabase's pricing documentation lists the Free plan's published limits; check the current values when the PoC runs and record them with the run date. Treat published limits as provider documentation, not proof of the actual project's plan or remaining quota. Record the actual project's plan and usage from its Dashboard because quotas may apply across the organization.
 
 Private bucket policies are checked when a signed URL is created. A signed URL is a bearer capability and can be used by anyone who holds it until expiry; a private bucket does not re-check the original user on every signed-URL download. This PoC tests the short lifetime and denies direct anonymous/other-user access before minting such a URL. Do not log or share the signed URL.
 
-Free-plan status, privacy configuration/data region, quota use, reliability, and account ownership must be checked in the actual test project. Provider documentation alone does not prove those settings. No production readiness, SLA, or long-term free-tier suitability is claimed by this spike.
+### Supabase Dashboard record
+
+Complete this table from the non-production project's Dashboard during the live run. Do not infer settings from the project name, API response, or published pricing page.
+
+| Setting | Recorded value / evidence |
+|---|---|
+| Project ref and organization | Not run — waiting for the designated non-production project. |
+| Plan and paid add-ons | Not run — verify Free and no paid add-ons in the Dashboard. |
+| Project region and privacy/data-location settings | Not run — record the Dashboard values. |
+| Bucket ID, Public disabled, versioning disabled | Not run — verify in Storage settings. |
+| Maximum file size and allowed MIME types | Not run — verify 5 MiB and `image/jpeg,image/png,image/webp`. |
+| Storage/egress quota and current usage | Not run — capture the Dashboard values and date. |
+
+No production readiness, SLA, or long-term free-tier suitability is claimed by this spike.
 
 ## Execution record
 
 | Check | Result | Evidence / notes |
 |---|---|---|
-| Free project and billing state | Not run | Requires project Owner access to Supabase Dashboard. |
-| Private bucket and scoped RLS policies | Not run | Requires a non-production Supabase project. |
+| Free project, paid add-ons, region and privacy/data-location settings | Not run | Waiting for the designated non-production project and Dashboard evidence. |
+| Private bucket, versioning disabled, size/MIME limits and scoped RLS policies | Not run | Requires a non-production Supabase project. |
+| Storage/egress quota and actual usage | Not run | Requires project Dashboard access; published limits alone are not project evidence. |
 | Repeatable signed upload and download | Not run | Credentials and authorized test file are not configured in this environment. |
 | Anonymous and second-user access denial | Not run | Requires the live two-user setup. |
 | Signed URL expiry | Not run | Requires live provider request; script uses 12 seconds for signed download. |
-| Free-tier limits/privacy/reliability review | Partial | Published limits are documented above; actual account/quota/privacy verification remains with the project Owner. |
-| Local unit tests | Passed | `cd backend; python -B -m unittest discover -s tests -p "test_supabase_storage_poc.py"` — 9 tests passed with Python 3.11.10. |
-| Python syntax and diff checks | Passed | `python -B -c "import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(encoding='utf-8'), filename=p) for p in ['backend/tools/supabase_storage_poc.py','backend/tests/test_supabase_storage_poc.py']]; print('Python syntax: OK')"` passed; `git diff --cached --check` passed. |
-| Live PoC configuration check | Blocked | `python backend/tools/supabase_storage_poc.py` safely reported the six missing `SUPABASE_*` settings; it made no network request. |
+| Automatic object cleanup | Not run | Live delete is blocked with the other provider checks; local tests cover the Storage API request and failure cleanup path. |
+| Free-tier/privacy/reliability review | Not run | Record the actual project evidence; published limits alone do not verify suitability. |
+| Local unit tests | Passed | From `backend`, `python -B -m unittest discover -s tests -p test_supabase_storage_poc.py` — 14 passed with Python 3.12.11. |
+| Python syntax and diff checks | Passed | `python -B -c "import ast, pathlib; paths=['backend/tools/supabase_storage_poc.py','backend/tests/test_supabase_storage_poc.py']; [ast.parse(pathlib.Path(p).read_text(encoding='utf-8'), filename=p) for p in paths]; print('Python syntax: OK')"` and `git diff --check` both passed. |
+| Live PoC configuration check | Blocked | `python backend/tools/supabase_storage_poc.py` reported six missing `SUPABASE_*` settings and made no network request. |
 
 ### Current source references
 
@@ -102,4 +126,6 @@ Free-plan status, privacy configuration/data region, quota use, reliability, and
 - [Private buckets and signed downloads](https://supabase.com/docs/guides/storage/serving/downloads)
 - [Storage access policies](https://supabase.com/docs/guides/storage/security/access-control)
 - [Signed upload behavior](https://supabase.com/docs/guides/storage/uploads/standard-uploads)
+- [Delete objects through the Storage API](https://supabase.com/docs/guides/storage/management/delete-objects)
+- [Storage object versioning (public alpha)](https://supabase.com/changelog/object-versioning-lifecycle-policies)
 - [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)

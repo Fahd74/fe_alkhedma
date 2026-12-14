@@ -4,6 +4,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).resolve().parents[1] / "tools" / "supabase_storage_poc.py"
@@ -87,6 +88,102 @@ class SupabaseStoragePocTests(unittest.TestCase):
     def test_access_denial_fails_if_request_was_allowed(self):
         with self.assertRaisesRegex(POC.PocError, "unexpectedly_allowed"):
             POC._assert_denied(200, "private_download")
+
+    def test_cleanup_uses_storage_api_and_owner_credentials_for_exact_object(self):
+        with patch.object(POC, "_request", return_value=(200, b"", {})) as request:
+            result = POC._delete_object(
+                "https://project.supabase.co",
+                "media-poc",
+                "owner-id/poc/random.png",
+                api_key="publishable-key",
+                owner_jwt="owner-token",
+            )
+
+        self.assertEqual(result, "passed")
+        args, kwargs = request.call_args
+        self.assertEqual(args[:2], ("DELETE", "https://project.supabase.co/storage/v1/object/media-poc"))
+        self.assertEqual(kwargs["body"], {"prefixes": ["owner-id/poc/random.png"]})
+        self.assertEqual(kwargs["bearer"], "owner-token")
+
+    def test_cleanup_reports_policy_rejection(self):
+        with patch.object(POC, "_request", return_value=(403, b"", {})):
+            result = POC._delete_object(
+                "https://project.supabase.co",
+                "media-poc",
+                "owner-id/poc/random.png",
+                api_key="publishable-key",
+                owner_jwt="owner-token",
+            )
+
+        self.assertEqual(result, "failed_http_403")
+
+    def test_poc_attempts_cleanup_when_a_post_upload_check_fails(self):
+        def fail_after_upload(config, *, sleep, cleanup_state):
+            cleanup_state.update(
+                {
+                    "base_url": "https://project.supabase.co",
+                    "bucket": "media-poc",
+                    "object_path": "owner-id/poc/random.png",
+                    "api_key": "publishable-key",
+                    "owner_jwt": "owner-token",
+                    "required": True,
+                }
+            )
+            raise POC.PocError("signed_download_failed_http_500")
+
+        with patch.object(POC, "_run_poc_checks", side_effect=fail_after_upload):
+            with patch.object(POC, "_delete_object", return_value="passed") as cleanup:
+                with self.assertRaises(POC.PocError) as raised:
+                    POC.run_poc({})
+
+        cleanup.assert_called_once()
+        self.assertEqual(raised.exception.cleanup_status, "passed")
+
+    def test_successful_checks_fail_if_cleanup_is_rejected(self):
+        def pass_checks(config, *, sleep, cleanup_state):
+            cleanup_state.update(
+                {
+                    "base_url": "https://project.supabase.co",
+                    "bucket": "media-poc",
+                    "object_path": "owner-id/poc/random.png",
+                    "api_key": "publishable-key",
+                    "owner_jwt": "owner-token",
+                    "required": True,
+                }
+            )
+            return {"outcome": "passed", "object_created": True}
+
+        with patch.object(POC, "_run_poc_checks", side_effect=pass_checks):
+            with patch.object(POC, "_delete_object", return_value="failed_http_403"):
+                report = POC.run_poc({})
+
+        self.assertEqual(report["outcome"], "failed")
+        self.assertEqual(report["cleanup"], "failed_http_403")
+        self.assertTrue(report["manual_cleanup_required"])
+        self.assertEqual(report["object_present_after_run"], "unknown")
+
+    def test_successful_checks_report_automatic_cleanup(self):
+        def pass_checks(config, *, sleep, cleanup_state):
+            cleanup_state.update(
+                {
+                    "base_url": "https://project.supabase.co",
+                    "bucket": "media-poc",
+                    "object_path": "owner-id/poc/random.png",
+                    "api_key": "publishable-key",
+                    "owner_jwt": "owner-token",
+                    "required": True,
+                }
+            )
+            return {"outcome": "passed", "object_created": True}
+
+        with patch.object(POC, "_run_poc_checks", side_effect=pass_checks):
+            with patch.object(POC, "_delete_object", return_value="passed"):
+                report = POC.run_poc({})
+
+        self.assertEqual(report["outcome"], "passed")
+        self.assertEqual(report["cleanup"], "passed")
+        self.assertFalse(report["object_present_after_run"])
+        self.assertFalse(report["manual_cleanup_required"])
 
 
 if __name__ == "__main__":
