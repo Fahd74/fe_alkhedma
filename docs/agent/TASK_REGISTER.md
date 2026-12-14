@@ -44,7 +44,7 @@
 | `BE-BOOK-03` | Backend Capability | Booking clarification, cancellation and lifecycle transitions | Fares | L | 2026-12-16 | BE-BOOK-02 | Not Started | 5 |
 | `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Not Started | 3 |
 | `BE-REV-01` | Backend Capability | Reviews and Provider replies APIs | Fares | M | 2026-12-17 | BE-BOOK-03, SH-API-01 | Not Started | 3 |
-| `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Not Started | 3 |
+| `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
 | `FL-AUTH-01` | Flutter Capability | Authentication, onboarding and OTP screens | Bilal | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-AUTH-01 | Not Started | 3 |
 | `FL-PROV-01` | Flutter Capability | Provider setup and profile management UI | Alaa | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-PROV-01 | Not Started | 3 |
@@ -642,6 +642,8 @@ High: Codex can run API and transaction tests.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-AUTH-01, POC-FCM-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-NOTIF-01-device-registration-push` — Device registration endpoints (`PUT`/`DELETE /api/v1/devices/{deviceId}`), direct post-commit `NotificationService.notify_business_event` capability, `FcmPushSender` adapter, technical send-outcome logging (`Attempted`/`Sent`/`Failed`) and immediate invalid-token deactivation are implemented. Agent-executable tests passed (35 Notifications tests; 163 passed in the Backend suite with 2 pre-existing unrelated `test_booking_api.py` failures). Evidence: `docs/evidence/notifications/BE-NOTIF-01-verification-2026-12-14.md`. GitHub preflight is partial: `gh` CLI is unavailable in the Agent environment, so push/PR handoff is pending; physical FCM delivery, final send-log collection name, and 30-day TTL configuration are Not Verified. Owner acceptance is pending.
+
 **Start gate:** After Auth and FCM PoC
 
 **Deliverable**
