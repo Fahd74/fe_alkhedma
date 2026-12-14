@@ -145,6 +145,7 @@ class FirestoreBookingRepository:
             not provider_snapshot.exists or provider.get("accountId") != provider_id
             or provider.get("role") != "provider" or provider.get("status") != "active"
             or not service_snapshot.exists or service.get("providerAccountId") != provider_id
+            or service.get("providerServiceId") != provider_id
         ):
             raise BookingConflict("PROVIDER_OR_SERVICE_UNAVAILABLE")
 

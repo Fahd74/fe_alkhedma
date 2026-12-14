@@ -6,6 +6,8 @@ param(
 
 $ErrorActionPreference = "Stop"
 $endpoint = "http://${EmulatorHost}:$EmulatorPort/v1/projects/$ProjectId/databases/(default)/documents:runQuery"
+# Firestore Emulator's built-in owner token grants test admin access; rules stay unchanged.
+$headers = @{ Authorization = "Bearer owner" }
 
 function New-FieldFilter($Field, $Operator, $Value) {
     return @{ fieldFilter = @{ field = @{ fieldPath = $Field }; op = $Operator; value = $Value } }
@@ -25,7 +27,7 @@ function Invoke-BookingQuery($Filters, $OrderField, $Direction) {
             orderBy = @(@{ field = @{ fieldPath = $OrderField }; direction = $Direction })
         }
     } | ConvertTo-Json -Depth 40
-    return @(Invoke-RestMethod -Method Post -Uri $endpoint -ContentType "application/json" -Body $body)
+    return @(Invoke-RestMethod -Method Post -Uri $endpoint -Headers $headers -ContentType "application/json" -Body $body)
 }
 
 function Get-BookingId($Row) {

@@ -236,6 +236,14 @@ class OpenApiContractTests(unittest.TestCase):
             "providerServiceId equals providerId",
             self.contract["x-contract-decisions"]["providerServiceId"],
         )
+        create_example = self.contract["paths"]["/bookings"]["post"]["requestBody"]["content"][
+            "application/json"
+        ]["examples"]["sample"]["value"]
+        self.assertEqual(create_example["providerServiceId"], create_example["providerId"])
+        booking_example = self.contract["paths"]["/bookings/{bookingId}"]["get"]["responses"]["200"][
+            "content"
+        ]["application/json"]["examples"]["sample"]["value"]["data"]
+        self.assertEqual(booking_example["providerServiceId"], booking_example["providerId"])
 
 
 if __name__ == "__main__":

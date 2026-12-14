@@ -49,10 +49,12 @@ def build_client(service=None):
 
 
 def body():
-    requested_appointment = (datetime.now(timezone.utc) + timedelta(days=1)).replace(second=0, microsecond=0)
+    requested_appointment = (datetime.now(timezone.utc) + timedelta(days=1)).replace(
+        second=0, microsecond=0
+    )
     return {
         "providerId": "provider-1",
-        "providerServiceId": "service-1",
+        "providerServiceId": "provider-1",
         "problemDescription": "A leaking tap",
         "initialOffer": {"amountPiastres": 35000},
         "requestedAppointmentAt": requested_appointment.isoformat().replace("+00:00", "Z"),
@@ -143,3 +145,24 @@ def test_negotiation_routes_validate_and_pass_commands_to_the_service():
     assert accepted.status_code == 200
     assert service.commands[1][0:3] == ("appointment_accept", "booking-1", "proposal-1")
     assert invalid.status_code == 422
+
+
+def test_create_booking_rejects_provider_service_id_mismatch_before_repository_call():
+    service = BookingService()
+    request = body()
+    request["providerServiceId"] = "another-service"
+
+    response = build_client(service).post(
+        "/api/v1/bookings",
+        json=request,
+        headers={
+            "Authorization": "Bearer test-token",
+            "Idempotency-Key": "3b4c5315-21cf-4e53-ae48-e5f65c6b2280",
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.get_json()["error"]["details"]["fieldErrors"]["providerServiceId"] == [
+        "must_match_provider_id"
+    ]
+    assert not hasattr(service, "created")
