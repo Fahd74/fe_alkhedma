@@ -1,0 +1,222 @@
+"""Booking command validation and application-level errors."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+import re
+
+
+_RFC3339 = re.compile(
+    r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})$"
+)
+
+
+class BookingError(Exception):
+    """Base class for safe Booking application errors."""
+
+
+class BookingUnauthenticated(BookingError):
+    pass
+
+
+class BookingForbidden(BookingError):
+    pass
+
+
+class BookingNotFound(BookingError):
+    pass
+
+
+class BookingConflict(BookingError):
+    def __init__(self, code: str):
+        self.code = code
+        super().__init__(code)
+
+
+class BookingValidationError(BookingError):
+    def __init__(self, field_errors: dict[str, list[str]]):
+        self.field_errors = field_errors
+        super().__init__("Booking request validation failed")
+
+
+class BookingDependenciesUnavailable(BookingError):
+    pass
+
+
+class BookingService:
+    """Authenticate protected Booking requests and delegate to the module port."""
+
+    def __init__(self, identity_provider, repository) -> None:
+        self._identity = identity_provider
+        self._repository = repository
+
+    def _principal(self, token: str) -> tuple[str, dict]:
+        claims = self._identity.verify_id_token(token)
+        firebase_uid = claims.get("uid")
+        if not isinstance(firebase_uid, str) or not firebase_uid:
+            raise BookingUnauthenticated()
+        return firebase_uid, self._repository.resolve_identity(firebase_uid)
+
+    def create(self, *, token: str, key: str, payload: dict) -> dict:
+        uid, principal = self._principal(token)
+        if principal["role"] != "customer":
+            raise BookingForbidden()
+        return self._repository.create_booking(
+            firebase_uid=uid, principal=principal, key=key, payload=payload
+        )
+
+    def get(self, *, token: str, booking_id: str) -> dict:
+        _, principal = self._principal(token)
+        return self._repository.get_booking(account_id=principal["accountId"], booking_id=booking_id)
+
+    def list_active(self, *, token: str, limit: int, cursor: str | None) -> tuple[list[dict], dict]:
+        _, principal = self._principal(token)
+        return self._repository.list_active(principal=principal, limit=limit, cursor=cursor)
+
+    def list_history(
+        self, *, token: str, limit: int, cursor: str | None, status: str | None
+    ) -> tuple[list[dict], dict]:
+        _, principal = self._principal(token)
+        return self._repository.list_history(
+            principal=principal, limit=limit, cursor=cursor, status=status
+        )
+
+    def list_schedule(
+        self, *, token: str, month: str, limit: int, cursor: str | None
+    ) -> tuple[list[dict], dict]:
+        _, principal = self._principal(token)
+        if principal["role"] != "provider":
+            raise BookingForbidden()
+        return self._repository.list_schedule(
+            principal=principal, month=month, limit=limit, cursor=cursor
+        )
+
+
+def validate_booking_create(body: object, *, now: datetime | None = None) -> dict:
+    """Validate the frozen transport shape without trusting client identities."""
+    if not isinstance(body, dict):
+        raise BookingValidationError({"body": ["invalid_object"]})
+
+    allowed = {
+        "providerId", "providerServiceId", "problemDescription", "mediaAssetIds",
+        "serviceAddress", "initialOffer", "requestedAppointmentAt",
+    }
+    required = {
+        "providerId", "providerServiceId", "problemDescription", "initialOffer",
+        "requestedAppointmentAt",
+    }
+    errors: dict[str, list[str]] = {}
+    if set(body) - allowed:
+        errors["body"] = ["unexpected_field"]
+    if required - set(body):
+        errors["body"] = ["missing_required_field"]
+
+    for name in ("providerId", "providerServiceId"):
+        value = body.get(name)
+        if not isinstance(value, str) or not 1 <= len(value) <= 128:
+            errors[name] = ["invalid_length"]
+
+    description = body.get("problemDescription")
+    if not isinstance(description, str) or not 1 <= len(description.strip()) <= 1000:
+        errors["problemDescription"] = ["invalid_length"]
+
+    media_ids = body.get("mediaAssetIds", [])
+    if not isinstance(media_ids, list):
+        errors["mediaAssetIds"] = ["invalid_array"]
+    else:
+        if len(media_ids) > 1:
+            errors["mediaAssetIds"] = ["too_many_items"]
+        elif any(not isinstance(value, str) or not 1 <= len(value) <= 128 for value in media_ids):
+            errors["mediaAssetIds"] = ["invalid_item"]
+        elif len(set(media_ids)) != len(media_ids):
+            errors["mediaAssetIds"] = ["duplicate_item"]
+
+    offer = body.get("initialOffer")
+    if not isinstance(offer, dict):
+        errors["initialOffer"] = ["invalid_object"]
+    else:
+        if set(offer) - {"amountPiastres", "note"}:
+            errors["initialOffer"] = ["unexpected_field"]
+        amount = offer.get("amountPiastres")
+        if isinstance(amount, bool) or not isinstance(amount, int) or amount < 30000:
+            errors["initialOffer.amountPiastres"] = ["minimum_30000"]
+        if "note" in offer and (
+            not isinstance(offer["note"], str) or len(offer["note"]) > 500
+        ):
+            errors["initialOffer.note"] = ["invalid_length"]
+
+    address = body.get("serviceAddress")
+    if "serviceAddress" in body:
+        address_errors = _validate_address(address)
+        errors.update(address_errors)
+
+    requested_at = body.get("requestedAppointmentAt")
+    parsed = _parse_rfc3339(requested_at)
+    if parsed is None:
+        errors["requestedAppointmentAt"] = ["invalid_date_time"]
+    else:
+        current = _utc(now)
+        if parsed <= current:
+            errors["requestedAppointmentAt"] = ["must_be_future"]
+        if parsed.second or parsed.microsecond:
+            errors["requestedAppointmentAt"] = ["minute_precision_required"]
+
+    if errors:
+        raise BookingValidationError(errors)
+
+    normalized = {
+        "providerId": body["providerId"],
+        "providerServiceId": body["providerServiceId"],
+        "problemDescription": description.strip(),
+        "mediaAssetIds": list(media_ids),
+        "initialOffer": dict(offer),
+        "requestedAppointmentAt": parsed.astimezone(timezone.utc),
+    }
+    if "serviceAddress" in body:
+        normalized["serviceAddress"] = address
+    return normalized
+
+
+def _validate_address(value: object) -> dict[str, list[str]]:
+    if not isinstance(value, dict):
+        return {"serviceAddress": ["invalid_object"]}
+    allowed = {
+        "governorateId", "cityArea", "street", "buildingNumber", "floorApartment", "landmark"
+    }
+    required = {"governorateId", "cityArea", "street", "buildingNumber"}
+    errors = {}
+    if set(value) - allowed:
+        errors["serviceAddress"] = ["unexpected_field"]
+    if required - set(value):
+        errors["serviceAddress"] = ["missing_required_field"]
+    limits = {
+        "governorateId": 128, "cityArea": 120, "street": 160,
+        "buildingNumber": 32, "floorApartment": 32, "landmark": 160,
+    }
+    for name, text in value.items():
+        if name not in limits:
+            continue
+        minimum = 1 if name in required else 0
+        if not isinstance(text, str) or not minimum <= len(text.strip()) <= limits[name]:
+            errors[f"serviceAddress.{name}"] = ["invalid_length"]
+    return errors
+
+
+def _parse_rfc3339(value: object) -> datetime | None:
+    if not isinstance(value, str) or not _RFC3339.fullmatch(value):
+        return None
+    try:
+        normalized = value[:-1] + "+00:00" if value[-1:].casefold() == "z" else value
+        result = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if result.tzinfo is None or result.utcoffset() is None:
+        return None
+    return result
+
+
+def _utc(value: datetime | None) -> datetime:
+    result = value or datetime.now(timezone.utc)
+    if result.tzinfo is None:
+        raise ValueError("Booking timestamps must include a timezone")
+    return result.astimezone(timezone.utc)

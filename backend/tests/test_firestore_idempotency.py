@@ -59,7 +59,7 @@ class FakeFirestore:
     def collection(self, name):
         return Collection(self, name)
 
-    def transaction(self):
+    def transaction(self, *, max_attempts=5):
         return Transaction(self)
 
 
@@ -113,3 +113,38 @@ def test_idempotency_expiry_allows_a_new_reservation_after_24_hours():
     args = {"scope": "auth.register", "principal": "uid-1", "key": "key-1", "payload": {"role": "customer"}}
     store.begin(**args, now=NOW)
     assert store.begin(**args, now=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc))[0] is IdempotencyState.STARTED
+
+
+def test_atomic_operation_and_idempotency_response_commit_together_and_replay_once():
+    db = FakeFirestore()
+    store = FirestoreIdempotencyStore(db, "test-pepper")
+    args = {
+        "scope": "booking.create",
+        "principal": "uid-1",
+        "key": "key-1",
+        "payload": {"providerId": "provider-1"},
+    }
+    booking_ref = db.collection("bookings").document("booking-1")
+    calls = []
+
+    def create(tx):
+        calls.append(1)
+        tx.set(booking_ref, {"status": "Pending"})
+        return {"bookingId": "booking-1"}
+
+    state, response = store.run_atomically(**args, operation=create, now=NOW)
+    assert (state, response) == (IdempotencyState.STARTED, {"bookingId": "booking-1"})
+    assert db.documents[booking_ref.key] == {"status": "Pending"}
+
+    state, replay = store.run_atomically(
+        **args, operation=lambda tx: pytest.fail("replay must not run the business mutation"), now=NOW
+    )
+    assert (state, replay) == (IdempotencyState.REPLAY, {"bookingId": "booking-1"})
+    assert calls == [1]
+
+    changed = {**args, "payload": {"providerId": "another-provider"}}
+    state, replay = store.run_atomically(
+        **changed, operation=lambda tx: pytest.fail("payload mismatch must not run the mutation"), now=NOW
+    )
+    assert state is IdempotencyState.PAYLOAD_MISMATCH
+    assert replay is None

@@ -1,0 +1,168 @@
+"""Booking create and participant read endpoints."""
+
+from __future__ import annotations
+
+import re
+import uuid
+
+from flask import Blueprint, current_app, g, jsonify, request
+
+from alkhedma_backend.application.booking import (
+    BookingConflict,
+    BookingDependenciesUnavailable,
+    BookingForbidden,
+    BookingNotFound,
+    BookingUnauthenticated,
+    BookingValidationError,
+    validate_booking_create,
+)
+from alkhedma_backend.infrastructure.firebase import FirebaseTokenError
+
+
+booking_blueprint = Blueprint("bookings", __name__, url_prefix="/api/v1/bookings")
+_HISTORY_STATUSES = {"completed", "cancelled", "rejected"}
+_MONTH = re.compile(r"^[0-9]{4}-(0[1-9]|1[0-2])$")
+
+
+def _error(status: int, code: str, message: str, details=None):
+    error = {"code": code, "message": message}
+    if details:
+        error["details"] = details
+    return jsonify({"error": error, "meta": {"requestId": g.request_id}}), status
+
+
+def _token():
+    header = request.headers.get("Authorization", "")
+    scheme, _, value = header.partition(" ")
+    if scheme.casefold() != "bearer" or not value.strip():
+        return None
+    return value.strip()
+
+
+def _key():
+    value = request.headers.get("Idempotency-Key", "")
+    try:
+        parsed = uuid.UUID(value)
+        return str(parsed) if str(parsed) == value.lower() else None
+    except (ValueError, AttributeError):
+        return None
+
+
+def _service():
+    return current_app.extensions.get("booking_service")
+
+
+def _invoke(callback):
+    token = _token()
+    if token is None:
+        return None, _error(401, "UNAUTHENTICATED", "A valid Firebase ID Token is required.")
+    service = _service()
+    if service is None:
+        return None, _error(503, "SERVICE_UNAVAILABLE", "Booking service is unavailable.")
+    try:
+        return callback(service, token), None
+    except (FirebaseTokenError, BookingUnauthenticated):
+        return None, _error(401, "UNAUTHENTICATED", "The Firebase identity could not be verified.")
+    except BookingForbidden:
+        return None, _error(403, "FORBIDDEN", "The account is not permitted to access this Booking operation.")
+    except BookingNotFound:
+        return None, _error(404, "NOT_FOUND", "The Booking was not found.")
+    except BookingValidationError as error:
+        return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
+    except BookingConflict as error:
+        return None, _error(409, error.code, "The Booking request conflicts with current server state.")
+    except BookingDependenciesUnavailable:
+        return None, _error(503, "SERVICE_UNAVAILABLE", "A required Booking dependency is unavailable.")
+    except Exception:
+        current_app.logger.warning("booking_operation_failed")
+        return None, _error(503, "SERVICE_UNAVAILABLE", "Booking service is unavailable.")
+
+
+def _list_options(*, require_month=False):
+    limit_value = request.args.get("limit", "20")
+    try:
+        limit = int(limit_value)
+    except (ValueError, TypeError):
+        return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"limit": ["invalid_integer"]}})
+    if limit < 1:
+        return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"limit": ["minimum_1"]}})
+    limit = min(limit, 50)
+    cursor = request.args.get("cursor")
+    if cursor is not None and not cursor:
+        return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"cursor": ["invalid_cursor"]}})
+    month = request.args.get("month") if require_month else None
+    if require_month and (not isinstance(month, str) or not _MONTH.fullmatch(month)):
+        return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"month": ["invalid_month"]}})
+    options = {"limit": limit, "cursor": cursor}
+    if require_month:
+        options["month"] = month
+    return options, None
+
+
+@booking_blueprint.post("")
+def create_booking():
+    if not request.is_json:
+        return _error(400, "INVALID_REQUEST", "A JSON request body is required.")
+    body = request.get_json(silent=True)
+    if body is None:
+        return _error(400, "INVALID_REQUEST", "The JSON request body is invalid.")
+    try:
+        command = validate_booking_create(body)
+    except BookingValidationError as error:
+        return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
+    key = _key()
+    if key is None:
+        return _error(400, "INVALID_REQUEST", "A valid Idempotency-Key UUID is required.")
+    result, error = _invoke(lambda service, token: service.create(token=token, key=key, payload=command))
+    if error:
+        return error
+    return jsonify({"data": result, "meta": {"requestId": g.request_id}}), 201
+
+
+@booking_blueprint.get("/<booking_id>")
+def get_booking(booking_id: str):
+    if not booking_id or len(booking_id) > 128:
+        return _error(400, "INVALID_REQUEST", "The Booking ID is invalid.")
+    result, error = _invoke(lambda service, token: service.get(token=token, booking_id=booking_id))
+    if error:
+        return error
+    return jsonify({"data": result, "meta": {"requestId": g.request_id}}), 200
+
+
+@booking_blueprint.get("/me/active")
+def list_active_bookings():
+    options, error = _list_options()
+    if error:
+        return error
+    result, error = _invoke(lambda service, token: service.list_active(token=token, **options))
+    if error:
+        return error
+    data, pagination = result
+    return jsonify({"data": data, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200
+
+
+@booking_blueprint.get("/me/history")
+def list_booking_history():
+    options, error = _list_options()
+    if error:
+        return error
+    status = request.args.get("status")
+    if status is not None and status not in _HISTORY_STATUSES:
+        return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"status": ["invalid_status"]}})
+    result, error = _invoke(lambda service, token: service.list_history(token=token, **options, status=status))
+    if error:
+        return error
+    data, pagination = result
+    return jsonify({"data": data, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200
+
+
+@booking_blueprint.get("/me/schedule")
+def list_provider_schedule():
+    options, error = _list_options(require_month=True)
+    if error:
+        return error
+    result, error = _invoke(lambda service, token: service.list_schedule(token=token, **options))
+    if error:
+        return error
+    data, pagination = result
+    return jsonify({"data": data, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200

@@ -1,0 +1,203 @@
+from datetime import datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor
+import os
+import uuid
+
+import pytest
+from google.auth.credentials import AnonymousCredentials
+from google.cloud import firestore
+
+from alkhedma_backend.application.booking import BookingConflict, BookingNotFound, BookingValidationError
+from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
+from alkhedma_backend.modules.booking import firestore_booking
+from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
+
+
+pytestmark = pytest.mark.skipif(
+    not os.environ.get("FIRESTORE_EMULATOR_HOST"),
+    reason="requires the Firestore Emulator",
+)
+
+
+def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatch):
+    # The local Windows test environment has no IANA zone database. The fixture
+    # uses an all-day schedule so a winter Cairo UTC+2 zone is sufficient here.
+    monkeypatch.setattr(firestore_booking, "_provider_timezone", lambda: timezone(timedelta(hours=2)))
+    project_id = "alkhedma-test"
+    db = firestore.Client(project=project_id, credentials=AnonymousCredentials())
+    pepper = "booking-emulator-test-pepper"
+    idempotency = FirestoreIdempotencyStore(db, pepper)
+    repository = FirestoreBookingRepository(db, idempotency)
+
+    uid = f"booking-test-uid-{uuid.uuid4()}"
+    customer_id = str(uuid.uuid4())
+    provider_id = str(uuid.uuid4())
+    service_id = str(uuid.uuid4())
+    coverage_id = str(uuid.uuid4())
+    refs = [
+        db.collection("userAccounts").document(customer_id),
+        db.collection("userAccounts").document(provider_id),
+        db.collection("firebaseUidMappings").document(uid),
+        db.collection("customerProfiles").document(customer_id),
+        db.collection("providerServices").document(service_id),
+        db.collection("providerCoverages").document(coverage_id),
+        db.collection("providerWorkingSchedules").document(provider_id),
+    ]
+    refs[0].set({"accountId": customer_id, "firebaseUid": uid, "role": "customer", "status": "active"})
+    refs[1].set({"accountId": provider_id, "role": "provider", "status": "active"})
+    refs[2].set({"accountId": customer_id})
+    refs[3].set({"defaultAddress": {
+        "governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Test Street", "buildingNumber": "10"
+    }})
+    refs[4].set({"providerAccountId": provider_id, "serviceCategoryId": "cat-plumbing", "startingPricePiastres": 30000})
+    refs[5].set({"providerAccountId": provider_id, "governorateId": "gov-cairo"})
+    refs[6].set({"workingDays": [1, 2, 3, 4, 5, 6, 7], "workingPeriods": [{"startTime": "00:00", "endTime": "23:59"}]})
+
+    now = datetime.now(timezone.utc)
+    appointment = (now + timedelta(days=3)).replace(second=0, microsecond=0)
+    payload = {
+        "providerId": provider_id,
+        "providerServiceId": service_id,
+        "problemDescription": "Synthetic emulator booking",
+        "mediaAssetIds": [],
+        "initialOffer": {"amountPiastres": 35000},
+        "requestedAppointmentAt": appointment,
+    }
+    principal = {"accountId": customer_id, "role": "customer"}
+    booking_ref = None
+    second_booking_ref = None
+    concurrent_booking_ref = None
+    idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.create", uid, "emulator-key")
+    )
+    second_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.create", uid, "emulator-key-2")
+    )
+    concurrent_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.create", uid, "concurrent-key")
+    )
+    failure_ref = db.collection("bookings").document(f"atomic-failure-{uuid.uuid4()}")
+    history_ref = db.collection("bookings").document(f"test-booking-history-{uuid.uuid4()}")
+    schedule_ref = db.collection("bookings").document(f"test-booking-schedule-{uuid.uuid4()}")
+    try:
+        first = repository.create_booking(
+            firebase_uid=uid, principal=principal, key="emulator-key", payload=payload
+        )
+        second = repository.create_booking(
+            firebase_uid=uid, principal=principal, key="emulator-key-2", payload=payload
+        )
+        replay = repository.create_booking(
+            firebase_uid=uid, principal=principal, key="emulator-key", payload=payload
+        )
+        assert first == replay
+        assert first["status"] == "pending"
+        booking_ref = db.collection("bookings").document(first["bookingId"])
+        second_booking_ref = db.collection("bookings").document(second["bookingId"])
+        booking = booking_ref.get().to_dict()
+        assert booking["status"] == "Pending"
+        assert booking["version"] == 1
+        assert booking["participantAccountIds"] == [customer_id, provider_id]
+        assert booking["serviceAddress"]["governorateId"] == "gov-cairo"
+        assert booking["providerServiceSnapshot"]["startingPriceSnapshot"] == 30000
+        assert len(list(booking_ref.collection("priceOffers").stream())) == 1
+        assert len(list(booking_ref.collection("appointmentProposals").stream())) == 1
+        assert repository.get_booking(account_id=customer_id, booking_id=first["bookingId"])["bookingId"] == first["bookingId"]
+        first_page, pagination = repository.list_active(principal=principal, limit=1, cursor=None)
+        second_page, second_pagination = repository.list_active(
+            principal=principal, limit=1, cursor=pagination["nextCursor"]
+        )
+        assert pagination["hasMore"] and pagination["nextCursor"]
+        assert not second_pagination["hasMore"]
+        assert {first_page[0]["bookingId"], second_page[0]["bookingId"]} == {
+            first["bookingId"], second["bookingId"]
+        }
+        with pytest.raises(BookingValidationError) as cursor_error:
+            repository.list_history(
+                principal=principal, limit=1, cursor=pagination["nextCursor"], status=None
+            )
+        assert cursor_error.value.field_errors["cursor"] == ["invalid_cursor"]
+        provider_principal = {"accountId": provider_id, "role": "provider"}
+        provider_requests, _ = repository.list_active(principal=provider_principal, limit=10, cursor=None)
+        assert len(provider_requests) == 2
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            futures = [
+                executor.submit(
+                    repository.create_booking,
+                    firebase_uid=uid, principal=principal, key="concurrent-key", payload=payload,
+                )
+                for _ in range(2)
+            ]
+            concurrent_results = [future.result() for future in futures]
+        assert concurrent_results[0] == concurrent_results[1]
+        concurrent_booking_ref = db.collection("bookings").document(concurrent_results[0]["bookingId"])
+        assert len(list(concurrent_booking_ref.collection("priceOffers").stream())) == 1
+        assert len(list(concurrent_booking_ref.collection("appointmentProposals").stream())) == 1
+
+        history_record = {
+            "bookingId": history_ref.id, "customerAccountId": customer_id,
+            "providerAccountId": provider_id, "participantAccountIds": [customer_id, provider_id],
+            "providerServiceId": service_id, "status": "Completed", "version": 2,
+            "problemDescription": "Synthetic history", "serviceAddress": refs[3].get().to_dict()["defaultAddress"],
+            "startingPricePiastres": 30000, "serviceAppointmentAt": appointment,
+            "createdAt": now, "updatedAt": now, "latestActivityAt": now,
+        }
+        schedule_record = {
+            **history_record, "bookingId": schedule_ref.id, "status": "Accepted",
+        }
+        history_ref.set(history_record)
+        schedule_ref.set(schedule_record)
+        history, history_pagination = repository.list_history(
+            principal=principal, limit=10, cursor=None, status="completed"
+        )
+        schedule, schedule_pagination = repository.list_schedule(
+            principal=provider_principal, month=appointment.strftime("%Y-%m"), limit=10, cursor=None
+        )
+        assert [item["bookingId"] for item in history] == [history_ref.id]
+        assert [item["bookingId"] for item in schedule] == [schedule_ref.id]
+        assert not history_pagination["hasMore"] and not schedule_pagination["hasMore"]
+        with pytest.raises(BookingNotFound):
+            repository.get_booking(account_id="unrelated-account", booking_id=first["bookingId"])
+
+        with pytest.raises(BookingConflict) as error:
+            repository.create_booking(
+                firebase_uid=uid,
+                principal=principal,
+                key="emulator-key",
+                payload={**payload, "initialOffer": {"amountPiastres": 36000}},
+            )
+        assert error.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+        def fail_after_write(tx):
+            tx.create(failure_ref, {"status": "Pending"})
+            raise RuntimeError("simulated transaction failure")
+
+        with pytest.raises(RuntimeError):
+            idempotency.run_atomically(
+                scope="booking.create", principal=uid, key="failure-key",
+                payload={"failure": True}, operation=fail_after_write,
+            )
+        assert not failure_ref.get().exists
+    finally:
+        if booking_ref is not None:
+            for collection in ("priceOffers", "appointmentProposals"):
+                for child in booking_ref.collection(collection).stream():
+                    child.reference.delete()
+            booking_ref.delete()
+        if second_booking_ref is not None:
+            for collection in ("priceOffers", "appointmentProposals"):
+                for child in second_booking_ref.collection(collection).stream():
+                    child.reference.delete()
+            second_booking_ref.delete()
+        if concurrent_booking_ref is not None:
+            for collection in ("priceOffers", "appointmentProposals"):
+                for child in concurrent_booking_ref.collection(collection).stream():
+                    child.reference.delete()
+            concurrent_booking_ref.delete()
+        history_ref.delete()
+        schedule_ref.delete()
+        for ref in refs:
+            ref.delete()
+        idem_ref.delete()
+        second_idem_ref.delete()
+        concurrent_idem_ref.delete()
