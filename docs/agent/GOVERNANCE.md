@@ -13,7 +13,7 @@
 - The human Owner is accountable for understanding the requirements, executing the task, testing, fixing defects, preparing evidence and completing the task-level self-review.
 - Codex / Antigravity / OpenCode / another AI Agent may scaffold, implement, inspect, test and report within the assigned task, but it is not a WBS Owner and cannot accept the work.
 - Before the first WBS implementation task through each member's distinct Agent/GitHub authentication route, complete the read-only GitHub Agent Permissions Check in [GITHUB_AGENT_PERMISSIONS_CHECK.md](GITHUB_AGENT_PERMISSIONS_CHECK.md). The first real task handoff then verifies push and PR creation, plus the Fahd74 review request when another member authors the PR; do not create a dummy PR.
-- Fahd acts as Technical Lead and reviews PRs authored by other team members, including cross-module / security-sensitive changes, and performs final project review. Every WBS implementation task must be delivered through a dedicated task branch and a Pull Request targeting `main`. No reviewer request or separate PR review is required when Fahd (`Fahd74`) authors the PR. Fahd is the only human contributor authorized to approve and merge his own PRs; other authors may not approve or merge their own PRs. Contributors must not close task PRs or enable auto-merge. The implementing Agent must not approve or merge any PR, including a Fahd-authored PR. This PR-review exception does not waive task evidence, owner acceptance, or separately required quality/security gates. The final release Go/No-Go is a human decision.
+- Fahd is the only required PR reviewer, and only reviews PRs authored by other team members. Fahd-authored PRs have no reviewer requirement. No other team-member sign-off is required for technical decisions or cross-module/security work. Every WBS implementation task must be delivered through a dedicated task branch and a Pull Request targeting `main`. No reviewer request or separate PR review is required when Fahd (`Fahd74`) authors the PR. Fahd is the only human contributor authorized to approve and merge his own PRs; other authors may not approve or merge their own PRs. Contributors must not close task PRs or enable auto-merge. The implementing Agent must not approve or merge any PR, including a Fahd-authored PR. This PR-review exception does not waive task evidence, owner acceptance, or separately required quality/security gates. The final release Go/No-Go is a human decision.
 - `TEST-E2E-01` is assigned to Fahd in the current task-register baseline; this supersedes an earlier draft allocation to Omnia.
 - Do not reassign an Owner or split/shared-own a task without an approved Project Owner change and an update to [TASK_REGISTER.md](TASK_REGISTER.md).
 
@@ -64,3 +64,31 @@ These dates and exit criteria are the planning baseline from the reconciled v1.2
 ## 7. Relationship to human planning sheets
 
 The Dashboard and Allocation Review sheets may remain useful as human-facing views of progress and workload distribution. They are not required inputs to the Agent execution workflow. Task-level Owners and complexity are read from [TASK_REGISTER.md](TASK_REGISTER.md); actual status and completion still require current evidence and human confirmation.
+
+
+## Agent Workflow Governance Decision — 14 December 2026
+
+This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+
+### 1. The only required human PR review
+
+- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
+- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
+- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
+- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
+- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
+
+### 2. Agent-executable verification only
+
+- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
+- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
+- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
+- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
+- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
+
+### 3. No additional team-member approvals
+
+- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
+- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
+- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
+- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
