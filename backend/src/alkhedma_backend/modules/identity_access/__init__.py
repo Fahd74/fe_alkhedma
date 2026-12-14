@@ -1,1 +1,1 @@
-"""Trusted caller resolution and authorization."""
+"""Authentication context resolution for protected Backend operations."""

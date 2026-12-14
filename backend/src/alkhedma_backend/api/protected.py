@@ -1,4 +1,4 @@
-"""Shared protected-endpoint authentication helpers."""
+"""Shared authentication and response helpers for protected API routes."""
 
 from flask import current_app, g, jsonify, request
 
@@ -13,15 +13,15 @@ def error_response(status: int, code: str, message: str, details=None):
 
 
 def current_caller(required_role: str | None = None):
-    header = request.headers.get("Authorization", "")
-    scheme, _, token = header.partition(" ")
+    scheme, _, token = request.headers.get("Authorization", "").partition(" ")
     if scheme.casefold() != "bearer" or not token.strip():
         return None, error_response(401, "UNAUTHENTICATED", "A valid Firebase ID Token is required.")
-    service = current_app.extensions.get("identity_access_service")
-    if service is None:
+
+    identity_access = current_app.extensions.get("identity_access_service")
+    if identity_access is None:
         return None, error_response(503, "SERVICE_UNAVAILABLE", "Identity service is unavailable.")
     try:
-        caller = service.resolve(token.strip())
+        caller = identity_access.resolve(token.strip())
     except IdentityAccessError as exc:
         if exc.status_code == 401:
             return None, error_response(401, "UNAUTHENTICATED", "The Firebase identity could not be verified.")
@@ -32,6 +32,7 @@ def current_caller(required_role: str | None = None):
     except Exception:
         current_app.logger.warning("identity_access_failed")
         return None, error_response(503, "SERVICE_UNAVAILABLE", "Identity service is unavailable.")
+
     if required_role is not None and caller.role != required_role:
         return None, error_response(403, "FORBIDDEN", "The account is not authorized for this operation.")
     return caller, None

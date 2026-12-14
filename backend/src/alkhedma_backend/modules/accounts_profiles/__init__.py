@@ -1,1 +1,1 @@
-"""Accounts & Profiles persistence adapters."""
+"""UserAccount and role-profile persistence."""

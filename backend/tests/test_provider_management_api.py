@@ -5,7 +5,7 @@ import pytest
 from alkhedma_backend import create_app
 from alkhedma_backend.application.accounts_profiles import AccountProfileService
 from alkhedma_backend.application.provider_management import ProviderManagementService
-from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreProviderProfileStore
+from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreAccountProfileStore
 from alkhedma_backend.modules.identity_access.service import Caller, IdentityAccessError
 from alkhedma_backend.modules.provider_management.firestore_store import FirestoreProviderManagementStore
 from fake_firestore import FakeFirestore, install_transactional_fake
@@ -19,7 +19,7 @@ class TestIdentityAccess:
             return Caller("customer-1", "customer", "active", "uid-2")
         if token == "other-provider-token":
             return Caller("provider-2", "provider", "active", "uid-3")
-        raise IdentityAccessError("UNAUTHENTICATED", 401)
+        raise IdentityAccessError(401)
 
 
 def build_app(monkeypatch):
@@ -51,7 +51,7 @@ def build_app(monkeypatch):
         PROVIDER_MANAGEMENT_SERVICE = ProviderManagementService(
             FirestoreProviderManagementStore(db)
         )
-        ACCOUNT_PROFILE_SERVICE = AccountProfileService(FirestoreProviderProfileStore(db))
+        ACCOUNT_PROFILE_SERVICE = AccountProfileService(FirestoreAccountProfileStore(db))
 
     return create_app(TestConfig), db
 

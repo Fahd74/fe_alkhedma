@@ -17,10 +17,10 @@ from alkhedma_backend.config import Config
 from alkhedma_backend.infrastructure.email import BrevoEmailProvider
 from alkhedma_backend.infrastructure.firebase import FirebaseIdentityProvider, get_firestore_client
 from alkhedma_backend.infrastructure.logging import configure_logging, register_request_logging
-from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreProviderProfileStore
+from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreAccountProfileStore
 from alkhedma_backend.modules.authentication.firestore_accounts import FirestoreAccountLookup
-from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
 from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
+from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
 from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAccessService
 from alkhedma_backend.modules.provider_management.firestore_store import FirestoreProviderManagementStore
@@ -40,6 +40,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(accounts_blueprint)
     app.register_blueprint(provider_management_blueprint)
     _configure_authentication(app)
+    _configure_accounts(app)
     _configure_provider_management(app)
 
     return app
@@ -101,21 +102,18 @@ def _configure_authentication(app: Flask) -> None:
         app.extensions["authentication_registration_service"] = None
 
 
-def _configure_provider_management(app: Flask) -> None:
+def _configure_accounts(app: Flask) -> None:
     identity_access = app.config.get("IDENTITY_ACCESS_SERVICE")
-    provider_service = app.config.get("PROVIDER_MANAGEMENT_SERVICE")
-    profile_service = app.config.get("ACCOUNT_PROFILE_SERVICE")
-    if identity_access is not None and provider_service is not None and profile_service is not None:
+    account_profiles = app.config.get("ACCOUNT_PROFILE_SERVICE")
+    if identity_access is not None and account_profiles is not None:
         app.extensions["identity_access_service"] = identity_access
-        app.extensions["provider_management_service"] = provider_service
-        app.extensions["account_profile_service"] = profile_service
+        app.extensions["account_profile_service"] = account_profiles
         return
 
     project_id = app.config.get("FIREBASE_PROJECT_ID")
     identity_provider = app.config.get("FIREBASE_IDENTITY_PROVIDER")
     if not project_id and identity_provider is None:
         app.extensions["identity_access_service"] = None
-        app.extensions["provider_management_service"] = None
         app.extensions["account_profile_service"] = None
         return
 
@@ -125,14 +123,31 @@ def _configure_provider_management(app: Flask) -> None:
         app.extensions["identity_access_service"] = FirestoreIdentityAccessService(
             db, identity_provider
         )
+        app.extensions["account_profile_service"] = AccountProfileService(
+            FirestoreAccountProfileStore(db),
+            profile_picture_validator=app.config.get("PROFILE_PICTURE_VALIDATOR"),
+        )
+    except Exception:
+        app.logger.warning("account_profile_dependencies_unavailable")
+        app.extensions["identity_access_service"] = None
+        app.extensions["account_profile_service"] = None
+
+
+def _configure_provider_management(app: Flask) -> None:
+    provider_service = app.config.get("PROVIDER_MANAGEMENT_SERVICE")
+    if provider_service is not None:
+        app.extensions["provider_management_service"] = provider_service
+        return
+
+    if app.extensions.get("identity_access_service") is None:
+        app.extensions["provider_management_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
         app.extensions["provider_management_service"] = ProviderManagementService(
             FirestoreProviderManagementStore(db)
         )
-        app.extensions["account_profile_service"] = AccountProfileService(
-            FirestoreProviderProfileStore(db)
-        )
     except Exception:
         app.logger.warning("provider_management_dependencies_unavailable")
-        app.extensions["identity_access_service"] = None
         app.extensions["provider_management_service"] = None
-        app.extensions["account_profile_service"] = None
