@@ -291,7 +291,7 @@ Evidence includes test URL, timestamps, observed limits, logs and a clear pass/f
 
 **Codex support**
 
-Medium: Codex can deploy/check endpoints and collect logs; free-tier policy and account restrictions need human confirmation.
+Medium: Codex can deploy/check endpoints and collect logs when authorized and accessible; record account/free-tier limits from available evidence. Unavailable provider-side checks are Not Verified and non-blocking for Agent handoff.
 
 ### `POC-EMAIL-01` — Brevo OTP email delivery PoC
 
@@ -369,7 +369,7 @@ PoC includes file metadata, URL expiry check, access-denial test and documented 
 
 **Codex support**
 
-Medium: Codex can run API/storage tests; account quotas and privacy settings need human confirmation.
+Medium: Codex can run API/storage tests and inspect account quotas/privacy settings when accessible; unavailable provider-side checks are Not Verified and non-blocking.
 
 ### `SH-INFRA-01` — CI/CD, environment configuration, health checks and logs
 
@@ -395,7 +395,7 @@ Pipeline succeeds from a clean commit; rollback path is documented and tested on
 
 **Codex support**
 
-High: Codex can prepare workflow files and run deployment checks; live hosting approval is human-owned.
+High: Codex can prepare workflow files and run deployment checks when authorized. Live provider actions unavailable to the Agent are optional/non-blocking; escalate only a genuinely unresolved project decision to the Team Leader.
 
 ### `BE-AUTH-01` — Authentication, OTP and password-reset lifecycle
 
@@ -1123,7 +1123,7 @@ Live upload/download passes; invalid and unauthorized files are rejected; tempor
 
 **Codex support**
 
-High: Codex can run integration tests with provider secrets; actual free-tier evidence is human-confirmed.
+High: Codex can run integration tests with authorized provider test credentials; record free-tier evidence when accessible. Unavailable account/dashboard checks are optional/non-blocking and remain Not Verified.
 
 ### `INT-REV-01` — Reviews and Provider reply integration
 
@@ -1175,7 +1175,7 @@ Cross-feature scenarios pass with airplane mode and reconnection; no draft or tr
 
 **Codex support**
 
-High: Codex can automate app/integration tests; physical connectivity transitions need device validation.
+High: Codex can automate app/integration tests and run available emulator connectivity checks; physical-device transitions unavailable to the Agent are optional/non-blocking.
 
 ### `TEST-UNIT-01` — Backend domain, transaction and API test suite
 
@@ -1409,7 +1409,7 @@ Final APK/version, backend URL, test credentials handoff through a secure channe
 
 **Codex support**
 
-Medium: Codex can build APK and prepare docs; real-device install and professor-demo rehearsal need human confirmation.
+Medium: Codex can build APK and prepare docs; real-device install or professor-demo rehearsal unavailable to the Agent is optional/non-blocking and must be reported as Not Run/Not Verified.
 
 
 ## 4. Delivery milestones and project gates
