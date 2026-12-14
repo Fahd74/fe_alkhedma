@@ -220,7 +220,7 @@ def test_booking_counteroffer_supersedes_pending_offer_and_is_idempotent():
         "customerAccountId": customer_id,
         "providerAccountId": provider_id,
         "participantAccountIds": [customer_id, provider_id],
-        "startingPricePiastres": 30000,
+        "startingPricePiastres": 40000,
         "status": "Pending",
         "version": 1,
         "createdAt": datetime.now(timezone.utc),
@@ -229,12 +229,12 @@ def test_booking_counteroffer_supersedes_pending_offer_and_is_idempotent():
     })
     offer_ref.set({
         "senderAccountId": customer_id,
-        "amountPiastres": 35000,
+        "amountPiastres": 40000,
         "status": "Pending",
         "createdAt": datetime.now(timezone.utc),
     })
     principal = {"accountId": provider_id, "role": "provider"}
-    payload = {"expectedVersion": 1, "amountPiastres": 40000, "note": "Includes parts"}
+    payload = {"expectedVersion": 1, "amountPiastres": 45000, "note": "Includes parts"}
     args = {
         "firebase_uid": firebase_uid,
         "principal": principal,
@@ -256,6 +256,12 @@ def test_booking_counteroffer_supersedes_pending_offer_and_is_idempotent():
                 record_id=offer_ref.id, key=str(uuid.uuid4()), payload={"expectedVersion": 1},
             )
         assert wrong_party.value.code == "STATE_CONFLICT"
+        with pytest.raises(BookingValidationError) as below_starting_price:
+            repository.negotiate(
+                **{**args, "key": str(uuid.uuid4()), "payload": {**payload, "amountPiastres": 39999}}
+            )
+        assert below_starting_price.value.field_errors["amountPiastres"] == ["below_starting_price"]
+        assert booking_ref.get().to_dict()["version"] == 1
         with ThreadPoolExecutor(max_workers=2) as executor:
             duplicate_requests = [executor.submit(repository.negotiate, **args) for _ in range(2)]
             created, concurrent_replay = [future.result() for future in duplicate_requests]
@@ -324,16 +330,36 @@ def test_booking_appointment_counterproposal_supersedes_pending_and_keeps_histor
         "status": "Pending",
         "createdAt": now,
     })
+    local_timezone = timezone(timedelta(hours=2))
+    local_day = (now + timedelta(days=3)).astimezone(local_timezone).date()
+    appointment = datetime.combine(
+        local_day, datetime.min.time().replace(hour=10, minute=30), tzinfo=local_timezone
+    ).astimezone(timezone.utc)
+    outside_schedule = datetime.combine(
+        local_day, datetime.min.time().replace(hour=18), tzinfo=local_timezone
+    ).astimezone(timezone.utc)
     schedule_ref.set({
-        "workingDays": [1, 2, 3, 4, 5, 6, 7],
-        "workingPeriods": [{"startTime": "00:00", "endTime": "23:59"}],
+        "workingDays": [local_day.isoweekday()],
+        "workingPeriods": [{"startTime": "09:00", "endTime": "17:00"}],
     })
     key = str(uuid.uuid4())
-    payload = {"expectedVersion": 1, "appointmentAt": (now + timedelta(days=3)).replace(second=0, microsecond=0)}
+    payload = {"expectedVersion": 1, "appointmentAt": appointment}
     idem_ref = db.collection("idempotencyRecords").document(
         idempotency._record_id("booking.appointment_create", uid, key)
     )
     try:
+        with pytest.raises(BookingConflict) as outside_working_hours:
+            repository.negotiate(
+                firebase_uid=uid,
+                principal={"accountId": provider_id, "role": "provider"},
+                operation="appointment_create",
+                booking_id=booking_ref.id,
+                record_id=None,
+                key=str(uuid.uuid4()),
+                payload={"expectedVersion": 1, "appointmentAt": outside_schedule},
+            )
+        assert outside_working_hours.value.code == "PROVIDER_OUTSIDE_WORKING_SCHEDULE"
+        assert booking_ref.get().to_dict()["version"] == 1
         result = repository.negotiate(
             firebase_uid=uid,
             principal={"accountId": provider_id, "role": "provider"},
