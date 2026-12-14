@@ -73,7 +73,7 @@ Examples: "Complete FL-AUTH-01", "Implement FL-AUTH-01", "خلصلي تاسك FL
 - Treat this as an implementation request, not merely a request to explain or plan.
 - Run the mandatory context-loading, task preparation, dependency/gate verification, repository inspection, and planning steps in this file before editing.
 - If the task is sufficiently specified, its required human Owner is identifiable, and all applicable dependencies and mandatory gates are evidenced as ready, proceed with implementation within the assigned WBS scope. Do not ask the user to restate the task in a long prompt.
-- Present/review the implementation plan through the platform's available plan-approval mechanism when enabled, and do not bypass a required human approval before code edits.
+- Present the implementation plan for transparency. Do not require a separate team-member approval before ordinary in-scope code edits; pause only for an explicit Team Leader decision/authorization or a genuinely blocked prerequisite.
 - If a dependency, mandatory gate, required authorization, human decision, or essential task detail is missing, do not implement the blocked portion. Explain the exact blocker and the evidence or decision needed. Continue only with clearly separable work that is explicitly safe and within scope.
 - Never interpret "complete this task" as authorization for deployments, destructive operations, data migrations, secret changes, billing changes, security-policy changes, or edits to authoritative requirements/architecture. Those still require their own explicit authorization and gates.
 - After implementation, run the relevant verification and review steps, then provide the Required Completion Report. Recommend a status; do not self-accept the task or update its status to accepted.
@@ -99,7 +99,7 @@ Follow the document authority and conflict-resolution rules in docs/agent/START_
 
 - Implement only the assigned WBS task and its approved scope.
 - Do not add deferred, excluded, Production-only, or convenience features to the MVP.
-- Do not expand into another module or change a cross-module contract without documenting the impact and obtaining the required human decision/review.
+- Do not expand into another module or change a cross-module contract without documenting the impact. Do not seek approval from another team member; escalate only a genuinely unresolved project decision to the Team Leader.
 - Prefer the smallest coherent change that satisfies the acceptance criteria. Avoid unrelated refactoring.
 - Do not perform destructive actions, data migrations, secret/configuration changes, production operations, live deployments, or security-policy changes without explicit human authorization and the applicable gate.
 - If an implementation detail is genuinely unspecified, inspect existing approved patterns first. Do not turn a guess into a permanent contract.
@@ -200,7 +200,7 @@ Use precise statuses:
 - **Implemented — Not Verified**
 - **Verified — Evidence Available**
 - **Blocked**
-- **Accepted by Human Owner / Reviewer**
+- **Accepted by Human Owner (final handoff) / Team Leader PR review (when applicable)**
 
 Rules:
 
@@ -209,7 +209,7 @@ Rules:
 - External-service claims require evidence from the relevant provider/test environment. Do not claim FCM receipt, email delivery, storage permissions, hosting behavior, encryption compatibility, or deployment health based only on configuration or mocks.
 - Do not claim repository setup, integration, deployment, release, or MVP acceptance without current evidence.
 - Planning target dates are not completion evidence.
-- The Agent may recommend completion; only the human Owner and required reviewer accept the task.
+- The Agent recommends completion based on its executed checks and evidence. The Owner's final handoff is the delivery declaration; the only required peer review is the Team Leader's review of PRs authored by other team members.
 
 ## 10. Required completion report
 
@@ -227,7 +227,7 @@ At the end of a task, report:
 - **Dependency or gate impact**
 - **Branch / commit:** task branch name and commit SHA.
 - **Pull Request:** URL, base branch, and requested reviewer (`Fahd74`, or `Not required — authored by Fahd` for Fahd-authored PRs).
-- **Human review required:** yes/no, with reason
+- **Team Leader PR review:** required for non-Team-Leader-authored PRs; otherwise Not required
 
 The Agent assists the human Owner. It does not own a WBS task, approve its own output, or independently authorize a scope, architecture, API, data, or security change.
 
