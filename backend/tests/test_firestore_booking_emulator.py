@@ -256,18 +256,31 @@ def test_booking_counteroffer_supersedes_pending_offer_and_is_idempotent():
                 record_id=offer_ref.id, key=str(uuid.uuid4()), payload={"expectedVersion": 1},
             )
         assert wrong_party.value.code == "STATE_CONFLICT"
-        created = repository.negotiate(**args)
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            duplicate_requests = [executor.submit(repository.negotiate, **args) for _ in range(2)]
+            created, concurrent_replay = [future.result() for future in duplicate_requests]
+        assert created == concurrent_replay
         replay = repository.negotiate(**args)
         assert created == replay
         assert created["senderRole"] == "provider"
         assert created["status"] == "pending"
         assert offer_ref.get().to_dict()["status"] == "Superseded"
         assert booking_ref.get().to_dict()["version"] == 2
-        offers, pagination = repository.list_offers(
-            account_id=provider_id, booking_id=booking_ref.id, limit=10, cursor=None
+        first_page, first_paging = repository.list_offers(
+            account_id=provider_id, booking_id=booking_ref.id, limit=1, cursor=None
         )
-        assert [offer["status"] for offer in offers] == ["superseded", "pending"]
-        assert not pagination["hasMore"]
+        second_page, second_paging = repository.list_offers(
+            account_id=provider_id, booking_id=booking_ref.id,
+            limit=1, cursor=first_paging["nextCursor"],
+        )
+        assert [offer["status"] for offer in first_page + second_page] == ["superseded", "pending"]
+        assert first_paging["hasMore"] and first_paging["nextCursor"]
+        assert not second_paging["hasMore"] and second_paging["nextCursor"] is None
+        with pytest.raises(BookingValidationError):
+            repository.list_appointment_proposals(
+                account_id=provider_id, booking_id=booking_ref.id,
+                limit=1, cursor=first_paging["nextCursor"],
+            )
         with pytest.raises(BookingConflict) as error:
             repository.negotiate(
                 **{**args, "key": str(uuid.uuid4()), "payload": {**payload, "expectedVersion": 1}}
@@ -330,13 +343,18 @@ def test_booking_appointment_counterproposal_supersedes_pending_and_keeps_histor
             key=key,
             payload=payload,
         )
-        history, paging = repository.list_appointment_proposals(
-            account_id=customer_id, booking_id=booking_ref.id, limit=10, cursor=None
+        first_page, first_paging = repository.list_appointment_proposals(
+            account_id=customer_id, booking_id=booking_ref.id, limit=1, cursor=None
+        )
+        second_page, second_paging = repository.list_appointment_proposals(
+            account_id=customer_id, booking_id=booking_ref.id,
+            limit=1, cursor=first_paging["nextCursor"],
         )
         assert result["proposedByRole"] == "provider"
         assert initial_ref.get().to_dict()["status"] == "Superseded"
-        assert [item["status"] for item in history] == ["superseded", "pending"]
-        assert not paging["hasMore"]
+        assert [item["status"] for item in first_page + second_page] == ["superseded", "pending"]
+        assert first_paging["hasMore"] and first_paging["nextCursor"]
+        assert not second_paging["hasMore"] and second_paging["nextCursor"] is None
         assert booking_ref.get().to_dict()["version"] == 2
     finally:
         for child in booking_ref.collection("appointmentProposals").stream():

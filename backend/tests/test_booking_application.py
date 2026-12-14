@@ -81,7 +81,7 @@ def test_negotiation_commands_validate_expected_version_and_offer_fields():
             validate_negotiation_command("offer_create", body, now=NOW)
 
 
-def test_appointment_proposal_command_requires_future_timestamp_and_minute_precision():
+def test_appointment_proposal_command_requires_future_timestamp():
     valid = (NOW + timedelta(days=2)).replace(second=0, microsecond=0)
     command = validate_negotiation_command(
         "appointment_create",
