@@ -22,6 +22,7 @@ class BookingRepository:
         self.create_call = None
         self.get_call = None
         self.schedule_call = None
+        self.lifecycle_call = None
 
     def resolve_identity(self, firebase_uid):
         self.resolved_uid = firebase_uid
@@ -38,6 +39,14 @@ class BookingRepository:
     def list_schedule(self, **kwargs):
         self.schedule_call = kwargs
         return [], {"nextCursor": None, "hasMore": False}
+
+    def list_clarifications(self, **kwargs):
+        self.clarifications_call = kwargs
+        return [], {"nextCursor": None, "hasMore": False}
+
+    def mutate_booking(self, **kwargs):
+        self.lifecycle_call = kwargs
+        return {"bookingId": kwargs["booking_id"]}
 
 
 def test_booking_create_uses_verified_uid_and_customer_role():
@@ -86,3 +95,24 @@ def test_booking_operations_reject_tokens_without_a_firebase_uid(claims):
 
     with pytest.raises(BookingUnauthenticated):
         service.get(token="verified-token", booking_id="booking-1")
+
+
+def test_lifecycle_commands_use_verified_identity_and_clarification_reads_use_account_scope():
+    repository = BookingRepository({"accountId": "customer-1", "role": "customer"})
+    service = BookingService(IdentityProvider(), repository)
+    command = {"expectedVersion": 3, "text": "It leaks beneath the sink.", "mediaAssetIds": []}
+
+    result = service.mutate(
+        token="verified-token", operation="clarification_respond", booking_id="booking-1",
+        clarification_id="clarification-1", key="key-1", payload=command,
+    )
+    listed = service.list_clarifications(
+        token="verified-token", booking_id="booking-1", limit=10, cursor=None
+    )
+
+    assert result == {"bookingId": "booking-1"}
+    assert repository.lifecycle_call["firebase_uid"] == "firebase-uid-1"
+    assert repository.lifecycle_call["principal"] == {"accountId": "customer-1", "role": "customer"}
+    assert repository.lifecycle_call["clarification_id"] == "clarification-1"
+    assert repository.clarifications_call["account_id"] == "customer-1"
+    assert listed == ([], {"nextCursor": None, "hasMore": False})
