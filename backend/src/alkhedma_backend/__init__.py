@@ -17,12 +17,14 @@ from alkhedma_backend.modules.authentication.firestore_accounts import Firestore
 from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
+from alkhedma_backend.reference_data import load_reference_catalogue
 
 
 def create_app(config: type[Config] = Config) -> Flask:
     """Create and configure the Flask application."""
     app = Flask(__name__)
     app.config.from_object(config)
+    app.extensions["reference_catalogue"] = load_reference_catalogue()
 
     configure_logging(app, app.config["LOG_LEVEL"])
     register_request_logging(app)

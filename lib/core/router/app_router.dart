@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../widgets/app_state_view.dart';
+
 class AppRoutes {
   static const String home = '/';
 }
 
 final GoRouter appRouter = GoRouter(
   initialLocation: AppRoutes.home,
+  errorBuilder: (context, state) => const Scaffold(
+    body: AppErrorState(message: 'الصفحة المطلوبة غير متاحة.'),
+  ),
   routes: [
     GoRoute(
       path: AppRoutes.home,
