@@ -1066,7 +1066,9 @@ Connected Customer and Provider flow from booking creation through negotiation/c
 
 **Acceptance criteria**
 
-Initial offer is created atomically; Accepted requires price and appointment agreement; state transitions obey SRS; history is consistent for both participants.
+Initial offer is created atomically; Accepted requires price and appointment agreement; state transitions obey SRS; history is consistent for both participants. The Customer and Provider booking flow is verified end to end across the Flutter app and Backend, including the relevant successful and negative paths.
+
+**Scope update (14 Dec 2026):** Added the end-to-end Customer/Provider app-and-Backend flow verification criterion at Fahd's explicit instruction. Fares remains the task Owner and completes the remaining work under `INT-BOOK-01`.
 
 **Definition of Done**
 
