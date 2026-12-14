@@ -2,9 +2,11 @@
 
 from flask import Flask
 
+from alkhedma_backend.api.accounts import accounts_blueprint
 from alkhedma_backend.api.authentication import auth_blueprint
 from alkhedma_backend.api.bookings import booking_blueprint
 from alkhedma_backend.api.health import health_blueprint
+from alkhedma_backend.application.accounts_profiles import AccountProfileService
 from alkhedma_backend.application.authentication import (
     AuthenticationOtpService,
     PasswordResetService,
@@ -15,11 +17,13 @@ from alkhedma_backend.config import Config
 from alkhedma_backend.infrastructure.email import BrevoEmailProvider
 from alkhedma_backend.infrastructure.firebase import FirebaseIdentityProvider, get_firestore_client
 from alkhedma_backend.infrastructure.logging import configure_logging, register_request_logging
+from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreAccountProfileStore
 from alkhedma_backend.modules.authentication.firestore_accounts import FirestoreAccountLookup
 from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
 from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
 from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
+from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAccessService
 from alkhedma_backend.reference_data import load_reference_catalogue
 
 
@@ -34,8 +38,10 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(health_blueprint)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(booking_blueprint)
+    app.register_blueprint(accounts_blueprint)
     _configure_authentication(app)
     _configure_booking(app)
+    _configure_accounts(app)
 
     return app
 
@@ -118,3 +124,34 @@ def _configure_booking(app: Flask) -> None:
     except Exception:
         app.logger.warning("booking_dependencies_unavailable")
         app.extensions["booking_service"] = None
+
+
+def _configure_accounts(app: Flask) -> None:
+    identity_access = app.config.get("IDENTITY_ACCESS_SERVICE")
+    account_profiles = app.config.get("ACCOUNT_PROFILE_SERVICE")
+    if identity_access is not None and account_profiles is not None:
+        app.extensions["identity_access_service"] = identity_access
+        app.extensions["account_profile_service"] = account_profiles
+        return
+
+    project_id = app.config.get("FIREBASE_PROJECT_ID")
+    identity_provider = app.config.get("FIREBASE_IDENTITY_PROVIDER")
+    if not project_id and identity_provider is None:
+        app.extensions["identity_access_service"] = None
+        app.extensions["account_profile_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(project_id)
+        identity_provider = identity_provider or FirebaseIdentityProvider(project_id)
+        app.extensions["identity_access_service"] = FirestoreIdentityAccessService(
+            db, identity_provider
+        )
+        app.extensions["account_profile_service"] = AccountProfileService(
+            FirestoreAccountProfileStore(db),
+            profile_picture_validator=app.config.get("PROFILE_PICTURE_VALIDATOR"),
+        )
+    except Exception:
+        app.logger.warning("account_profile_dependencies_unavailable")
+        app.extensions["identity_access_service"] = None
+        app.extensions["account_profile_service"] = None
