@@ -314,3 +314,15 @@ When any item changes:
 - See [DOCUMENT_AUTHORITY.md](DOCUMENT_AUTHORITY.md) for source authority and escalation.
 
 Last reconciled against the above source snapshot: 08 December 2026. Recheck live evidence before treating any item as closed.
+
+
+## 12. Approved Agent Workflow Governance Decision — 14 December 2026
+
+**Status: APPROVED — applies to Agent workflow and team delivery process.**
+
+- The only mandatory human PR review is the Team Leader's review of PRs authored by other team members.
+- A PR authored by Fahd74 requires no reviewer, second approval, or separate human PR review.
+- No other team member may be made an approval dependency for API/DTO contracts, database, security, cross-module integration, UI, or test decisions. Escalate a genuinely unresolved project decision only to the Team Leader.
+- Agents must execute relevant tests/checks they can actually run. CI/CD, external E2E systems, physical/manual checks, provider dashboards, and other checks unavailable to the Agent are not mandatory Agent-handoff blockers. Record them honestly as Not Run/Blocked/Skipped and disclose limitations; never report them as passed.
+- Task Owner final handoff is a delivery declaration, not a peer-review gate. The Team Leader PR review remains the only required peer review for non-Team-Leader-authored PRs.
+- This decision changes Agent workflow approval and handoff policy only. It does not amend SRS, product requirements, or technical behavior, and it does not permit claims of external integration or release readiness without evidence.
