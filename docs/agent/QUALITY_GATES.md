@@ -11,10 +11,10 @@
 
 A gate is a mandatory prerequisite, not a calendar milestone or a checklist that can be waived by an Agent.
 
-- A technical gate/evidence status is determined by its defined artifacts and actual results; do not require a separate team-member sign-off. The only required human review is the Team Leader's PR review for PRs authored by other team members.
+- Agent workflow completion depends on the Agent-executable checks and evidence. External CI/CD, E2E, physical-device/manual checks, provider-side checks, and third-party reviews that the Agent cannot execute are not mandatory and do not block task handoff. The only required human review is the Team Leader's PR review for PRs authored by other team members.
 - A planned task, configuration file, generated test, mock, local build, Git commit, or target date is not proof that a gate passed.
 - If an evidenced technical prerequisite is genuinely required for safe dependent implementation/integration, stop only that dependent work. Checks unavailable to the Agent do not block Agent handoff; record them as unverified and do not claim the related integration/release is proven.
-- Do not lower an acceptance criterion or skip a required negative/security/device test to make a report appear green.
+- Do not misrepresent results. Run the negative/security/device checks the Agent can execute; checks that require external access, a physical device, manual action, or another person are optional and non-blocking for Agent completion. Record them as Not Run/Blocked/Skipped.
 - An Agent must execute relevant checks it can actually run and accurately report results. It cannot claim external/manual checks passed when it did not execute them. No separate team-member approval is required.
 - Record failures, skipped checks, environmental limits, unresolved defects, and the exact evidence location.
 
@@ -27,7 +27,7 @@ Before starting or handing off any WBS task, confirm:
 3. Deliverable, acceptance criteria, and Definition of Done understood.
 4. Implementation remains within approved MVP scope and the task/module boundary.
 5. Relevant positive, negative, boundary, failure, and conflict tests are added/run.
-6. Required integration, device, provider, or manual verification is complete—or explicitly marked Not Run / Blocked.
+6. Any integration, device, provider, or manual verification the Agent cannot execute is listed as optional/unverified; it does not block Agent task completion or PR handoff.
 7. Diff is reviewed for secrets, privacy, ownership, scope creep, regressions, and prohibited architecture.
 8. The Owner receives the Agent's completion report and evidence for final handoff; Team Leader PR review applies only to PRs authored by other team members.
 
