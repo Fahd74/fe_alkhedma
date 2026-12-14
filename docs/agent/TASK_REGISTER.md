@@ -1339,7 +1339,7 @@ High: Codex can automate repeatable emulator checks. Physical-device and real-ne
 **Human Owner:** Amir  
 **Size / Complexity:** L / 5 points  
 **Planning target date:** 2026-12-20  
-**Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01  
+**Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
 **Start gate:** Use the prepared non-production environment from SH-INFRA-01 and the results of applicable Agent-executable tests. External CI/CD, E2E-platform, performance, physical-device or manual checks the Agent cannot execute are optional/non-blocking for Agent handoff.
 
@@ -1365,7 +1365,7 @@ High: Codex can inspect pipeline, run available smoke tests and review diffs. Li
 **Human Owner:** Fahd  
 **Size / Complexity:** L / 5 points  
 **Planning target date:** 2026-12-21  
-**Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01  
+**Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
 **Start gate:** After available Agent-executable test evidence and Release Candidate evidence; unavailable external/manual checks do not block Agent handoff.
 
