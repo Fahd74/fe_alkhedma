@@ -178,12 +178,7 @@ class FirestoreBookingRepository:
             raise BookingValidationError({"initialOffer.amountPiastres": ["below_starting_price"]})
         self._validate_schedule(schedule, payload["requestedAppointmentAt"], now)
         media_ids = payload.get("mediaAssetIds", [])
-        if media_ids:
-            if self._media_validator is None:
-                raise BookingDependenciesUnavailable("Booking media validation is unavailable")
-            for media_id in media_ids:
-                if not self._media_validator(tx, media_id, account_id):
-                    raise BookingValidationError({"mediaAssetIds": ["ineligible_asset"]})
+        self._validate_booking_media(tx, media_ids, account_id)
 
         booking_ref = self._db.collection(BOOKINGS).document()
         booking_id = booking_ref.id
@@ -233,6 +228,20 @@ class FirestoreBookingRepository:
         tx.create(offer_ref, offer)
         tx.create(proposal_ref, proposal)
         return _booking_to_api(booking)
+
+    def _validate_booking_media(self, tx, media_ids: list[str], account_id: str) -> None:
+        if not media_ids:
+            return
+        if self._media_validator is None:
+            raise BookingDependenciesUnavailable("Booking media validation is unavailable")
+        for media_id in media_ids:
+            if not self._media_validator(
+                tx,
+                media_id,
+                account_id,
+                purpose="bookingRequest",
+            ):
+                raise BookingValidationError({"mediaAssetIds": ["ineligible_asset"]})
 
     @staticmethod
     def _valid_address(value: dict) -> bool:

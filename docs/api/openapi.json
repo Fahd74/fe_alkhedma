@@ -6801,7 +6801,8 @@
               "maxLength": 128
             },
             "maxItems": 1,
-            "uniqueItems": true
+            "uniqueItems": true,
+            "description": "At most one optional image. The ID must refer to a ready MediaAsset owned by the authenticated Customer and created for purpose bookingRequest."
           },
           "serviceAddress": {
             "$ref": "#/components/schemas/Address"
