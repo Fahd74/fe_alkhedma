@@ -120,10 +120,11 @@ Do not infer owner approval from PR existence, test success, or the current endp
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — security gate** |
+| Status | **OPEN — Firestore Security Gate; SH-SEC-01 task accepted** |
 | Designed | Authorized client read/listener allowlist and security principles are documented. |
-| Remaining | Dependency/gate records, review of the Discovery query shape, and human security review. Firestore Emulator tests pass 10/10 after the Customer read-policy update; Backend authorization helpers are implemented and their 12/12 unit tests pass. |
+| Remaining | SH-DB-01 field-catalogue and deployed-index closure evidence, plus TEST-SEC-01's complete authorization matrix and evidence across the relevant Backend paths. Firestore Emulator tests pass 10/10 and Backend identity/access tests pass 12/12 on merged `main`. |
 | Resolved decision (14 Dec 2026) | The Project Owner approved Customer reads of the complete Booking document, including its embedded full address. Architecture §12.3 and the SH-SEC-01 matrix were updated; role-specific ownership continues to deny unrelated accounts. |
+| Human review (14 Dec 2026) | Fahd confirmed all human reviews complete and accepted the updated implementation; PR #31 was merged at `af38f0e805613e9346438e196620ee18aa38e1b5`. This task acceptance does not close the broader Firestore Security Gate. |
 | Related WBS | `SH-SEC-01` (Owner: Ramez), then `TEST-SEC-01` (Owner: Ramez); `SH-DB-01` (Amir) is a predecessor. |
 | Gate | Firestore Security Gate. |
 | Required boundary | Client business writes are denied. Backend independently verifies token, role, ownership/participation and state. |

@@ -27,7 +27,7 @@
 | `SH-API-01` | Shared Foundation | Capability API contract freeze and OpenAPI baseline | Fahd | M | 2026-12-10 | — | Accepted by Human Owner | 3 |
 | `SH-FL-01` | Shared Foundation | Flutter application foundation | Omnia | L | 2026-12-10 | — | In Progress — partial Flutter changes/setup merged; Owner acceptance pending | 5 |
 | `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Implemented — Verification Incomplete / Owner Acceptance Pending | 3 |
-| `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Not Started | 5 |
+| `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Accepted by Human Owner / Reviewer (14 Dec 2026; PR #31 merged) | 5 |
 | `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Not Started | 3 |
 | `SH-DS-01` | Shared UI | Design System implementation from completed Figma | Alaa | M | 2026-12-12 | — | Not Started | 3 |
 | `POC-HOST-01` | Technical Spike | Render Free hosting and PythonAnywhere fallback PoC | Amir | M | 2026-12-11 | SH-BE-01 | Not Started | 3 |
@@ -197,6 +197,9 @@ High: Codex can check index files, run emulator scripts and query tests.
 **Planning target date:** 2026-12-14  
 **Dependencies:** SH-DB-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026):** `Accepted by Human Owner / Reviewer` — Fahd confirmed that human reviews were complete; PR #31 was accepted and merged to `main` at `af38f0e805613e9346438e196620ee18aa38e1b5`. PR #11 was closed without merge after Fahd directed acceptance of the updated PR #31.
+
+**Evidence:** [PR #31](https://github.com/Fahd74/fe_alkhedma/pull/31); merged-main Firestore Emulator tests 10/10 and Backend identity/access tests 12/12 on 14 Dec 2026.
 **Start gate:** Security gate before protected direct-read integration
 
 **Deliverable**
