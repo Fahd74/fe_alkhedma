@@ -7,9 +7,11 @@ import hmac
 import json
 from datetime import datetime, timedelta, timezone
 from enum import Enum
+import time
 from typing import Callable
 
 from firebase_admin import firestore
+from google.api_core.exceptions import Aborted
 
 
 IDEMPOTENCY_COLLECTION = "idempotencyRecords"
@@ -130,8 +132,6 @@ class FirestoreIdempotencyStore:
             self._record_id(scope, principal, key)
         )
         digest = self.payload_hash(payload)
-        transaction = self._db.transaction()
-
         @firestore.transactional
         def execute(tx):
             snapshot = ref.get(transaction=tx)
@@ -159,7 +159,16 @@ class FirestoreIdempotencyStore:
             })
             return IdempotencyState.STARTED, response
 
-        return execute(transaction)
+        for attempt in range(3):
+            transaction = self._db.transaction(max_attempts=10)
+            try:
+                return execute(transaction)
+            except ValueError as error:
+                if not isinstance(error.__cause__, Aborted) or attempt == 2:
+                    raise
+                # Start a fresh transaction after Firestore exhausts retries for
+                # this transaction ID. The idempotency record makes replay safe.
+                time.sleep(0.05 * (2**attempt))
 
 
 def _utc(value: datetime | None) -> datetime:

@@ -59,7 +59,7 @@ class FakeFirestore:
     def collection(self, name):
         return Collection(self, name)
 
-    def transaction(self):
+    def transaction(self, *, max_attempts=5):
         return Transaction(self)
 
 
