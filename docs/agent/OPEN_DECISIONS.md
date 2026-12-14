@@ -314,3 +314,41 @@ When any item changes:
 - See [DOCUMENT_AUTHORITY.md](DOCUMENT_AUTHORITY.md) for source authority and escalation.
 
 Last reconciled against the above source snapshot: 08 December 2026. Recheck live evidence before treating any item as closed.
+
+
+## Controlling Agent Workflow Policy — 14 December 2026
+
+This section records the Project Owner / Team Leader's approved workflow decision and takes precedence over any older, conflicting Agent-facing wording in this file or another `docs/agent/**` file. It does not amend product requirements, MVP scope, architecture, or the WBS itself.
+
+### Human review and decision authority
+
+- The only required human PR review is the Team Leader's review of PRs authored by other team members. The Agent must request the Team Leader (`Fahd74`) as reviewer on those PRs and verify the request.
+- A PR authored by the Team Leader requires no reviewer request and no separate PR review. The Team Leader may approve/merge their own PR under the established repository exception.
+- No other teammate's review, approval, sign-off, domain-owner confirmation, dependency-owner approval, or team decision may be requested or treated as a workflow prerequisite. Escalate human decisions only to the Team Leader.
+- A task Owner remains accountable for their assigned implementation and final handoff, but is not an additional reviewer/approver gate. Do not block work waiting for a non-Leader teammate's approval.
+- Preserve the agreed `Accepted by Human Owner` meaning: after all Agent-required implementation, Agent self-review, Agent-executable required tests, and the Agent handoff report are complete, the human task Owner's final handoff and PR submission records Owner acceptance. This is a handoff/acceptance event, not an extra review request. For a Team-Leader-authored PR, no separate PR reviewer stage follows. For another member's PR, the Team Leader's PR review is the only required human review.
+- If the Team Leader requests changes, the Agent addresses the findings, reruns affected Agent-executable checks, and updates the same PR. Do not solicit another teammate's approval.
+
+### Agent-executable verification only
+
+- Mandatory Agent verification consists of the applicable checks/tests the Agent can actually execute with the available repository, tools, permissions, and non-production environment, plus the task's implementation review and self-review.
+- Tests, reviews, and operational checks that the Agent does not execute are not automatic prerequisites for Agent completion or Owner handoff. Examples include externally operated CI/CD, full E2E runs, physical-device/manual checks, external service sign-offs, deployment validation, and other checks unavailable to the Agent.
+- Record every applicable unexecuted check honestly as `Not Run`, `Not Available`, or `Not Verified`, with the reason and any known limitation. Never mark it Passed, imply it was performed, or fabricate evidence.
+- An unexecuted external check alone does not block Agent completion, Owner acceptance, PR creation, or the Agent's handoff. Do not wait for external test results or another teammate to perform them unless the Team Leader explicitly makes a specific check a required condition.
+- The Team Leader may explicitly designate an additional test, external validation, review, or decision as mandatory. Only then does it become a blocker, and the Agent must identify the exact instruction and missing evidence.
+- Keep Quality Gate status separate from Task, PR, and Owner-acceptance status. Record unperformed external gate evidence as pending/not verified; do not claim the gate passed. Do not independently demand a non-Leader approval to close it. Escalate any gate decision that genuinely requires human judgment to the Team Leader.
+
+### Required completion and reporting
+
+- Complete all applicable Agent implementation work, Agent self-review, and Agent-executable tests; record exact commands, environment, date, result, details, evidence, and executor. Report external/manual checks that were not run without treating them as automatic blockers.
+- Do not add approval steps for module owners, dependency owners, peer reviewers, or other teammates. The Team Leader is the sole human decision and review authority in this workflow.
+### Approved workflow decision — sole human review authority and Agent-run verification
+
+**Decision date:** 14 December 2026  
+**Decision authority:** Project Owner / Team Leader (Fahd).
+
+- The Team Leader is the only required human reviewer/decision-maker. The Leader reviews PRs from other team members; Leader-authored PRs need no reviewer request or separate review.
+- No review, approval, sign-off, or decision is to be requested from another teammate. Task Owner labels indicate delivery accountability, not an additional approval gate.
+- Agent-executable applicable tests and self-review are required. Checks the Agent does not execute (including external CI/CD, E2E, physical-device/manual, deployment, or service checks) are not mandatory by default. Record them as Not Run/Not Verified; do not claim success. They become mandatory only if the Team Leader explicitly says so.
+- Owner acceptance remains the agreed final handoff plus PR submission after Agent-required work is complete. For non-Leader-authored PRs, the Team Leader's PR review is the only required human review. For Leader-authored PRs, no separate PR review is required.
+- This decision changes Agent workflow and approval routing only; it does not rewrite product scope, architecture, technical acceptance criteria, or evidence truthfulness. Quality Gates remain separately tracked and must never be falsely marked Passed.
