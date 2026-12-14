@@ -1,6 +1,6 @@
 # SH-DB-01 Firestore Field Catalogue
 
-**Status:** Partial implementation inventory; not the final approved Firestore schema.
+**Status:** Partial implementation inventory; remaining capability-specific sections are assigned to their implementing Backend tasks by the approved 14 Dec 2026 Project Owner decision in [TECH-02](../agent/OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 **Authoritative design:** System Architecture v1.0.1, Sections 18.2–18.8.
 **Purpose:** Record fields currently written by repository code or present in the Firestore query fixtures, and make remaining schema work visible without inventing fields.
 
@@ -25,17 +25,18 @@ Types below describe values written by the current Backend implementation or see
 | `bookings/{bookingId}/priceOffers/{offerId}` | `senderAccountId` string; `amountPiastres` integer; `status` string; `createdAt` Timestamp; optional `note` string | Booking creation writes the initial Pending offer. Later negotiation behavior belongs to BE-BOOK-02 and may extend the current implementation inventory. |
 | `bookings/{bookingId}/appointmentProposals/{proposalId}` | `proposedByAccountId` string; `requestedAppointmentAt` Timestamp; `status` string; `createdAt` Timestamp | Booking creation writes the initial Pending proposal. Later proposal actions belong to BE-BOOK-02 and may extend the current implementation inventory. |
 
-## Schema still requiring owner-level closure
+## Schema sections assigned to implementing Backend tasks
 
-Architecture §18.8 requires exact field definitions, types, required/optional/null behavior, validation limits, allowed enum values, and timestamps for every document. The rows above are implementation-backed field inventories and still need the registered SH-DB-01 Owner's review; they do not represent approval of all constraints or lifecycle fields. The following logical paths do not have an implemented, complete field catalogue in this repository snapshot:
+Architecture §18.8 requires exact field definitions, types, required/optional/null behavior, validation limits, allowed enum values, and timestamps for every document. The following logical paths remain incomplete in this catalogue and are assigned as follows. Each task Owner documents only paths implemented by that task and marks unresolved schema details as open; no fields or constraints may be invented.
 
-- Booking children: `clarificationRequests` and `statusHistory`.
-- Chat: `bookingChats` and `bookingChats/{bookingId}/messages`.
-- Reviews: `reviews` and `providerRatingSummaries`.
-- Media and device registration: `mediaAssets` and `deviceRegistrations`.
-- Notification send-log storage: the physical collection path is explicitly still to be confirmed.
+- Provider Management: `providerServices`, `providerCoverages`, `providerWorkingSchedules`.
+- Booking children: `clarificationRequests` and `statusHistory` — `BE-BOOK-03` (Owner: Fares).
+- Chat: `bookingChats` and `bookingChats/{bookingId}/messages` — `BE-CHAT-01` (Owner: Ramez).
+- Reviews: `reviews` and `providerRatingSummaries` — `BE-REV-01` (Owner: Fares).
+- Media: `mediaAssets` — `BE-MEDIA-01` (Owner: Amir).
+- Device registration and notification send-log: `deviceRegistrations` and the approved physical send-log path — `BE-NOTIF-01` (Owner: Ramez); record the physical path only when its decision is resolved.
 
-Do not treat this inventory as approval to add undocumented fields or expand a writer. For paths without an implemented shape, the owning Backend capability must agree on its document schema and API contract before a writer is added. The registered `SH-DB-01` Owner must review and accept the completed catalogue.
+Do not treat this inventory as approval to implement undocumented fields. The owning Backend capability must agree on its document schema and API contract before adding a writer. Under the approved Project Owner decision, each listed Backend task Owner contributes its catalogue section as part of that task's handoff. SH-DB-01 closure is based on completion of those assigned sections plus its other acceptance evidence; separate catalogue acceptance from Amir is not required. Amir remains the registered SH-DB-01 WBS Owner.
 
 ## Canonical static reference data
 
@@ -43,6 +44,6 @@ Do not treat this inventory as approval to add undocumented fields or expand a w
 
 ## Remaining SH-DB-01 evidence
 
-- Repeat-seed evidence is recorded in the [14 Dec follow-up](../evidence/database/SH-DB-01-followup-2026-12-14.md); deployed-index comparison evidence remains in the [13 Dec verification](../evidence/database/SH-DB-01-verification-2026-12-13.md).
-- The field catalogue remains partial for the logical document paths listed above. Complete those rows only after the owning capability contracts close; do not invent fields or constraints.
-- Obtain the registered `SH-DB-01` Owner's review and acceptance after the remaining schema decisions are resolved.
+- Deployed-index comparison evidence is recorded in [13 Dec verification](../evidence/database/SH-DB-01-verification-2026-12-13.md); repeat-seed and representative query evidence is recorded in the [14 Dec follow-up](../evidence/database/SH-DB-01-followup-2026-12-14.md).
+- Complete the assigned rows through BE-BOOK-03, BE-CHAT-01, BE-REV-01, BE-NOTIF-01, and BE-MEDIA-01 handoffs, using implementation evidence and approved contracts; do not invent fields or constraints.
+- Record SH-DB-01 complete when these assigned sections and its other acceptance evidence are present, consistent with the approved decision linked above.

@@ -26,7 +26,7 @@
 | `SH-BE-01` | Shared Foundation | Repository baseline & Flask Backend foundation | Fahd | L | 2026-12-09 | — | Accepted by Human Owner | 5 |
 | `SH-API-01` | Shared Foundation | Capability API contract freeze and OpenAPI baseline | Fahd | M | 2026-12-10 | — | Accepted by Human Owner | 3 |
 | `SH-FL-01` | Shared Foundation | Flutter application foundation | Omnia | L | 2026-12-10 | — | In Progress — partial Flutter changes/setup merged; Owner acceptance pending | 5 |
-| `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Implemented — Verification Incomplete / Owner Acceptance Pending | 3 |
+| `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Implemented — Verification Incomplete | 3 |
 | `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Accepted by Human Owner / Reviewer (14 Dec 2026; PR #31 merged) | 5 |
 | `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Not Started | 3 |
 | `SH-DS-01` | Shared UI | Design System implementation from completed Figma | Alaa | M | 2026-12-12 | — | Not Started | 3 |
@@ -44,7 +44,7 @@
 | `BE-BOOK-03` | Backend Capability | Booking clarification, cancellation and lifecycle transitions | Fares | L | 2026-12-16 | BE-BOOK-02 | Not Started | 5 |
 | `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Not Started | 3 |
 | `BE-REV-01` | Backend Capability | Reviews and Provider replies APIs | Fares | M | 2026-12-17 | BE-BOOK-03, SH-API-01 | Not Started | 3 |
-| `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Not Started | 3 |
+| `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
 | `FL-AUTH-01` | Flutter Capability | Authentication, onboarding and OTP screens | Bilal | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-AUTH-01 | Not Started | 3 |
 | `FL-PROV-01` | Flutter Capability | Provider setup and profile management UI | Alaa | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-PROV-01 | Not Started | 3 |
@@ -169,8 +169,8 @@ High: Codex can scaffold, run analyzer/tests and review architecture.
 **Planning target date:** 2026-12-11  
 **Dependencies:** SH-BE-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Current status (14 Dec 2026 audit):** `Implemented — Verification Incomplete / Owner Acceptance Pending` — Fahd contributed implementation and verification evidence through merged PRs #13 and #18, but neither PR was submitted by the task Owner Amir as final acceptance. PR #18 reports 12/12 compound indexes `[READY]`; the deployed-index/manifest comparison is recorded in the 13 Dec evidence. The 14 Dec local follow-up repeated the 11-document Emulator seed and passed all four representative queries with the Emulator owner token, while confirming anonymous reads still return 403. The field catalogue now includes implementation-backed Provider Management and Booking-creation rows, but remains partial for unimplemented schemas and requires Amir's review/acceptance. Do not mark SH-DB-01 accepted or close its database/query gate yet.
-**Evidence:** [PR #13](https://github.com/Fahd74/fe_alkhedma/pull/13), [PR #18](https://github.com/Fahd74/fe_alkhedma/pull/18), [14 Dec follow-up PR #37](https://github.com/Fahd74/fe_alkhedma/pull/37), [13 Dec verification](../evidence/database/SH-DB-01-verification-2026-12-13.md), [14 Dec follow-up](../evidence/database/SH-DB-01-followup-2026-12-14.md).
+**Current status (14 Dec 2026 audit):** `Implemented — Verification Incomplete` — PR #18 reports 12/12 compound indexes `[READY]`; the deployed-index/manifest comparison is recorded in the 13 Dec evidence. The 14 Dec follow-up repeated the 11-document Emulator seed and passed all four representative queries with the Emulator owner token, while confirming anonymous reads still return 403. PR #37 reports implementation-backed Provider Management and Booking-creation catalogue additions; its diff remains separate from this register update. The catalogue is still partial for later capability schemas. Under the approved Project Owner decision in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification), the Owners of BE-BOOK-03, BE-CHAT-01, BE-REV-01, BE-NOTIF-01, and BE-MEDIA-01 complete their own catalogue sections and closure evidence as part of those task handoffs. SH-DB-01 is complete when those sections and its other acceptance evidence are present; separate catalogue acceptance from Amir is not required. Amir remains the registered SH-DB-01 WBS Owner; the decision delegates remaining schema deliverables and closure evidence, not WBS ownership.
+**Evidence:** [PR #13](https://github.com/Fahd74/fe_alkhedma/pull/13), [PR #18](https://github.com/Fahd74/fe_alkhedma/pull/18), [14 Dec follow-up PR #37](https://github.com/Fahd74/fe_alkhedma/pull/37), [13 Dec verification](../evidence/database/SH-DB-01-verification-2026-12-13.md), [14 Dec follow-up](../evidence/database/SH-DB-01-followup-2026-12-14.md), [approved distribution and closure decision](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 **Start gate:** After Backend foundation and API contract
 
 **Deliverable**
@@ -183,7 +183,7 @@ All approved query patterns have required indexes or documented exemptions; orig
 
 **Definition of Done**
 
-Indexes deploy to test project/emulator; seed is repeatable; representative queries pass.
+Indexes deploy to test project/emulator; seed is repeatable; representative queries pass; the field-catalogue sections assigned by the 14 Dec 2026 Project Owner decision are completed through the affected Backend task handoffs.
 
 **Codex support**
 
@@ -578,6 +578,8 @@ Only one Clarification is open; one Customer response is accepted; cancellation 
 
 Tests cover each allowed/denied transition and clarify no Expired status, no time-based reminders and no automatic overlap prevention.
 
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for Booking clarification and status-history documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
 **Codex support**
 
 High: Codex can automate state-transition matrix and API tests.
@@ -603,6 +605,8 @@ Chat is writable only after Accepted and read-only after booking closure; only p
 **Definition of Done**
 
 Positive/negative rules and API tests cover non-participant, pre-acceptance, closed booking and message-length limit.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for the BookingChat aggregate and messages implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
 
 **Codex support**
 
@@ -630,6 +634,8 @@ Review is allowed only after Completed; one review per booking; no edit/delete a
 
 Tests cover eligibility, duplicate attempts, immutable records and transaction rollback.
 
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for Review and Provider Rating Summary documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
 **Codex support**
 
 High: Codex can run API and transaction tests.
@@ -642,6 +648,8 @@ High: Codex can run API and transaction tests.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-AUTH-01, POC-FCM-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-NOTIF-01-device-registration-push` — Device registration endpoints (`PUT`/`DELETE /api/v1/devices/{deviceId}`), direct post-commit `NotificationService.notify_business_event` capability, `FcmPushSender` adapter, technical send-outcome logging (`Attempted`/`Sent`/`Failed`) and immediate invalid-token deactivation are implemented. Agent-executable tests passed (35 Notifications tests; 163 passed in the Backend suite with 2 pre-existing unrelated `test_booking_api.py` failures). Evidence: `docs/evidence/notifications/BE-NOTIF-01-verification-2026-12-14.md`. GitHub preflight is partial: `gh` CLI is unavailable in the Agent environment, so push/PR handoff is pending; physical FCM delivery, final send-log collection name, and 30-day TTL configuration are Not Verified. Owner acceptance is pending.
+
 **Start gate:** After Auth and FCM PoC
 
 **Deliverable**
@@ -655,6 +663,8 @@ FCM is attempted only after business Commit; failure never rolls back business s
 **Definition of Done**
 
 Positive/negative device-registration and FCM-send tests pass; failed-send log and invalid-token deactivation are evidenced; no queue/worker/retry code is introduced.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for device-registration and notification-send-log documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved physical paths or schema details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
 
 **Codex support**
 
@@ -681,6 +691,8 @@ Private objects are not public; upload/download URLs expire according to the app
 **Definition of Done**
 
 API tests cover ownership, expiry, metadata and unauthorized access; live upload/download proof is attached.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for MediaAsset documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
 
 **Codex support**
 
@@ -1066,7 +1078,9 @@ Connected Customer and Provider flow from booking creation through negotiation/c
 
 **Acceptance criteria**
 
-Initial offer is created atomically; Accepted requires price and appointment agreement; state transitions obey SRS; history is consistent for both participants.
+Initial offer is created atomically; Accepted requires price and appointment agreement; state transitions obey SRS; history is consistent for both participants. The Customer and Provider booking flow is verified end to end across the Flutter app and Backend, including the relevant successful and negative paths.
+
+**Scope update (14 Dec 2026):** Added the end-to-end Customer/Provider app-and-Backend flow verification criterion at Fahd's explicit instruction. Fares remains the task Owner and completes the remaining work under `INT-BOOK-01`.
 
 **Definition of Done**
 
@@ -1433,7 +1447,7 @@ These shared milestones are planning targets, not evidence of completion. The de
 
 - The original Task Board v1.2 Reconciled workbook is the source snapshot from which this register was transcribed. The Agent runtime must use this Markdown register and must not require the workbook to select or execute a WBS task.
 - The current canonical product behavior remains the SRS v2.1; MVP inclusion/exclusion remains the MVP Scope Baseline v1.1; technical ownership and design remain System Architecture v1.0.1.
-- A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary.
+- A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary. The approved 14 Dec 2026 decision distributing SH-DB-01 catalogue completion across five Backend capability Owners is recorded and linked in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 
 - A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Team Leader's PR review is the only required peer review for non-Team-Leader-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
 

@@ -29,6 +29,25 @@ class DocumentReference:
     def get(self, transaction=None):
         return Snapshot(self._db, self.key)
 
+    def set(self, value, merge=False):
+        if merge and self.key in self._db.documents:
+            self._db.documents[self.key] = {**self._db.documents[self.key], **deepcopy(value)}
+        else:
+            self._db.documents[self.key] = deepcopy(value)
+
+    def update(self, value):
+        if self.key not in self._db.documents:
+            raise RuntimeError("document does not exist")
+        updated = self._db.documents[self.key]
+        for field, field_value in value.items():
+            if field_value is firestore.DELETE_FIELD:
+                updated.pop(field, None)
+            else:
+                updated[field] = deepcopy(field_value)
+
+    def delete(self):
+        self._db.documents.pop(self.key, None)
+
 
 class Query:
     def __init__(self, db, collection, filters=()):
