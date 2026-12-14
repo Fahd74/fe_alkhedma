@@ -32,7 +32,7 @@
 
 ### 1.3 Locked MVP constraint — not an open decision
 
-**Firebase Spark only. No Firebase Blaze, Firebase Billing account, or required paid Firebase dependency is permitted for the MVP.** The handoff and Scope Baseline treat this as a fixed constraint, not an unresolved option. If a proposed service or feature requires a paid Firebase tier, do not enable it; stop and propose a compliant alternative for human approval.
+**Firebase Spark only. No Firebase Blaze, Firebase Billing account, or required paid Firebase dependency is permitted for the MVP.** The handoff and Scope Baseline treat this as a fixed constraint, not an unresolved option. If a proposed service or feature requires a paid Firebase tier, do not enable it; stop and propose a compliant alternative. Escalate any genuinely unresolved project-level decision only to the Team Leader.
 
 ## 2. OPEN — Project Owner decision
 
@@ -57,34 +57,34 @@
 
 | Field | Current record |
 |---|---|
-| Status | **SHARED BASELINE APPROVED BY OWNER — capability-owner review pending** |
+| Status | **SH-API-01 ACCEPTED BY HUMAN OWNER — API CAPABILITY GATE OPEN** |
 | Shared baseline completed by SH-API-01 | `/api/v1`; success/error envelopes with `meta.requestId`; opaque cursor pagination (default 20, maximum 50); `Idempotency-Key` same-key/same-canonical-payload replay, different-payload `409 IDEMPOTENCY_KEY_REUSED`, atomic duplicate handling and 24-hour retention; Booking `expectedVersion`, initial version 1, atomic comparison/write and `409 VERSION_CONFLICT`; Firebase Bearer authentication and standard HTTP error envelope/status mapping. |
-| Evidence | Draft PR [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), commit `8bf9650d0f89adfce46b405482ba12c4f7073cc1`; OpenAPI 3.1 validator passed; request/response JSON Schema examples passed; contract suite passed 6/6, covering all 50 operations and shared pagination/idempotency/version invariants. |
-| Owner decision | On 13 December 2026, Fahd explicitly approved the shared API baseline in the SH-API-01 conversation. This approves the shared transport/idempotency/concurrency baseline only; it does not record capability-owner agreement or task acceptance. |
-| Remaining | Obtain capability-owner review of endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; record each approval. Obtain Flutter consumer agreement through `SH-API-02` (Owner: Omnia). Resolve endpoint-specific details flagged below by module owners; do not mark the API Capability Gate passed until those reviews are recorded. |
+| Evidence | Owner handoff / merged PRs [#3](https://github.com/Fahd74/fe_alkhedma/pull/3), [#15](https://github.com/Fahd74/fe_alkhedma/pull/15), and [#20](https://github.com/Fahd74/fe_alkhedma/pull/20). PR #15 records OpenAPI 3.1 validation, JSON Schema example validation, 6/6 contract tests, and shared invariants across 50 operations. |
+| Owner decision | Under the approved acceptance rule, Fahd's final Owner handoff and submission of the SH-API-01 PR constitute `Accepted by Human Owner` for the shared-baseline scope. This does not imply capability-owner approvals or API Capability Gate passage. |
+| Remaining | Create/track Agent-executable follow-up work to validate endpoint DTOs, field-level validation, authorization, errors, idempotency coverage and list ordering/limits; align Flutter consumer implementation through `SH-API-02` (Owner: Omnia) using the approved contract and Agent-run checks. Do not request capability-owner or Flutter-consumer approval. The API Capability Gate remains open only for missing implementation/Agent-executable evidence, not for absent team-member sign-offs. |
 | Related WBS | `SH-API-01` (Owner: Fahd); affected capability WBS dependencies per Task Board. |
 | Gate | API Capability Gate. |
-| Decision/review | Shared baseline: Fahd / `SH-API-01`. Capability-specific contracts: the owner of each listed Backend task. Flutter agreement: Omnia / `SH-API-02`. |
+| Decision/review | Shared baseline: Fahd / `SH-API-01`. Capability-specific contract validation: Agent-executable checks within the assigned WBS tasks. No capability-owner or Flutter-consumer approval is required. |
 
-**Capability-owner review assignments**
+**Capability-specific implementation and Agent-run validation ownership (no approval/sign-off)**
 
-| Owner | Related WBS contracts to review |
+| Assigned task Owner | Related capability contracts to implement/validate within the WBS scope (no peer review or approval requested) |
 |---|---|
 | Ramez | `BE-AUTH-01`, `BE-ACCOUNT-01`, `BE-CHAT-01`, `BE-NOTIF-01` |
 | Amir | `BE-PROV-01`, `BE-DISC-01`, `BE-MEDIA-01` |
 | Fares | `BE-BOOK-01`, `BE-BOOK-02`, `BE-BOOK-03`, `BE-REV-01` |
 | Omnia (Flutter consumer alignment) | `SH-API-02` |
 
-**Known endpoint-detail topics for owner review**
+**Capability implementation and Agent-executable validation topics**
 
-- Auth / Accounts (Ramez): endpoint DTOs and public errors/validation; account/profile projections, writable fields and field-level authorization; confirm registration request aligns with Architecture §17.13.
-- Provider Management / Discovery (Amir): field validation and error mapping; per-list filters, ordering/tie-breakers, cursor behavior and whether every reference-data list needs pagination; Provider/Media boundary.
-- Booking / Negotiation / Lifecycle (Fares): request/response fields and validation for each command; operation-specific error codes and authorization; idempotency-required command coverage; active/history/schedule/offer/clarification/proposal ordering and page behavior. Booking expectedVersion rules are shared and already documented, but command coverage needs owner confirmation.
-- Chat (Ramez): send/read payload validation, Accepted/participant eligibility, cursor ordering and limits, and explicit confirmation that Chat is an independent Aggregate without Booking `expectedVersion`.
-- Reviews (Fares): publish/reply/list DTOs, eligibility and error mapping, review ordering/pagination, and independent duplicate-protection semantics.
-- Shared Media / Devices (Amir / Ramez): upload-session and completion DTO validation, failure mapping, deletion semantics, device token registration/deactivation fields and retry/idempotency requirements.
+- Auth / Accounts: endpoint DTOs and public errors/validation; account/profile projections, writable fields and field-level authorization; verify registration request alignment with Architecture §17.13.
+- Provider Management / Discovery: field validation and error mapping; per-list filters, ordering/tie-breakers, cursor behavior and pagination; Provider/Media boundary.
+- Booking / Negotiation / Lifecycle: request/response fields and validation for each command; operation-specific error codes and authorization; idempotency-required command coverage; active/history/schedule/offer/clarification/proposal ordering and page behavior. Booking expectedVersion rules are shared; validate command coverage in the implementation.
+- Chat: send/read payload validation, Accepted/participant eligibility, cursor ordering and limits, and the independent Chat Aggregate boundary without Booking `expectedVersion`.
+- Reviews: publish/reply/list DTOs, eligibility and error mapping, review ordering/pagination, and independent duplicate-protection semantics.
+- Shared Media / Devices: upload-session and completion DTO validation, failure mapping, deletion semantics, device token registration/deactivation fields and retry/idempotency requirements.
 
-Do not infer owner approval from PR existence, test success, or the current endpoint catalog. Add a dated owner decision/review link for each capability before closing TECH-01.
+The Agent inspects approved sources and implementation, runs applicable checks it can execute, and records assumptions or unresolved technical issues. No capability-owner, Flutter-consumer, database-owner or other teammate review/approval is requested or required. Escalate only a genuinely unresolved project-level decision to the Team Leader.
 
 **Agent instruction:** Do not invent DTOs or endpoint behavior where the contract is not frozen. Implement a dependent capability only after its required contract is available and accepted.
 
@@ -92,7 +92,7 @@ Do not infer owner approval from PR existence, test success, or the current endp
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — implementation validation** |
+| Status | **OPEN — implementation validation; SH-DB-01 Owner acceptance pending** |
 | Designed | Collection/document mapping, key conventions, relationships and major query/read paths are documented in Architecture v1.0.1 Section 18. |
 | Remaining | Final implementation field catalogue, complete composite-index manifest and representative production-like query tests in Emulator/test project. |
 | Related WBS | `SH-DB-01` (Owner: Amir) and consuming Backend query tasks. |
@@ -110,7 +110,7 @@ Do not infer owner approval from PR existence, test success, or the current endp
 
 - Review commit 6 and repeat the seed to confirm repeatability are deferred until after `POC-HOST-01`, at Fahd's request.
 - Final implementation field catalogue and comparison of the deployed index definitions against the approved manifest still need explicit closure evidence.
-- Amir, the `SH-DB-01` Owner, must review the task evidence and decide acceptance. This evidence update does not mark the WBS task accepted or close the database/query gate.
+- Amir remains the `SH-DB-01` task Owner and completes the task's final handoff/PR submission when his assigned work is complete. No separate review or approval from Amir is required for another contributor's PR; the Team Leader reviews only PRs authored by other members. This evidence update does not itself mark the WBS task accepted or close the database/query gate.
 
 **Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task.
 
@@ -120,9 +120,13 @@ Do not infer owner approval from PR existence, test success, or the current endp
 
 | Field | Current record |
 |---|---|
-| Status | **OPEN — security gate** |
+| Status | **OPEN — Firestore Security Gate; SH-SEC-01 task accepted** |
 | Designed | Authorized client read/listener allowlist and security principles are documented. |
-| Remaining | Executable rules, role/resource/action matrix, positive and negative Emulator tests, and Backend authorization test helpers. |
+
+| Remaining | Dependency/gate records and Agent-executable review/validation of the Discovery query shape and security boundaries. Firestore Emulator tests pass 10/10 after the Customer read-policy update; Backend authorization helpers are implemented and their 12/12 unit tests pass. No separate human security review or teammate sign-off is required. |
+
+| Resolved decision (14 Dec 2026) | The Project Owner approved Customer reads of the complete Booking document, including its embedded full address. Architecture §12.3 and the SH-SEC-01 matrix were updated; role-specific ownership continues to deny unrelated accounts. |
+| Human review (14 Dec 2026) | Fahd confirmed all human reviews complete and accepted the updated implementation; PR #31 was merged at `af38f0e805613e9346438e196620ee18aa38e1b5`. This task acceptance does not close the broader Firestore Security Gate. |
 | Related WBS | `SH-SEC-01` (Owner: Ramez), then `TEST-SEC-01` (Owner: Ramez); `SH-DB-01` (Amir) is a predecessor. |
 | Gate | Firestore Security Gate. |
 | Required boundary | Client business writes are denied. Backend independently verifies token, role, ownership/participation and state. |
@@ -162,7 +166,7 @@ OTP policy parameters are approved; provider deliverability and free-tier proof 
 |---|---|
 | Status | **NOT VERIFIED** |
 | Approved design | Backend direct best-effort FCM after business commit; separate technical outcome log; failure does not roll back business state; invalid/unregistered tokens are deactivated immediately; no Queue/Outbox/Worker/scheduled retry. |
-| Remaining | Physical Android receipt; device token registration/update/deactivation; failed-send behavior; permission after login with contextual explanation; no automatic repeated prompt after denial. |
+| Remaining | Agent-executable token registration/update/deactivation and failed-send checks where available; physical Android receipt and device-only permission checks are optional/non-blocking when the Agent cannot execute them. Keep unavailable evidence Not Run/Not Verified. |
 | Related WBS | `POC-FCM-01` (Owner: Bilal); `BE-NOTIF-01` (Owner: Ramez); Flutter notification task(s) per Task Board. |
 | Gate | External Services Gate / Notification integration. |
 
@@ -188,7 +192,7 @@ Do not claim a final production hosting selection from the candidate designation
 |---|---|
 | Status | **APPROVED DESIGN — implementation and verification pending** |
 | Approved design | SQLite via Drift; SQLCipher encryption; Android Keystore-protected key; owner-scoped cache/drafts; no plaintext fallback; schema versioning and tested migrations. |
-| Remaining | Final SQL column types/indexes/constraints; deterministic migrations; encryption/key handling; encrypted draft media; UID isolation and physical Android compatibility proof. |
+| Remaining | Final SQL column types/indexes/constraints; deterministic migrations; encryption/key handling; encrypted draft media and UID isolation. Physical Android compatibility proof is optional/non-blocking when the Agent cannot execute it; keep it Not Verified until actual evidence exists. |
 | Related WBS | `FL-OFF-01` (Owner: Omnia); `FL-OFF-02`, `INT-OFF-01`, `TEST-OFF-01` follow. |
 | Gate | Offline Gate. |
 
@@ -200,13 +204,15 @@ This is not an open technology choice: SQLCipher + Android Keystore is selected.
 |---|---|
 | Status | **DESIGN BASELINE — implementation pending** |
 | Approved behavior | Per-type TTL; refresh on connectivity restoration while active, app resume, screen entry and pull-to-refresh; deduplicate by cache key; stale cache remains read-only; drafts require explicit submission; 409 requires user review; no automatic mutation replay or Last Write Wins. |
-| Remaining | Refresh coordinator, TTL boundaries, stale fallback, draft lifecycle, media retention, idempotency retry handling, conflict UI/state, deterministic race/timeout tests, and physical connectivity tests. |
+| Remaining | Refresh coordinator, TTL boundaries, stale fallback, draft lifecycle, media retention, idempotency retry handling, conflict UI/state and deterministic race/timeout tests the Agent can execute. Physical connectivity tests unavailable to the Agent are optional/non-blocking and remain Not Run/Not Verified. |
 | Related WBS | `FL-OFF-02`, `INT-OFF-01`, `TEST-OFF-01` (Owner: Omnia in Task Board v1.2). |
 | Gate | Offline Gate. |
 
 Do not treat the selected design as already implemented. Do not auto-submit drafts or automatically retry uncertain mutations.
 
 ## 7. NOT TESTED — system, device and release evidence
+
+**Agent workflow rule:** A test/review is mandatory for Agent completion only when the Agent can and does execute it with available tools, permissions and environment. Any check the Agent does not execute—including external E2E platforms, physical-device/manual checks, unavailable performance environments, CI/CD and provider-side checks—is optional/non-blocking for Agent handoff. Keep its status Not Run/Not Verified; never mark it Passed. This does not prove a quality gate or release readiness.
 
 ### TEST-01 — 25-user performance report
 
@@ -250,8 +256,8 @@ These source-snapshot statuses are not live assertions; confirm current artifact
 
 | WBS | Current responsibility | Remaining evidence |
 |---|---|---|
-| `REL-01` | Owner: Amir | Release candidate Backend deployment, HTTPS health/log checks, environment config, secrets safety, rollback/redeploy notes; only after required test results are recorded. |
-| `REVIEW-01` | Owner: Fahd | Final defect register, explicit exceptions/non-blocking dispositions, evidence review, scope/no-billing check, human Go/No-Go. |
+| `REL-01` | Owner: Amir | Release candidate Backend deployment, HTTPS health/log checks, environment config, secrets safety and rollback/redeploy notes, based on actions/evidence the Agent can actually execute. Unavailable external test reports are optional/non-blocking for Agent handoff. |
+| `REVIEW-01` | Owner: Fahd | Agent-prepared defect/readiness report, explicit exceptions and unverified checks, scope/no-billing check. Any release Go/No-Go is separate from task/PR acceptance and is not an additional review gate. |
 | `READY-01` | Owner: Omnia | Installable APK/build ID, reachable test Backend, prepared Customer/Provider demo accounts/data, setup/run guide, rehearsed core journey, known limitations. |
 
 No task in this table is complete merely because its target date passed.
@@ -260,7 +266,7 @@ No task in this table is complete merely because its target date passed.
 
 The Handoff Pack README v1.2 records that repository creation/connection and implementation were not performed **as part of preparing that pack on 07 Dec 2026**. That is a historical note, not a live statement about the repository.
 
-The repository has since been connected as `Fahd74/Fe-Alkhedma`, default branch `main`, and the Agent Context Framework files have been added. This does **not** mean the full repository-baseline WBS task is accepted.
+The repository has since been connected as `Fahd74/fe_alkhedma`, default branch `main`, and the Agent Context Framework files have been added. The `SH-BE-01` WBS task is now recorded as **Accepted by Human Owner** based on Fahd's final task PR handoff and merged implementation/evidence PRs [#1](https://github.com/Fahd74/fe_alkhedma/pull/1), [#2](https://github.com/Fahd74/fe_alkhedma/pull/2), and supplemental security audit [#17](https://github.com/Fahd74/fe_alkhedma/pull/17). This acceptance is limited to the repository baseline and Flask foundation acceptance criteria; it does not imply downstream tasks or production hosting are complete.
 
 - Related WBS: `SH-BE-01` (Owner: Fahd).
 - Required task deliverable includes a verified repository baseline and runnable Flask Modular Monolith skeleton.
@@ -272,13 +278,31 @@ The repository has since been connected as `Fahd74/Fe-Alkhedma`, default branch 
 
 Architecture v1.0.1 and the Handoff record SRS v2.1 as the current MVP requirements reference while noting **ADMIN REVIEW PENDING** / final administrative review pending. This is document-control status only; it does not reopen settled functional requirements. Continue to use the current approved SRS v2.1 until a formally approved later source supersedes it.
 
-## 10. Update protocol
+
+
+## 10. PR audit traceability — 13 December 2026
+
+### PR-22 — Flutter foundation contribution mapped to SH-FL-01
+
+| Field | Current record |
+|---|---|
+| PR | [#22 — Merge branche](https://github.com/Fahd74/fe_alkhedma/pull/22) — merged 13 December 2026. |
+| WBS mapping | `SH-FL-01` — Flutter application foundation (Human Owner: Omnia). |
+| Mapping basis | Fahd explicitly confirmed that the PR represents merging Flutter changes and setup for `SH-FL-01`. |
+| Contribution interpretation | Partial Flutter foundation integration/setup evidence. The PR merge alone does not prove that the complete project structure, routing, dependency injection, BLoC/Cubit conventions, Arabic RTL shell, environment configuration, Android build, analyzer, emulator launch and smoke-test criteria are all satisfied. |
+| Task status | `In Progress — partial Flutter changes/setup merged; Owner acceptance pending`. Do not mark `SH-FL-01` Accepted by Human Owner based only on PR #22. |
+| Remaining evidence | Verify the complete SH-FL-01 deliverable and acceptance criteria; record actual `flutter analyze`, Android build/launch and base smoke-test results; obtain Omnia's final Owner handoff/acceptance under the approved acceptance rule. |
+| Governance note | PR #22 was authored by Fahd; the approved Team Leader author exception removes the requirement for another reviewer on Fahd-authored PRs, but does not waive task evidence, tests, Owner acceptance or quality gates. |
+
+This PR mapping is traceability only. It does not change any dependency/gate status and does not imply that downstream Flutter tasks may skip their own start gates.
+
+## 11. Update protocol
 
 When any item changes:
 
 1. Re-read the current authoritative source and the exact WBS row.
 2. Check the current test/PoC/deployment evidence; do not rely on target dates or previous chat text.
-3. For a Project Owner decision, obtain explicit approval and record it in the correct canonical source/change log before changing implementation.
+3. For a genuinely unresolved Project Owner / Team Leader decision, obtain that decision from the Team Leader and record it in the correct canonical source/change log before changing implementation. Do not request routine technical approval from another team member.
 4. For technical validation, record exact test environment, date, command/scenario, result and artifact location.
 5. Update the item's status and source evidence here; keep the previous status/history if useful.
 6. Update related module/task context and Quality Gates only after the new evidence or approved decision exists.
@@ -295,3 +319,15 @@ When any item changes:
 - See [DOCUMENT_AUTHORITY.md](DOCUMENT_AUTHORITY.md) for source authority and escalation.
 
 Last reconciled against the above source snapshot: 08 December 2026. Recheck live evidence before treating any item as closed.
+
+
+## 12. Approved Agent Workflow Governance Decision — 14 December 2026
+
+**Status: APPROVED — applies to Agent workflow and team delivery process.**
+
+- The only mandatory human PR review is the Team Leader's review of PRs authored by other team members.
+- A PR authored by Fahd74 requires no reviewer, second approval, or separate human PR review.
+- No other team member may be made an approval dependency for API/DTO contracts, database, security, cross-module integration, UI, or test decisions. Escalate a genuinely unresolved project decision only to the Team Leader.
+- Agents must execute relevant tests/checks they can actually run. CI/CD, external E2E systems, physical/manual checks, provider dashboards, and other checks unavailable to the Agent are not mandatory Agent-handoff blockers. Record them honestly as Not Run/Blocked/Skipped and disclose limitations; never report them as passed.
+- Task Owner final handoff is a delivery declaration, not a peer-review gate. The Team Leader PR review remains the only required peer review for non-Team-Leader-authored PRs.
+- This decision changes Agent workflow approval and handoff policy only. It does not amend SRS, product requirements, or technical behavior, and it does not permit claims of external integration or release readiness without evidence.

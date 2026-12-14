@@ -1,0 +1,151 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function uidMappingPath() {
+      return /databases/$(database)/documents/firebaseUidMappings/$(request.auth.uid);
+    }
+
+    function hasUidMapping() {
+      return signedIn() && exists(uidMappingPath());
+    }
+
+    function mappedAccountId() {
+      return get(uidMappingPath()).data.accountId;
+    }
+
+    function accountPath() {
+      return /databases/$(database)/documents/userAccounts/$(mappedAccountId());
+    }
+
+    function hasAccount() {
+      return hasUidMapping()
+        && mappedAccountId() is string
+        && exists(accountPath());
+    }
+
+    function activeApplicationAccount() {
+      return hasAccount()
+        && get(accountPath()).data.firebaseUid == request.auth.uid
+        && get(accountPath()).data.status == 'active'
+        && get(accountPath()).data.role in ['customer', 'provider'];
+    }
+
+    function activeProviderAccount() {
+      return activeApplicationAccount()
+        && get(accountPath()).data.role == 'provider';
+    }
+
+    function isCardProjection() {
+      return resource.data.keys().hasOnly([
+        'providerId',
+        'governorateId',
+        'serviceCategoryId',
+        'providerName',
+        'nameSearchPrefixes',
+        'profilePictureMediaAssetId',
+        'startingPricePiastres',
+        'averageRating',
+        'reviewCount',
+        'hasReviews',
+        'updatedAt'
+      ]);
+    }
+
+    match /providerDiscoveryEntries/{entryId} {
+      allow get, list: if activeApplicationAccount() && isCardProjection();
+      allow create, update, delete: if false;
+    }
+
+    function bookingHasSupportedStatus() {
+      return resource.data.status in [
+        'Pending',
+        'Clarification',
+        'Accepted',
+        'On The Way',
+        'In Progress',
+        'Completed',
+        'Cancelled',
+        'Rejected'
+      ];
+    }
+
+    function customerOwnsReadableBooking() {
+      return activeApplicationAccount()
+        && get(accountPath()).data.role == 'customer'
+        && resource.data.customerAccountId == mappedAccountId()
+        && bookingHasSupportedStatus();
+    }
+
+    function providerOwnsReadableBooking() {
+      return activeProviderAccount()
+        && resource.data.providerAccountId == mappedAccountId()
+        && bookingHasSupportedStatus();
+    }
+
+    match /bookings/{bookingId} {
+      allow get, list: if customerOwnsReadableBooking() || providerOwnsReadableBooking();
+      allow create, update, delete: if false;
+    }
+
+    function bookingPath(bookingId) {
+      return /databases/$(database)/documents/bookings/$(bookingId);
+    }
+
+    function isBookingParticipant(bookingId) {
+      return exists(bookingPath(bookingId))
+        && bookingParticipantFieldsMatch(bookingId);
+    }
+
+    function bookingParticipantFieldsMatch(bookingId) {
+      let booking = get(bookingPath(bookingId)).data;
+      let accountId = mappedAccountId();
+      return booking.participantAccountIds is list
+        && accountId in booking.participantAccountIds
+        && (
+          (get(accountPath()).data.role == 'customer' && booking.customerAccountId == accountId)
+          || (get(accountPath()).data.role == 'provider' && booking.providerAccountId == accountId)
+        );
+    }
+
+    function chatIsReadable(bookingId) {
+      return exists(/databases/$(database)/documents/bookingChats/$(bookingId))
+        && isBookingParticipant(bookingId)
+        && get(bookingPath(bookingId)).data.status in [
+          'Accepted',
+          'On The Way',
+          'In Progress',
+          'Completed',
+          'Cancelled',
+          'Rejected'
+        ];
+    }
+
+    function isSafeMessage(messageId) {
+      return resource.data.keys().hasAll(['messageId', 'senderRole', 'text', 'createdAt'])
+        && resource.data.keys().hasOnly(['messageId', 'senderRole', 'text', 'createdAt'])
+        && resource.data.messageId == messageId
+        && resource.data.senderRole in ['customer', 'provider']
+        && resource.data.text is string
+        && resource.data.text.size() > 0
+        && resource.data.text.size() <= 1000
+        && resource.data.createdAt is timestamp;
+    }
+
+    match /bookingChats/{bookingId}/messages/{messageId} {
+      allow get, list: if activeApplicationAccount()
+        && chatIsReadable(bookingId)
+        && isSafeMessage(messageId);
+      allow create, update, delete: if false;
+    }
+
+    // Keep all resources outside the currently implementable allowlist closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

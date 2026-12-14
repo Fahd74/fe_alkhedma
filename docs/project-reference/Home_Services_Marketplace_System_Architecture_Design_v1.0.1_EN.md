@@ -564,8 +564,10 @@ The approved OTP design uses Flask-generated custom OTPs, Firebase Admin SDK int
 | Provider identity      | Provider name and profile picture are visible to customers in Discovery and provider details. |
 | Customer identity      | Customer name and picture are visible only to the provider participating in that booking.     |
 | Phone number           | Not visible to other users.                                                                   |
-| Booking address        | Full address is available only to the relevant provider for the booking.                      |
+| Booking address        | The Customer and the relevant Provider may read the full address embedded in their Booking; no other account may access it. |
 | Booking / Chat / Media | Visible only to authorized booking participants, subject to lifecycle and attachment rules.   |
+
+**Approved Project Owner clarification — 14 December 2026 (`SH-SEC-01`):** The Customer who owns a Booking may read its complete Booking document, including the embedded service-address snapshot. This reconciles this section with SRS v2.1 FR-BOOK-010 / NFR-PRIV-001 and Section 18.4. Firestore Rules enforce the role-specific Booking owner field; all unrelated accounts remain denied. Client business writes remain denied.
 
 ## 12.4 Security Controls Still to Design
 
