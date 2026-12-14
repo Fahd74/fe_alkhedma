@@ -30,6 +30,14 @@ const activeStatuses = [
   'Cancelled',
   'Rejected',
 ];
+const customerActiveStatuses = [
+  'Pending',
+  'Clarification',
+  'Accepted',
+  'On The Way',
+  'In Progress',
+];
+const terminalStatuses = ['Completed', 'Cancelled', 'Rejected'];
 let testEnvironment;
 
 const rulesPath = fileURLToPath(new URL('../../firestore.rules', import.meta.url));
@@ -45,6 +53,7 @@ before(async () => {
     const db = context.firestore();
     const documents = [
       ['firebaseUidMappings/customer-uid', { accountId: 'customer-a' }],
+      ['firebaseUidMappings/other-customer-uid', { accountId: 'customer-b' }],
       ['firebaseUidMappings/provider-uid', { accountId: 'provider-a' }],
       ['firebaseUidMappings/other-provider-uid', { accountId: 'provider-b' }],
       ['firebaseUidMappings/pending-provider-uid', { accountId: 'provider-pending' }],
@@ -52,6 +61,9 @@ before(async () => {
       ['firebaseUidMappings/mismatched-uid', { accountId: 'mismatched-a' }],
       ['userAccounts/customer-a', {
         accountId: 'customer-a', firebaseUid: 'customer-uid', role: 'customer', status: 'active',
+      }],
+      ['userAccounts/customer-b', {
+        accountId: 'customer-b', firebaseUid: 'other-customer-uid', role: 'customer', status: 'active',
       }],
       ['userAccounts/provider-a', {
         accountId: 'provider-a', firebaseUid: 'provider-uid', role: 'provider', status: 'active',
@@ -99,7 +111,13 @@ before(async () => {
         providerAccountId: 'provider-a',
         participantAccountIds: ['customer-a', 'provider-a'],
         status: 'Pending',
-        serviceAddress: { street: 'Private test address' },
+        serviceAddress: {
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Private test address',
+          buildingNumber: '10',
+          floorApartment: '3',
+        },
       }],
       ['bookings/booking-completed-a', {
         bookingId: 'booking-completed-a',
@@ -107,7 +125,13 @@ before(async () => {
         providerAccountId: 'provider-a',
         participantAccountIds: ['customer-a', 'provider-a'],
         status: 'Completed',
-        serviceAddress: { street: 'Private test address' },
+        serviceAddress: {
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Private test address',
+          buildingNumber: '10',
+          floorApartment: '3',
+        },
       }],
       ['bookings/booking-other-provider', {
         bookingId: 'booking-other-provider',
@@ -122,6 +146,14 @@ before(async () => {
         providerAccountId: 'provider-a',
         participantAccountIds: ['customer-a', 'provider-a'],
         status: 'Expired',
+      }],
+      ['bookings/booking-other-customer', {
+        bookingId: 'booking-other-customer',
+        customerAccountId: 'customer-b',
+        providerAccountId: 'provider-b',
+        participantAccountIds: ['customer-b', 'provider-b'],
+        status: 'Pending',
+        serviceAddress: { street: 'Another private test address' },
       }],
       ['bookings/booking-accepted-a', {
         bookingId: 'booking-accepted-a',
@@ -221,6 +253,21 @@ test('client writes to Discovery and Booking are denied', async () => {
   }));
 });
 
+test('Customer can read only own Booking documents, including the complete address', async () => {
+  const db = client('customer-uid');
+  const own = await assertSucceeds(getDoc(doc(db, 'bookings/booking-pending-a')));
+  assert.deepEqual(own.data().serviceAddress, {
+    governorateId: 'gov-cairo',
+    cityArea: 'Nasr City',
+    street: 'Private test address',
+    buildingNumber: '10',
+    floorApartment: '3',
+  });
+  await assertSucceeds(getDoc(doc(db, 'bookings/booking-completed-a')));
+  await assertFails(getDoc(doc(db, 'bookings/booking-other-customer')));
+  await assertFails(getDoc(doc(db, 'bookings/booking-unknown-status')));
+});
+
 test('Provider can read only own Booking documents with known persisted statuses', async () => {
   const db = client('provider-uid');
   const own = await assertSucceeds(getDoc(doc(db, 'bookings/booking-pending-a')));
@@ -228,6 +275,39 @@ test('Provider can read only own Booking documents with known persisted statuses
   await assertSucceeds(getDoc(doc(db, 'bookings/booking-completed-a')));
   await assertFails(getDoc(doc(db, 'bookings/booking-other-provider')));
   await assertFails(getDoc(doc(db, 'bookings/booking-unknown-status')));
+});
+
+test('Customer Booking lists require the caller ownership and approved status constraints', async () => {
+  const db = client('customer-uid');
+  const active = query(
+    collection(db, 'bookings'),
+    where('customerAccountId', '==', 'customer-a'),
+    where('status', 'in', customerActiveStatuses),
+    limit(10),
+  );
+  const activeResult = await assertSucceeds(getDocs(active));
+  assert.deepEqual(activeResult.docs.map((snapshot) => snapshot.id).sort(), [
+    'booking-accepted-a',
+    'booking-accepted-b',
+    'booking-other-provider',
+    'booking-pending-a',
+    'booking-preaccepted-a',
+  ]);
+
+  const history = query(
+    collection(db, 'bookings'),
+    where('customerAccountId', '==', 'customer-a'),
+    where('status', 'in', terminalStatuses),
+    limit(10),
+  );
+  const historyResult = await assertSucceeds(getDocs(history));
+  assert.deepEqual(historyResult.docs.map((snapshot) => snapshot.id).sort(), [
+    'booking-cancelled-before-chat',
+    'booking-completed-a',
+    'booking-terminal-a',
+  ]);
+
+  await assertFails(getDocs(collection(db, 'bookings')));
 });
 
 test('Provider Booking list requires the caller ownership and approved status constraints', async () => {
@@ -250,9 +330,8 @@ test('Provider Booking list requires the caller ownership and approved status co
   await assertFails(getDocs(collection(db, 'bookings')));
 });
 
-test('Customer Booking, account, profile, and unlisted reads remain denied', async () => {
+test('Customer cannot read other accounts, profiles, or unlisted resources', async () => {
   const customerDb = client('customer-uid');
-  await assertFails(getDoc(doc(customerDb, 'bookings/booking-pending-a')));
   await assertFails(getDoc(doc(customerDb, 'userAccounts/customer-a')));
   await assertFails(getDoc(doc(customerDb, 'customerProfiles/customer-a')));
   await assertFails(getDoc(doc(customerDb, 'reviews/booking-pending-a')));

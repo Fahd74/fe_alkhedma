@@ -140,6 +140,31 @@ def test_booking_participation_requires_matching_role_owner_and_participant_list
         require_booking_participant(identity, {**booking, "providerAccountId": "provider-2"})
 
 
+def test_customer_booking_participation_requires_customer_owner_and_participant_list():
+    resolver, _ = make_resolver(
+        uid="firebase-customer",
+        account={
+            "accountId": "customer-1",
+            "firebaseUid": "firebase-customer",
+            "role": "customer",
+            "status": "active",
+        },
+        mapping={"accountId": "customer-1"},
+    )
+    identity = resolver.authenticate("verified-id-token")
+    booking = {
+        "customerAccountId": "customer-1",
+        "providerAccountId": "provider-1",
+        "participantAccountIds": ["customer-1", "provider-1"],
+    }
+
+    require_booking_participant(identity, booking)
+    with pytest.raises(AuthorizationDenied):
+        require_booking_participant(identity, {**booking, "participantAccountIds": ["provider-1"]})
+    with pytest.raises(AuthorizationDenied):
+        require_booking_participant(identity, {**booking, "customerAccountId": "customer-2"})
+
+
 def test_booking_status_check_uses_the_owning_module_allowlist():
     booking = {"status": "Accepted"}
 

@@ -61,23 +61,34 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
+    function bookingHasSupportedStatus() {
+      return resource.data.status in [
+        'Pending',
+        'Clarification',
+        'Accepted',
+        'On The Way',
+        'In Progress',
+        'Completed',
+        'Cancelled',
+        'Rejected'
+      ];
+    }
+
+    function customerOwnsReadableBooking() {
+      return activeApplicationAccount()
+        && get(accountPath()).data.role == 'customer'
+        && resource.data.customerAccountId == mappedAccountId()
+        && bookingHasSupportedStatus();
+    }
+
     function providerOwnsReadableBooking() {
       return activeProviderAccount()
         && resource.data.providerAccountId == mappedAccountId()
-        && resource.data.status in [
-          'Pending',
-          'Clarification',
-          'Accepted',
-          'On The Way',
-          'In Progress',
-          'Completed',
-          'Cancelled',
-          'Rejected'
-        ];
+        && bookingHasSupportedStatus();
     }
 
     match /bookings/{bookingId} {
-      allow get, list: if providerOwnsReadableBooking();
+      allow get, list: if customerOwnsReadableBooking() || providerOwnsReadableBooking();
       allow create, update, delete: if false;
     }
 

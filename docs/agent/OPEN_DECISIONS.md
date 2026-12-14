@@ -122,7 +122,8 @@ Do not infer owner approval from PR existence, test success, or the current endp
 |---|---|
 | Status | **OPEN — security gate** |
 | Designed | Authorized client read/listener allowlist and security principles are documented. |
-| Remaining | Executable rules, role/resource/action matrix, positive and negative Emulator tests, and Backend authorization test helpers. |
+| Remaining | Dependency/gate records, review of the Discovery query shape, and human security review. Firestore Emulator tests pass 10/10 after the Customer read-policy update; Backend authorization helpers are implemented and their 12/12 unit tests pass. |
+| Resolved decision (14 Dec 2026) | The Project Owner approved Customer reads of the complete Booking document, including its embedded full address. Architecture §12.3 and the SH-SEC-01 matrix were updated; role-specific ownership continues to deny unrelated accounts. |
 | Related WBS | `SH-SEC-01` (Owner: Ramez), then `TEST-SEC-01` (Owner: Ramez); `SH-DB-01` (Amir) is a predecessor. |
 | Gate | Firestore Security Gate. |
 | Required boundary | Client business writes are denied. Backend independently verifies token, role, ownership/participation and state. |
