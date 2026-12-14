@@ -365,7 +365,7 @@ Use only these statuses:
 - Verified — Evidence Available
 - Blocked
 - Task acceptance: Accepted by Human Owner only after Agent-required work and handoff are complete and the Owner submits the PR.
-- PR review: Not Required (Team Leader-authored), Pending Team Leader Review, Changes Requested, Approved by Team Leader, or Merged.
+- PR review: Not Required (Team Leader-authored), Pending Team Leader Review, Changes Requested, Accepted by Team Leader Review, or Merged.
 - Gate status: Not Satisfied, Partially Satisfied, Not Verified, or Gate Satisfied based on actual technical evidence only.
 
 ## 12. Source references
