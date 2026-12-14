@@ -200,7 +200,7 @@ After implementation, verification and diff review:
 - Checks/reviews the Agent does not execute are optional and non-blocking for Agent completion and PR handoff. Record them as Not Run / Not Available / Not Verified with the reason; never claim they passed.
 - Keep the three status dimensions separate:
   - **Task status:** Not Started, In Progress, Implemented — Not Verified, Verified — Evidence Available, Blocked, Accepted by Human Owner.
-  - **PR review status:** Not Required (Team Leader-authored), Pending Team Leader Review, Changes Requested, Approved by Team Leader, Merged.
+  - **PR review status:** Not Required (Team Leader-authored), Pending Team Leader Review, Changes Requested, Accepted by Team Leader Review, Merged.
   - **Gate status:** Not Satisfied, Partially Satisfied, Not Verified, Gate Satisfied. Gate Satisfied requires its defined technical artifacts and actual evidence; it is not a human approval.
 - A PR review does not automatically satisfy a technical gate, and an unavailable non-Agent check does not block Agent handoff. Do not claim production/release readiness without its applicable evidence.
 
@@ -299,7 +299,7 @@ Human Owner:
 Task status: Not Started / In Progress / Implemented — Not Verified /
               Verified — Evidence Available / Blocked / Accepted by Human Owner
 PR review status: Not Required (Team Leader-authored) / Pending Team Leader Review /
-                  Changes Requested / Approved by Team Leader / Merged
+                  Changes Requested / Accepted by Team Leader Review / Merged
 Gate status: Not Satisfied / Partially Satisfied / Not Verified / Gate Satisfied
 
 Scope completed:
