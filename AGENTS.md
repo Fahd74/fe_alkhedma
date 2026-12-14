@@ -73,8 +73,8 @@ Examples: "Complete FL-AUTH-01", "Implement FL-AUTH-01", "خلصلي تاسك FL
 - Treat this as an implementation request, not merely a request to explain or plan.
 - Run the mandatory context-loading, task preparation, dependency/gate verification, repository inspection, and planning steps in this file before editing.
 - If the task is sufficiently specified, its required human Owner is identifiable, and all applicable dependencies and mandatory gates are evidenced as ready, proceed with implementation within the assigned WBS scope. Do not ask the user to restate the task in a long prompt.
-- Present/review the implementation plan through the platform's available plan-approval mechanism when enabled, and do not bypass a required human approval before code edits.
-- If a dependency, mandatory gate, required authorization, human decision, or essential task detail is missing, do not implement the blocked portion. Explain the exact blocker and the evidence or decision needed. Continue only with clearly separable work that is explicitly safe and within scope.
+- Present the implementation plan for transparency. Do not require a separate team-member approval before ordinary in-scope code edits; pause only for an explicit Team Leader decision/authorization or a genuinely blocked prerequisite.
+- If a genuinely required technical prerequisite, Team Leader decision/authorization, or essential task detail is missing, do not implement the blocked portion. Do not request approval from another team member. Explain the exact blocker and the evidence or decision needed. Continue only with clearly separable work that is explicitly safe and within scope.
 - Never interpret "complete this task" as authorization for deployments, destructive operations, data migrations, secret changes, billing changes, security-policy changes, or edits to authoritative requirements/architecture. Those still require their own explicit authorization and gates.
 - After implementation, run the relevant verification and review steps, then provide the Required Completion Report. Recommend a status; do not self-accept the task or update its status to accepted.
 
@@ -99,7 +99,7 @@ Follow the document authority and conflict-resolution rules in docs/agent/START_
 
 - Implement only the assigned WBS task and its approved scope.
 - Do not add deferred, excluded, Production-only, or convenience features to the MVP.
-- Do not expand into another module or change a cross-module contract without documenting the impact and obtaining the required human decision/review.
+- Do not expand into another module or change a cross-module contract without documenting the impact. Do not seek approval from another team member; escalate only a genuinely unresolved project decision to the Team Leader.
 - Prefer the smallest coherent change that satisfies the acceptance criteria. Avoid unrelated refactoring.
 - Do not perform destructive actions, data migrations, secret/configuration changes, production operations, live deployments, or security-policy changes without explicit human authorization and the applicable gate.
 - If an implementation detail is genuinely unspecified, inspect existing approved patterns first. Do not turn a guess into a permanent contract.
@@ -163,10 +163,10 @@ For each WBS implementation task, follow this order:
 7. **Implement:** Keep changes inside the assigned task and module boundaries. Use one dedicated branch per WBS task; do not commit ordinary feature implementation directly to `main`.
 8. **Verify:** Run relevant tests and checks. Inspect test assertions, setup, environment, and results. Distinguish automated evidence from manual/device verification.
 9. **Review:** Inspect the final diff for scope creep, security/privacy issues, accidental secrets, generated-file noise, and regressions.
-10. **Commit and open a PR:** Re-fetch the canonical remote, bring the latest `main` into the task branch without force-pushing, rerun affected checks, stage only task files, inspect the staged diff, create a focused commit, push the task branch, and open one PR targeting `main`. Request GitHub reviewer `Fahd74` when anyone else authors the PR; no reviewer request is required when Fahd (`Fahd74`) authors it. Follow Section 7 and `docs/agent/EXECUTION_WORKFLOW.md`. If GitHub/CLI permissions or a required reviewer request are unavailable, report the exact blocker; never claim a PR or review request exists when it does not.
+10. **Commit and open a PR:** Re-fetch the canonical remote, bring the latest `main` into the task branch without force-pushing, rerun affected checks, stage only task files, inspect the staged diff, create a focused commit, push the task branch, and open one PR targeting `main`. Request GitHub reviewer `Fahd74` only when another team member authors the PR; no reviewer or second approval is required for a Fahd-authored PR. Follow Section 7 and `docs/agent/EXECUTION_WORKFLOW.md`. If GitHub/CLI permissions or a required reviewer request are unavailable, report the exact blocker; never claim a PR or review request exists when it does not.
 11. **Report:** Provide the WBS ID, human Owner, GitHub preflight result, branch, commit SHA, PR URL and requested reviewer, changed files, commands/tests and exact outcomes, evidence, limitations, unresolved decisions, and gate/dependency impact.
 
-A read-only preflight does not prove write operations. The first real task handoff must verify push and PR creation, and verify the `Fahd74` review request when someone else authors the PR; do not create a dummy PR. When Fahd (`Fahd74`) is the PR author, no reviewer request or separate PR review is required. Fahd is the only human contributor authorized to approve and merge his own PRs. The implementing Agent must never approve or merge a PR, including a Fahd-authored PR; contributors must not close task PRs or enable auto-merge. This exception applies only to the GitHub PR-review requirement and does not waive any separately required human decision, task evidence, or quality/security gate.
+A read-only preflight does not prove write operations. The first real task handoff must verify push and PR creation, and verify the `Fahd74` review request when someone else authors the PR; do not create a dummy PR. When Fahd (`Fahd74`) is the PR author, no reviewer request or separate PR review is required. Fahd is the only human contributor authorized to approve and merge his own PRs. The implementing Agent must never approve or merge a PR, including a Fahd-authored PR; contributors must not close task PRs or enable auto-merge. The only required human PR review is Fahd's review of PRs authored by other team members. Do not create separate team-member approval gates. Agent-executable evidence remains required; checks the Agent cannot execute are recorded as Not Run/Blocked/Skipped with reasons and do not block Agent handoff.
 
 Do not bypass a dependency or mandatory gate. Report blockers against the exact WBS ID or gate and state what evidence is missing.## 7. Repository and collaboration rules
 
@@ -175,8 +175,8 @@ Do not bypass a dependency or mandatory gate. Report blockers against the exact 
 - For every WBS implementation task, create or safely resume one dedicated branch using `task/<WBS-ID>-<short-slug>` (example: `task/SH-DS-01-design-system`). If that branch belongs to another contributor or already contains another active effort, do not reuse it; coordinate a unique suffix with the Owner.
 - The repository default branch is `main`. Synchronize from the canonical remote before implementation and again before opening the PR. Use fast-forward-only updates for local `main`; merge the latest `origin/main` into the task branch before PR. Do not use destructive resets, automatic stashing, or force-push to resolve divergence or conflicts.
 - Use focused commit messages in the form `<type>(<WBS-ID>): <summary>` (for example, `feat(SH-DS-01): implement shared Flutter theme`). Stage only task-related files and inspect the staged diff before committing.
-- Open one Pull Request per WBS task, targeting `main`. Request GitHub reviewer `Fahd74` when another team member authors the PR; no reviewer request is required when Fahd (`Fahd74`) authors it. Include the WBS ID, Owner, scope summary, acceptance-criteria mapping, checks/results, manual evidence, and outstanding limitations in the PR description.
-- The implementing Agent must not approve or merge a task PR. Contributors must not close task PRs or enable auto-merge. Human contributors must not approve or merge their own PRs, except Fahd (`Fahd74`), who alone may approve and merge his own PRs. Other authors' PRs remain open for Fahd's review and approval before a human maintainer merges them.
+- Open one Pull Request per WBS task, targeting `main`. Request GitHub reviewer `Fahd74` only when another team member authors the PR; no reviewer request or separate review is required when Fahd (`Fahd74`) authors it. Include the WBS ID, Owner, scope summary, acceptance-criteria mapping, checks/results, manual evidence, and outstanding limitations in the PR description.
+- The implementing Agent must not approve or merge a task PR. Contributors must not close task PRs or enable auto-merge. Human contributors must not approve or merge their own PRs, except Fahd (`Fahd74`), who alone may approve and merge his own PRs. Other authors' PRs remain open for Fahd's review. No additional team-member approval is required.
 - If GitHub CLI/integration access, push permission, or a required reviewer-request permission is unavailable, report the precise blocker and incomplete delivery step. Do not claim the branch was pushed, PR opened, or a reviewer requested without confirming it.
 - Keep the Agent Context Framework maintenance exception below separate; ordinary WBS implementation must follow the task-branch and PR process.
 - Do not commit generated build artifacts, local caches, IDE state, temporary files, secrets, or machine-specific configuration unless explicitly required by an approved task.
@@ -200,7 +200,7 @@ Use precise statuses:
 - **Implemented — Not Verified**
 - **Verified — Evidence Available**
 - **Blocked**
-- **Accepted by Human Owner / Reviewer**
+- **Accepted by Human Owner (final handoff) / Team Leader PR review (when applicable)**
 
 Rules:
 
@@ -209,7 +209,7 @@ Rules:
 - External-service claims require evidence from the relevant provider/test environment. Do not claim FCM receipt, email delivery, storage permissions, hosting behavior, encryption compatibility, or deployment health based only on configuration or mocks.
 - Do not claim repository setup, integration, deployment, release, or MVP acceptance without current evidence.
 - Planning target dates are not completion evidence.
-- The Agent may recommend completion; only the human Owner and required reviewer accept the task.
+- The Agent recommends completion based on its executed checks and evidence. The Owner's final handoff is the delivery declaration; the only required peer review is the Team Leader's review of PRs authored by other team members.
 
 ## 10. Required completion report
 
@@ -227,7 +227,7 @@ At the end of a task, report:
 - **Dependency or gate impact**
 - **Branch / commit:** task branch name and commit SHA.
 - **Pull Request:** URL, base branch, and requested reviewer (`Fahd74`, or `Not required — authored by Fahd` for Fahd-authored PRs).
-- **Human review required:** yes/no, with reason
+- **Team Leader PR review:** required for non-Team-Leader-authored PRs; otherwise Not required
 
 The Agent assists the human Owner. It does not own a WBS task, approve its own output, or independently authorize a scope, architecture, API, data, or security change.
 
@@ -239,3 +239,31 @@ The shared Agent Context Framework lives under docs/agent/, with this file at th
 - Update derived context when the authoritative project sources change; record which source/version caused the update.
 - Keep shared context identical for all team members. Use module-specific files for reusable domain/feature knowledge. Derive task-specific execution guidance at runtime from `docs/agent/TASK_REGISTER.md`, `GOVERNANCE.md`, `QUALITY_GATES.md`, `CODEX_PLAYBOOK.md` when relevant, and applicable shared/module contexts; do not maintain one context file per WBS item.
 - The Project Owner has delegated direct creation and maintenance of framework files to the designated context maintainer. This authorization is limited to /AGENTS.md and docs/agent/**. It does not authorize application-code changes, edits to authoritative SRS/Baseline/Architecture documents, deployments, secrets, destructive operations, or other repository administration. Updates to WBS execution records must follow the approved task-record change process and be reflected in `docs/agent/TASK_REGISTER.md`.
+
+
+## Agent Workflow Governance Decision — 14 December 2026
+
+This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+
+### 1. The only required human PR review
+
+- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
+- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
+- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
+- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
+- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
+
+### 2. Agent-executable verification only
+
+- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
+- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
+- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
+- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
+- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
+
+### 3. No additional team-member approvals
+
+- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
+- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
+- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
+- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.

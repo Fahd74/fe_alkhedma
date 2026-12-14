@@ -20,3 +20,7 @@ Firestore appends the document-name ordering for composite indexes when omitted.
 ## Local Emulator seed
 
 Start the Firestore Emulator using `firebase emulators:start --only firestore --project alkhedma-test`, then run `./backend/tools/seed_firestore_emulator.ps1` and `./backend/tools/test_firestore_queries.ps1`. The seed uses deterministic document paths and PATCH requests, so rerunning it updates the same test documents. It contains synthetic Customer and Provider records only. The query script asserts December month bounds, role/status filters, sort order, and terminal history results.
+
+## Deployed index comparison
+
+The read-only comparison for project `alkhedma-test` is recorded in [SH-DB-01 verification evidence](../evidence/database/SH-DB-01-verification-2026-12-13.md). The Firebase CLI reported 12 compound indexes as `[READY]` and no field overrides. The collection groups and field/direction sequences match the four Booking and eight Discovery definitions in `firestore.indexes.json`; Firestore's output omits the implicit `__name__` tie-breaker shown explicitly in the manifest.

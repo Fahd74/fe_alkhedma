@@ -53,6 +53,7 @@ The requested appointment is not a guaranteed slot. Provider availability is not
 
 - Customer may use a Booking-specific Service Address different from the Default Address.
 - The service address for the request is stored in the Booking context/snapshot and is visible to the Provider associated with that Booking under the SRS privacy rule.
+- The Customer who owns the Booking can read that same full address in their Booking details and history.
 - A Booking-specific address does not replace the Customer Default Address.
 - Changing/deleting a Customer Default Address later does not rewrite previous Booking address snapshots.
 - Booking retains the request, ProviderService, Starting Price and service-address snapshots necessary to preserve booking-time context.
