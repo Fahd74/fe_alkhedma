@@ -66,9 +66,9 @@
 | Gate | API Capability Gate. |
 | Decision/review | Shared baseline: Fahd / `SH-API-01`. Capability-specific contract validation: Agent-executable checks within the assigned WBS tasks. No capability-owner or Flutter-consumer approval is required. |
 
-**Capability-owner review assignments**
+**Capability-specific implementation and Agent-run validation ownership (no approval/sign-off)**
 
-| Owner | Related WBS contracts to review |
+| Assigned task Owner | Related capability contracts to implement/validate within the WBS scope (no peer review or approval requested) |
 |---|---|
 | Ramez | `BE-AUTH-01`, `BE-ACCOUNT-01`, `BE-CHAT-01`, `BE-NOTIF-01` |
 | Amir | `BE-PROV-01`, `BE-DISC-01`, `BE-MEDIA-01` |
