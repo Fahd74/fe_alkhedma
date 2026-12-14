@@ -88,3 +88,13 @@ Do not add a large catalogue of overlapping Skills. Consider further Skills only
 - Do not duplicate authoritative requirements or copy entire project specifications into Skills.
 - Review third-party plugins before installation and after upstream upgrades. Never grant broad permissions or expose project secrets simply to enable a Skill.
 - Record shared project Skills in Git. Record third-party plugin installation and version in each member's local Antigravity environment.
+
+
+## 7. Applying the approved review and verification policy
+
+All Skills and upstream Superpowers methods are subordinate to the Agent Workflow Governance Decision dated 14 December 2026:
+
+- Do not request review or approval from any team member other than the Team Leader's PR review for PRs authored by other members.
+- Do not request a reviewer for a Team Leader-authored PR.
+- Run relevant checks that the Agent can execute. Checks unavailable to the Agent (including external CI/CD, E2E platforms, physical/manual verification, or third-party reviews) must be reported honestly but are not Agent-handoff blockers.
+- Skills may recommend additional checks, but must not turn an unavailable or non-Agent-executable check into a mandatory human approval gate.
