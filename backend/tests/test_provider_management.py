@@ -140,7 +140,9 @@ def test_replacements_are_atomic_and_existing_booking_snapshots_are_preserved(pr
     assert len([key for key in provider_db.documents if key[0] == "providerServices"]) == 1
     assert len([key for key in provider_db.documents if key[0] == "providerCoverages"]) == 2
     assert len([key for key in provider_db.documents if key[0] == "providerDiscoveryEntries"]) == 2
+    service_id = provider_db.documents[("providerServices", "provider-1")]["providerServiceId"]
     for key in (("providerDiscoveryEntries", "provider-1_gov-cairo"), ("providerDiscoveryEntries", "provider-1_gov-giza")):
+        assert provider_db.documents[key]["providerId"] == service_id
         assert provider_db.documents[key]["startingPricePiastres"] == 30000
         assert provider_db.documents[key]["serviceCategoryId"] == "cat-plumbing"
 

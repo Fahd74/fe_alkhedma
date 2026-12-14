@@ -218,6 +218,25 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertIn("bookingIds", batch)
         self.assertNotIn("accountIds", batch)
 
+    def test_provider_service_id_equals_provider_id_in_the_mvp_contract(self):
+        schemas = self.contract["components"]["schemas"]
+        self.assertIn(
+            "also providerServiceId",
+            schemas["ProviderCard"]["properties"]["providerId"]["description"],
+        )
+        self.assertIn(
+            "also providerServiceId",
+            schemas["ProviderDetails"]["properties"]["providerId"]["description"],
+        )
+        self.assertIn(
+            "Must equal providerId",
+            schemas["BookingCreate"]["properties"]["providerServiceId"]["description"],
+        )
+        self.assertIn(
+            "providerServiceId equals providerId",
+            self.contract["x-contract-decisions"]["providerServiceId"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

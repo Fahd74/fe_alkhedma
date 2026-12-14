@@ -6635,7 +6635,8 @@
           "providerId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Provider Account ID; in the MVP this is also providerServiceId."
           },
           "providerName": {
             "type": "string",
@@ -6686,7 +6687,8 @@
           "providerId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Provider Account ID; in the MVP this is also providerServiceId."
           },
           "providerName": {
             "type": "string",
@@ -6777,12 +6779,14 @@
           "providerId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Provider Account ID. For the MVP, it equals providerServiceId."
           },
           "providerServiceId": {
             "type": "string",
             "minLength": 1,
-            "maxLength": 128
+            "maxLength": 128,
+            "description": "Must equal providerId in the MVP. Backend verifies this mapping and the service's providerAccountId."
           },
           "problemDescription": {
             "type": "string",
@@ -6818,7 +6822,7 @@
           "initialOffer",
           "requestedAppointmentAt"
         ],
-        "description": "If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."
+        "description": "For the MVP's one-service-per-provider model, providerServiceId equals providerId. The Backend verifies that mapping and the service's providerAccountId. If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."
       },
       "BookingRequestPatch": {
         "type": "object",
@@ -8782,6 +8786,7 @@
       "cursor": "Opaque, server-owned; clients round-trip unchanged; stable per-endpoint ordering and ID tie-breaker."
     },
     "patch": "Omitted properties are unchanged; explicit null clears only nullable fields; PUT replaces the complete representation.",
+    "providerServiceId": "For the MVP's one-service-per-provider model, providerServiceId equals providerId. Discovery exposes providerId, which is sent in both BookingCreate fields; Booking verifies the equality and service ownership.",
     "errors": {
       "malformedRequest": "400 INVALID_REQUEST",
       "authentication": "401 UNAUTHENTICATED",

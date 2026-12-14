@@ -256,14 +256,22 @@ SCHEMAS = {
     }, ["workingDays"]),
     "LookupItem": obj({"id": ID, "name": string(minimum=1)}, ["id", "name"]),
     "ProviderCard": obj({
-        "providerId": ID, "providerName": string(minimum=1),
+        "providerId": {
+            **ID,
+            "description": "Provider Account ID; in the MVP this is also providerServiceId.",
+        },
+        "providerName": string(minimum=1),
         "profilePictureMediaAssetId": {"type": ["string", "null"]},
         "serviceCategory": REF("LookupItem"), "startingPricePiastres": PRICE,
         "averageRating": {"type": ["number", "null"], "minimum": 1, "maximum": 5},
         "reviewCount": integer(minimum=0), "hasReviews": {"type": "boolean"},
     }, ["providerId", "providerName", "serviceCategory", "startingPricePiastres", "reviewCount", "hasReviews"]),
     "ProviderDetails": obj({
-        "providerId": ID, "providerName": string(minimum=1),
+        "providerId": {
+            **ID,
+            "description": "Provider Account ID; in the MVP this is also providerServiceId.",
+        },
+        "providerName": string(minimum=1),
         "profilePictureMediaAssetId": {"type": ["string", "null"]},
         "bio": {"type": ["string", "null"]},
         "yearsOfExperience": {"type": ["integer", "null"], "minimum": 0, "maximum": 80},
@@ -275,12 +283,19 @@ SCHEMAS = {
     }, ["providerId", "providerName", "service", "governorates", "workingDays", "reviewCount", "hasReviews"]),
     "OfferInput": obj({"amountPiastres": integer(minimum=30000), "note": string(maximum=500)}, ["amountPiastres"]),
     "BookingCreate": obj({
-        "providerId": ID, "providerServiceId": ID,
+        "providerId": {
+            **ID,
+            "description": "Provider Account ID. For the MVP, it equals providerServiceId.",
+        },
+        "providerServiceId": {
+            **ID,
+            "description": "Must equal providerId in the MVP. Backend verifies this mapping and the service's providerAccountId.",
+        },
         "problemDescription": string(minimum=1, maximum=1000),
         "mediaAssetIds": array(ID, maximum=1, unique=True),
         "serviceAddress": REF("Address"), "initialOffer": REF("OfferInput"),
         "requestedAppointmentAt": DATE_TIME,
-    }, ["providerId", "providerServiceId", "problemDescription", "initialOffer", "requestedAppointmentAt"], description="If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."),
+    }, ["providerId", "providerServiceId", "problemDescription", "initialOffer", "requestedAppointmentAt"], description="For the MVP's one-service-per-provider model, providerServiceId equals providerId. The Backend verifies that mapping and the service's providerAccountId. If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."),
     "BookingRequestPatch": obj({
         "expectedVersion": integer(minimum=1),
         "problemDescription": string(minimum=1, maximum=1000),
@@ -599,6 +614,7 @@ def build():
             "jsonStyle": "camelCase; IDs in path for individual resources; amounts are integer piastres; timestamps are RFC 3339 date-time.",
             "pagination": {"defaultLimit": 20, "maximumLimit": 50, "cursor": "Opaque, server-owned; clients round-trip unchanged; stable per-endpoint ordering and ID tie-breaker."},
             "patch": "Omitted properties are unchanged; explicit null clears only nullable fields; PUT replaces the complete representation.",
+            "providerServiceId": "For the MVP's one-service-per-provider model, providerServiceId equals providerId. Discovery exposes providerId, which is sent in both BookingCreate fields; Booking verifies the equality and service ownership.",
             "errors": {"malformedRequest": "400 INVALID_REQUEST", "authentication": "401 UNAUTHENTICATED", "authorization": "403 FORBIDDEN", "resourceUnavailable": "404 NOT_FOUND", "validation": "422 VALIDATION_ERROR", "conflict": "409; use VERSION_CONFLICT for stale Booking expectedVersion and IDEMPOTENCY_KEY_REUSED for same key with a different canonical payload.", "rateLimit": "429 RATE_LIMITED", "server": "500 INTERNAL_ERROR", "dependency": "503 SERVICE_UNAVAILABLE"},
             "idempotency": "Where required by an operation, the same key with the same canonical payload replays the original outcome; the same key with a different payload returns 409 IDEMPOTENCY_KEY_REUSED. Concurrent duplicates are handled atomically. Records are retained for 24 hours; reconcile an ambiguous outcome before creating a new key after that window.",
             "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial Booking creation, which starts at version 1. Compare the version and write atomically; increment once per successful relevant mutation. A stale value returns 409 VERSION_CONFLICT and is never silently retried. Chat and Review are independent Aggregates and do not use Booking expectedVersion.",
