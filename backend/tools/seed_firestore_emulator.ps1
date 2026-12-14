@@ -8,6 +8,8 @@ $ErrorActionPreference = "Stop"
 $fixturePath = Join-Path $PSScriptRoot "..\tests\fixtures\firestore\seed.json"
 $fixture = Get-Content -LiteralPath $fixturePath -Raw | ConvertFrom-Json -AsHashtable -DateKind String
 $baseUrl = "http://${EmulatorHost}:$EmulatorPort/v1/projects/$ProjectId/databases/(default)/documents"
+# Firestore Emulator's built-in owner token grants test admin access; rules stay unchanged.
+$headers = @{ Authorization = "Bearer owner" }
 
 function ConvertTo-FirestoreValue($Value) {
     if ($null -eq $Value) { return @{ nullValue = $null } }
@@ -40,7 +42,7 @@ foreach ($document in $fixture.documents) {
     foreach ($key in $document.data.Keys) { $fields[$key] = ConvertTo-FirestoreValue $document.data[$key] }
     $body = @{ fields = $fields } | ConvertTo-Json -Depth 50
     $url = "$baseUrl/$($document.path)"
-    Invoke-RestMethod -Method Patch -Uri $url -ContentType "application/json" -Body $body | Out-Null
+    Invoke-RestMethod -Method Patch -Uri $url -Headers $headers -ContentType "application/json" -Body $body | Out-Null
 }
 
 Write-Output "Seeded $($fixture.documents.Count) fixture documents into Firestore Emulator project '$ProjectId'."

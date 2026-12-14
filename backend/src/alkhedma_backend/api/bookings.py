@@ -15,6 +15,7 @@ from alkhedma_backend.application.booking import (
     BookingUnauthenticated,
     BookingValidationError,
     validate_booking_create,
+    validate_negotiation_command,
 )
 from alkhedma_backend.infrastructure.firebase import FirebaseTokenError
 
@@ -166,3 +167,84 @@ def list_provider_schedule():
         return error
     data, pagination = result
     return jsonify({"data": data, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200
+
+
+def _negotiation_list(booking_id: str, *, proposals: bool):
+    if not booking_id or len(booking_id) > 128:
+        return _error(400, "INVALID_REQUEST", "The Booking ID is invalid.")
+    options, error = _list_options()
+    if error:
+        return error
+    method = "list_appointment_proposals" if proposals else "list_offers"
+    result, error = _invoke(lambda service, token: getattr(service, method)(
+        token=token, booking_id=booking_id, **options
+    ))
+    if error:
+        return error
+    data, pagination = result
+    return jsonify({"data": data, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200
+
+
+def _negotiation_command(booking_id: str, operation: str, *, kind: str, record_id: str | None = None):
+    if not booking_id or len(booking_id) > 128 or (record_id is not None and (not record_id or len(record_id) > 128)):
+        return _error(400, "INVALID_REQUEST", "The Booking or proposal ID is invalid.")
+    if not request.is_json:
+        return _error(400, "INVALID_REQUEST", "A JSON request body is required.")
+    body = request.get_json(silent=True)
+    if body is None:
+        return _error(400, "INVALID_REQUEST", "The JSON request body is invalid.")
+    try:
+        command = validate_negotiation_command(kind, body)
+    except BookingValidationError as error:
+        return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
+    key = _key()
+    if key is None:
+        return _error(400, "INVALID_REQUEST", "A valid Idempotency-Key UUID is required.")
+    result, error = _invoke(lambda service, token: service.negotiate(
+        token=token, operation=operation, booking_id=booking_id, record_id=record_id,
+        key=key, payload=command,
+    ))
+    if error:
+        return error
+    status = 201 if operation.endswith("create") else 200
+    return jsonify({"data": result, "meta": {"requestId": g.request_id}}), status
+
+
+@booking_blueprint.get("/<booking_id>/offers")
+def list_booking_offers(booking_id: str):
+    return _negotiation_list(booking_id, proposals=False)
+
+
+@booking_blueprint.post("/<booking_id>/offers")
+def create_booking_offer(booking_id: str):
+    return _negotiation_command(booking_id, "offer_create", kind="offer_create")
+
+
+@booking_blueprint.post("/<booking_id>/offers/<offer_id>/accept")
+def accept_booking_offer(booking_id: str, offer_id: str):
+    return _negotiation_command(booking_id, "offer_accept", kind="decision", record_id=offer_id)
+
+
+@booking_blueprint.post("/<booking_id>/offers/<offer_id>/reject")
+def reject_booking_offer(booking_id: str, offer_id: str):
+    return _negotiation_command(booking_id, "offer_reject", kind="decision", record_id=offer_id)
+
+
+@booking_blueprint.get("/<booking_id>/appointment-proposals")
+def list_booking_appointment_proposals(booking_id: str):
+    return _negotiation_list(booking_id, proposals=True)
+
+
+@booking_blueprint.post("/<booking_id>/appointment-proposals")
+def create_booking_appointment_proposal(booking_id: str):
+    return _negotiation_command(booking_id, "appointment_create", kind="appointment_create")
+
+
+@booking_blueprint.post("/<booking_id>/appointment-proposals/<proposal_id>/accept")
+def accept_booking_appointment_proposal(booking_id: str, proposal_id: str):
+    return _negotiation_command(booking_id, "appointment_accept", kind="decision", record_id=proposal_id)
+
+
+@booking_blueprint.post("/<booking_id>/appointment-proposals/<proposal_id>/decline")
+def decline_booking_appointment_proposal(booking_id: str, proposal_id: str):
+    return _negotiation_command(booking_id, "appointment_decline", kind="decision", record_id=proposal_id)
