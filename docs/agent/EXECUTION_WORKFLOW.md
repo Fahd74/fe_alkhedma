@@ -10,10 +10,10 @@
 ## 1. Non-negotiable execution principles
 
 - Every implementation task must have one exact WBS ID and exactly one human Owner.
-- The human Owner remains accountable for scope, implementation quality, tests, fixes, evidence and acceptance.
+- The human Owner remains accountable for scope, implementation quality, Agent-executable tests, fixes, evidence and final handoff. Owner handoff is not a peer-review gate.
 - An AI Agent is an execution assistant, not a WBS Owner and not an approver.
-- Fahd is Technical Lead and final reviewer. Cross-module and security changes require Fahd's review; final release Go/No-Go remains a human decision.
-- No dependency or mandatory gate may be bypassed because of schedule pressure.
+- Fahd is the only required PR reviewer, and only for PRs authored by other team members. Fahd-authored PRs require no reviewer. No other team-member review or approval is required; see the Governance Decision section below.
+- Do not misrepresent missing evidence. Run all relevant checks the Agent can execute; checks unavailable to the Agent are recorded as Not Run/Blocked/Skipped and do not block Agent handoff under the approved Agent Workflow Governance Decision.
 - A target date passing is not proof that a task or dependency is complete.
 - Do not mark a task Done/Accepted based only on generated code, file existence, a commit, a build, or one successful command.
 - Use `TASK_REGISTER.md` for WBS records. Its status and planning dates are a dated snapshot unless explicitly updated through the approved process; verify actual artifacts and evidence before relying on status.
@@ -353,3 +353,31 @@ Do not deploy a Release Candidate before required system-test results are record
 - [`modules/cross-cutting/offline-and-sync.md`](modules/cross-cutting/offline-and-sync.md) — Offline architecture, local persistence, cache, drafts and conflicts.
 - `Home_Services_Marketplace_Implementation_Handoff_v1.0.1` — execution sequence, owner/reviewer rules and release acceptance.
 - `Home_Services_Marketplace_System_Architecture_Design_v1.0.1_EN` — current technical design baseline.
+
+
+## Agent Workflow Governance Decision — 14 December 2026
+
+This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+
+### 1. The only required human PR review
+
+- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
+- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
+- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
+- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
+- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
+
+### 2. Agent-executable verification only
+
+- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
+- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
+- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
+- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
+- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
+
+### 3. No additional team-member approvals
+
+- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
+- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
+- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
+- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
