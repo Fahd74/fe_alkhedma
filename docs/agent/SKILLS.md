@@ -70,7 +70,7 @@ Superpowers is useful as a set of optional engineering methods. Apply methods pr
 - A request to understand or plan a task is read-only.
 - A WBS task's approved record and canonical sources are the specification; do not start a new brainstorming interview when the requirement is already settled.
 - Do not create `docs/superpowers/plans/` or one task-context file per WBS item by default.
-- Do not autonomously resolve a genuinely unresolved product, architecture, data, API, security, billing, or scope decision; escalate it only to the Team Leader.
+- Do not autonomously resolve a genuinely unresolved product, architecture, data, API, security, billing, or scope decision; escalate it only to the Team Leader. Do not request routine approval from any other team member.
 - Do not continue through a failed dependency/gate, an irreversible action, a security-sensitive action, or a required human decision.
 - Do not claim completion without the verification evidence required by `AGENTS.md` and `QUALITY_GATES.md`.
 - The task Owner makes the final handoff; the Team Leader is the only required PR reviewer for PRs authored by other team members.
