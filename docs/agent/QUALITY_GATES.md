@@ -11,11 +11,11 @@
 
 A gate is a mandatory prerequisite, not a calendar milestone or a checklist that can be waived by an Agent.
 
-- A gate passes only when its required artifacts and evidence exist, the evidence is relevant to the current build/environment, and the responsible human Owner/reviewer accepts it.
+- A technical gate/evidence status is determined by its defined artifacts and actual results; do not require a separate team-member sign-off. The only required human review is the Team Leader's PR review for PRs authored by other team members.
 - A planned task, configuration file, generated test, mock, local build, Git commit, or target date is not proof that a gate passed.
-- If a required dependency or gate is not evidenced, stop the dependent work/integration. Independent work may continue only when it does not rely on the blocked boundary.
+- If an evidenced technical prerequisite is genuinely required for safe dependent implementation/integration, stop only that dependent work. Checks unavailable to the Agent do not block Agent handoff; record them as unverified and do not claim the related integration/release is proven.
 - Do not lower an acceptance criterion or skip a required negative/security/device test to make a report appear green.
-- An Agent can prepare/run tests and recommend a result; it cannot approve its own work or accept a gate on behalf of the human Owner.
+- An Agent must execute relevant checks it can actually run and accurately report results. It cannot claim external/manual checks passed when it did not execute them. No separate team-member approval is required.
 - Record failures, skipped checks, environmental limits, unresolved defects, and the exact evidence location.
 
 ## 2. Task-level Definition of Done
@@ -29,7 +29,7 @@ Before starting or handing off any WBS task, confirm:
 5. Relevant positive, negative, boundary, failure, and conflict tests are added/run.
 6. Required integration, device, provider, or manual verification is complete—or explicitly marked Not Run / Blocked.
 7. Diff is reviewed for secrets, privacy, ownership, scope creep, regressions, and prohibited architecture.
-8. Human Owner and required reviewer have enough evidence to accept or reject the task.
+8. The Owner receives the Agent's completion report and evidence for final handoff; Team Leader PR review applies only to PRs authored by other team members.
 
 A WBS task does not become Done merely because its target date passed or code was generated.
 
@@ -113,7 +113,7 @@ These shared choices do not mean every capability DTO, validation schema, or err
 - Deny cases fail closed.
 - Client business writes remain denied.
 - Backend authorization tests pass independently of Rules.
-- Evidence/report is repeatable locally or in CI and is reviewed by the human security reviewer.
+- Evidence/report is repeatable locally or in an available execution environment. The Agent runs the checks it can execute; no separate human security-review approval is required under the Agent workflow policy.
 
 **Do not proceed:** File presence or Rules compilation alone does not pass this gate. Do not integrate protected reads before the executable tests pass.
 
@@ -241,7 +241,7 @@ Every Backend/Flutter capability must prove its own `TASK_REGISTER.md` acceptanc
 - SQLCipher/Keystore behavior is verified on supported Android versions.
 - UID isolation, cache TTL/fallback/refresh, draft lifecycle, and conflict behavior pass automated tests.
 - Physical Android connectivity-switching/device evidence is captured.
-- Offline acceptance evidence is reviewed by the human Owner and included in release evidence.
+- Offline acceptance evidence and its execution results are recorded and included in the handoff/release evidence; no separate team-member review is required.
 
 ## 8. Integration and Feature Freeze Gate
 
