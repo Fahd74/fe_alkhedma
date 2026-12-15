@@ -6,10 +6,16 @@ from datetime import datetime, timezone
 
 from firebase_admin import firestore
 
+from alkhedma_backend.modules.discovery.projection import PROJECTIONS, name_search_prefixes
+
 
 USER_ACCOUNTS = "userAccounts"
 CUSTOMER_PROFILES = "customerProfiles"
 PROVIDER_PROFILES = "providerProfiles"
+
+# Shared account fields that also appear on a Provider Discovery card. Updating any
+# of them must refresh the Provider's providerDiscoveryEntries in the same transaction.
+DISCOVERY_CARD_FIELDS = ("fullName", "profilePictureMediaAssetId")
 
 
 class AccountNotFound(Exception):
@@ -65,6 +71,9 @@ class FirestoreAccountProfileStore:
                     changes[field] = firestore.DELETE_FIELD
             updated_at = datetime.now(timezone.utc)
             changes["updatedAt"] = updated_at
+            # Read affected Discovery cards before any write so the source update and
+            # its projection stay in the one approved transaction (Architecture 18.6).
+            projections = self._affected_projections(tx, account_id, account["role"], fields)
             tx.update(account_ref, changes)
             updated = dict(account)
             for key, value in fields.items():
@@ -73,9 +82,20 @@ class FirestoreAccountProfileStore:
                 else:
                     updated[key] = value
             updated["updatedAt"] = updated_at
+            _refresh_discovery_projections(tx, projections, updated, updated_at)
             return _account_response(updated, account_id)
 
         return patch(transaction)
+
+    def _affected_projections(self, tx, account_id: str, role: str, fields: dict) -> list:
+        if role != "provider" or not any(field in fields for field in DISCOVERY_CARD_FIELDS):
+            return []
+        snapshots = (
+            self._db.collection(PROJECTIONS)
+            .where("providerId", "==", account_id)
+            .get(transaction=tx)
+        )
+        return list(snapshots)
 
     def get_profile(self, account_id: str, role: str) -> dict:
         account, profile, other_profile = self._read_profile_pair(account_id, role)
@@ -157,6 +177,22 @@ def _require_active_account(account: dict, account_id: str, role: str | None = N
     stored_role = account.get("role")
     if stored_role not in {"customer", "provider"} or (role is not None and stored_role != role):
         raise AccountNotAuthorized()
+
+
+def _refresh_discovery_projections(tx, snapshots, account: dict, updated_at: datetime) -> None:
+    if not snapshots:
+        return
+    name = account["fullName"].strip()
+    card_fields = {
+        "providerName": name,
+        "nameSearchPrefixes": name_search_prefixes(name),
+        "profilePictureMediaAssetId": account.get("profilePictureMediaAssetId"),
+        "updatedAt": updated_at,
+    }
+    for snapshot in snapshots:
+        # Update only the Accounts & Profiles-owned card fields; Reviews-owned rating
+        # fields and Provider Management-owned service fields stay untouched.
+        tx.update(snapshot.reference, dict(card_fields))
 
 
 def _account_response(account: dict, account_id: str) -> dict:

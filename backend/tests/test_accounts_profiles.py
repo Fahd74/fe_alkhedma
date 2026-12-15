@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from jsonschema import Draft202012Validator, FormatChecker
-from firebase_admin import firestore
 
 from alkhedma_backend import create_app
 from alkhedma_backend.application.accounts_profiles import AccountProfileService, ProfilePictureNotUsable
@@ -13,10 +12,13 @@ from alkhedma_backend.modules.accounts_profiles.firestore_profiles import (
     FirestoreAccountProfileStore,
     ProfileInvariantViolation,
 )
+from alkhedma_backend.modules.discovery.cursor import DiscoveryCursorCodec
+from alkhedma_backend.modules.discovery.firestore_store import FirestoreDiscoveryStore
 from alkhedma_backend.modules.identity_access.service import (
     FirestoreIdentityAccessService,
     IdentityAccessError,
 )
+from fake_firestore import FakeFirestore, install_transactional_fake
 
 
 NOW = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
@@ -26,57 +28,7 @@ CUSTOMER_ADDRESS = {
     "street": "Example Street",
     "buildingNumber": "12",
 }
-
-
-class Snapshot:
-    def __init__(self, data):
-        self._data = deepcopy(data)
-        self.exists = data is not None
-
-    def to_dict(self):
-        return deepcopy(self._data)
-
-
-class Ref:
-    def __init__(self, db, key):
-        self.db = db
-        self.key = key
-
-    def get(self, transaction=None):
-        return Snapshot(self.db.documents.get(self.key))
-
-
-class Collection:
-    def __init__(self, db, name):
-        self.db = db
-        self.name = name
-
-    def document(self, document_id):
-        return Ref(self.db, (self.name, document_id))
-
-
-class Transaction:
-    def __init__(self, db):
-        self.db = db
-
-    def update(self, ref, fields):
-        document = self.db.documents[ref.key]
-        for key, value in fields.items():
-            if value is firestore.DELETE_FIELD:
-                document.pop(key, None)
-            else:
-                document[key] = deepcopy(value)
-
-
-class FakeFirestore:
-    def __init__(self, documents=None):
-        self.documents = deepcopy(documents or {})
-
-    def collection(self, name):
-        return Collection(self, name)
-
-    def transaction(self):
-        return Transaction(self)
+DISCOVERY_CURSOR_KEY = b"discovery-cursor-key-used-by-account-profile-tests"
 
 
 class IdentityProvider:
@@ -114,7 +66,7 @@ class ProfilePictureValidator:
 
 @pytest.fixture(autouse=True)
 def fake_firestore_transactions(monkeypatch):
-    monkeypatch.setattr(firestore, "transactional", lambda callback: callback)
+    install_transactional_fake(monkeypatch)
 
 
 def account(role="customer"):
@@ -139,6 +91,48 @@ def documents_for(role="customer"):
         ("userAccounts", "customer-1"): account(role),
         (profile_collection, "customer-1"): profile,
     }
+
+
+AUTH_HEADERS = {"Authorization": "Bearer valid-token"}
+MONA_HASSAN_PREFIXES = [
+    "m", "mo", "mon", "mona", "mona ", "mona h",
+    "mona ha", "mona has", "mona hass", "mona hassa", "mona hassan",
+]
+MONA_UPDATED_PREFIXES = [
+    "m", "mo", "mon", "mona", "mona ", "mona u", "mona up",
+    "mona upd", "mona upda", "mona updat", "mona update", "mona updated",
+]
+
+
+def discovery_entry(provider_id, governorate_id, **overrides):
+    entry = {
+        "providerId": provider_id,
+        "governorateId": governorate_id,
+        "serviceCategoryId": "cat-plumbing",
+        "providerName": "Mona Hassan",
+        "nameSearchPrefixes": list(MONA_HASSAN_PREFIXES),
+        "profilePictureMediaAssetId": "media-old",
+        "startingPricePiastres": 30000,
+        "averageRating": 4.5,
+        "reviewCount": 3,
+        "hasReviews": True,
+        "updatedAt": NOW,
+    }
+    entry.update(overrides)
+    return entry
+
+
+def provider_documents(*, projections=()):
+    documents = documents_for("provider")
+    documents[("userAccounts", "customer-1")]["profilePictureMediaAssetId"] = "media-old"
+    for entry in projections:
+        documents[("providerDiscoveryEntries", f"{entry['providerId']}_{entry['governorateId']}")] = entry
+    return documents
+
+
+def discovery_card(db, provider_id):
+    store = FirestoreDiscoveryStore(db, DiscoveryCursorCodec(DISCOVERY_CURSOR_KEY))
+    return store.get_provider_entry(provider_id)
 
 
 def build_client(db, *, validator=None):
@@ -374,6 +368,74 @@ def test_profile_photo_requires_authorized_media_reference_and_does_not_store_un
     assert allowed.status_code == 200
     assert db.documents[("userAccounts", "customer-1")]["profilePictureMediaAssetId"] == "media-1"
     assert validator.calls == [("customer-1", "media-1")]
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected_name", "expected_picture", "expected_prefixes"),
+    [
+        (
+            {"fullName": "Mona Updated"},
+            "Mona Updated",
+            "media-old",
+            MONA_UPDATED_PREFIXES,
+        ),
+        (
+            {"profilePictureMediaAssetId": "media-new"},
+            "Mona Hassan",
+            "media-new",
+            MONA_HASSAN_PREFIXES,
+        ),
+    ],
+    ids=("provider-name", "provider-profile-picture"),
+)
+def test_provider_account_patch_refreshes_all_discovery_cards_in_same_transaction(
+    fields, expected_name, expected_picture, expected_prefixes
+):
+    projections = [
+        discovery_entry("customer-1", "gov-cairo"),
+        discovery_entry("customer-1", "gov-giza", providerName="Mona Hassan"),
+    ]
+    db = FakeFirestore(provider_documents(projections=projections))
+    validator = ProfilePictureValidator()
+    client = build_client(db, validator=validator)
+
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json=fields,
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    source = db.documents[("userAccounts", "customer-1")]
+    assert source["fullName"] == expected_name
+    if "profilePictureMediaAssetId" in fields:
+        assert source["profilePictureMediaAssetId"] == expected_picture
+        assert validator.calls == [("customer-1", "media-new")]
+
+    for governorate_id in ("gov-cairo", "gov-giza"):
+        projection = db.documents[("providerDiscoveryEntries", f"customer-1_{governorate_id}")]
+        assert projection["providerName"] == expected_name
+        assert projection["nameSearchPrefixes"] == expected_prefixes
+        assert projection["profilePictureMediaAssetId"] == expected_picture
+        assert projection["serviceCategoryId"] == "cat-plumbing"
+        assert projection["startingPricePiastres"] == 30000
+        assert projection["averageRating"] == 4.5
+        assert projection["reviewCount"] == 3
+
+    # Exercise the Discovery read path after the account transaction committed.
+    card = discovery_card(db, "customer-1")
+    assert card["providerName"] == expected_name
+    assert card["nameSearchPrefixes"] == expected_prefixes
+    assert card["profilePictureMediaAssetId"] == expected_picture
+
+    # The source account and each covered card are writes in the same Firestore transaction.
+    assert len(db.transactions) == 1
+    written_keys = {key for operation, key, _value in db.transactions[0]._writes if operation == "update"}
+    assert written_keys == {
+        ("userAccounts", "customer-1"),
+        ("providerDiscoveryEntries", "customer-1_gov-cairo"),
+        ("providerDiscoveryEntries", "customer-1_gov-giza"),
+    }
 
 
 def test_role_profile_invariant_rejects_account_with_both_profiles():
