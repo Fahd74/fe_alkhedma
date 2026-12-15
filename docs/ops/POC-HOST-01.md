@@ -1,59 +1,106 @@
 # POC-HOST-01 — Flask Hosting Proof of Concept
 
-## Scope
+## Scope and safety
 
-Non-production Flask smoke deployment on Render Free. PythonAnywhere Free is evaluated only if Render cannot meet the HTTPS, health-check, runtime, or outbound-connectivity criteria. No database, persistent disk, worker, cron job, payment method, or paid service is part of this PoC.
+Non-production Flask health-check deployment on PythonAnywhere Free, as the fallback after Render's Free Web Service flow required payment-card details. This PoC creates one web application only. It does not use a database, separate background worker, scheduled task, persistent disk service, payment method, or paid plan. PythonAnywhere's free web app necessarily runs one WSGI web worker; that is the request-serving process, not a separate background worker.
 
-`render.yaml` defines one web service with the `backend/` root, Python `3.14.10`, Frankfurt region, the existing `/health` endpoint, and the task branch. This is repository configuration only; it does not mean a Render resource exists. The service runs a read-only TLS handshake probe before Gunicorn starts. The probe logs only host, pass/fail, elapsed time, and exception type; it sends no credentials or HTTP requests. `HOSTING_POC_EXTRA_HOSTS` may contain comma-separated public hostnames when a project-specific hostname is needed; never place secrets in it.
+The app is the existing Flask application and its `/health` route. It exposes no diagnostic endpoint and does not need Firebase, Brevo, or Supabase credentials for the health smoke test. Never upload `backend/env` or put secrets in this PoC's settings, source, or logs.
+
+## PythonAnywhere setup
+
+PythonAnywhere's current supported-version page lists Python 3.13 as the newest available version. Use **Manual Configuration** with Python 3.13, not the provider-specific Flask quickstart, so the existing application factory and WSGI entry point are used. Their Flask guide recommends a virtualenv and configuring the Web tab's WSGI file to import the Flask application.
+
+1. In the PythonAnywhere Web tab, create one Manual Configuration web app using Python 3.13. Keep the account and app on the Free plan; stop if the UI requires payment details.
+2. Put a clean checkout of this repository at a home-directory path such as `/home/<username>/fe_alkhedma`. Keep secrets and local env files out of the checkout.
+3. In a PythonAnywhere Bash console, create and populate a Python 3.13 virtualenv:
+
+   ```bash
+   mkvirtualenv --python=/usr/bin/python3.13 alkhedma-host-poc
+   workon alkhedma-host-poc
+   cd ~/fe_alkhedma/backend
+   python -m pip install -r requirements-hosting.txt
+   python -m pip check
+   ```
+
+4. Set the Web app's virtualenv path to the `alkhedma-host-poc` virtualenv.
+5. In the WSGI configuration file linked from the Web tab, use the actual checkout path:
+
+   ```python
+   import sys
+
+   backend_path = "/home/<username>/fe_alkhedma/backend"
+   if backend_path not in sys.path:
+       sys.path.insert(0, backend_path)
+
+   from wsgi import app as application
+   ```
+
+   `backend/wsgi.py` creates the existing Flask app. Do not call `app.run()` and do not launch Gunicorn: PythonAnywhere serves the WSGI callable itself.
+6. Reload the web app from the Web tab and verify `https://<username>.pythonanywhere.com/health` returns HTTP 200 with `{"status":"ok"}`. PythonAnywhere supplies HTTPS for its `pythonanywhere.com` subdomains.
+
+The steps above describe the repeatable manual configuration; a file containing example commands is not proof that the app has been deployed.
 
 ## Local checks
 
-Run the backend checks from `backend/` so the existing editable install in
-`requirements.txt` resolves to the backend project:
+Run from `backend/` with Python 3.13 for the target-runtime compatibility check:
 
 ```powershell
-Push-Location backend
 python -m pip install -r requirements-dev.txt -r requirements-hosting.txt
+python -m pip check
 python -m pytest
-Pop-Location
 ```
 
-The first command includes the existing backend smoke tests. The host-probe tests mock network sockets; they do not claim live connectivity. The smoke script requires HTTPS by default; `-AllowHttpForLocal` is only for a local development server.
+The probe tests mock HTTP responses and do not claim provider connectivity. `backend/requirements-hosting.txt` reuses the app requirements; it does not install Gunicorn, which PythonAnywhere does not need.
 
-## Render deployment checks
+## Outbound HTTPS probe
 
-After an authorized Blueprint sync and a successful `Live` deploy:
+Run the read-only probe from a PythonAnywhere Bash console after the app environment is prepared:
+
+```bash
+cd ~/fe_alkhedma/backend
+workon alkhedma-host-poc
+python tools/host_poc_probe.py
+```
+
+The probe sends unauthenticated HTTPS `HEAD /` requests to Firebase Identity Toolkit, Firestore, FCM, Brevo, and Supabase API hostnames. It uses Python's environment-aware `urllib` opener so the requests can use PythonAnywhere Free's HTTP proxy. A response such as 401, 403, or 404 establishes network/TLS reachability only; it does not prove service authentication, API permission, or end-to-end provider behavior. Output records hostname, HTTP status or exception type, proxy-configured boolean, and elapsed time without printing proxy URLs, response bodies, or credentials. Never set `HOSTING_POC_EXTRA_HOSTS` to a secret or private hostname.
+
+PythonAnywhere Free routes outbound internet through an allowlist proxy. The published allowlist currently includes `googleapis.com`, `api.brevo.com`, `supabase.com`, and `supabase.co`; the live probe is still required to verify the exact requests from the free account and installed Python runtime.
+
+## HTTPS, warm, and post-reload measurements
+
+Keep CSV files outside Git. Capture UTC timestamps and logs from the PythonAnywhere Web tab (`server.log` and `error.log`).
+
+Warm sample:
 
 ```powershell
-./backend/tools/hosting_smoke.ps1 -BaseUrl https://<service>.onrender.com -Mode warm -Samples 5 -OutputCsv (Join-Path $env:TEMP "hosting-warm.csv")
-./backend/tools/hosting_smoke.ps1 -BaseUrl https://<service>.onrender.com -Mode cold -Samples 3 -IdleMinutes 16 -OutputCsv (Join-Path $env:TEMP "hosting-cold.csv")
+./backend/tools/hosting_smoke.ps1 -BaseUrl https://<username>.pythonanywhere.com -Mode warm -Samples 5 -OutputCsv (Join-Path $env:TEMP "hosting-warm.csv")
 ```
 
-Keep measurement CSVs out of Git. The cold run waits long enough to cross Render Free's documented idle spin-down interval before each sample. Record each sample's UTC timestamp, HTTP status, body, elapsed time, deployment ID, and matching startup/runtime logs.
+For each first-request-after-reload sample, reload the web app manually in the Web tab, then run:
 
-The startup TLS probe checks Firebase Identity Toolkit, Firestore, FCM, Brevo, and Supabase API hostnames. It verifies DNS/TCP/TLS reachability only; it does not prove authentication, application permissions, or provider service health. Use `HOSTING_POC_EXTRA_HOSTS` for a project-specific public hostname if required.
+```powershell
+./backend/tools/hosting_smoke.ps1 -BaseUrl https://<username>.pythonanywhere.com -Mode first-after-reload -Samples 1 -OutputCsv (Join-Path $env:TEMP "hosting-reload-1.csv")
+```
 
-## Evidence and recommendation
+Repeat the reload and command three times, using a separate CSV path per run. This measures the first request after an operator-triggered WSGI reload; it is not a claim about an idle timeout or an automatically induced cold start. Record deployment commit, first-live timestamp, each health response and duration, reload timestamps, startup/runtime logs, outbound probe output, and any 502/504/errors.
 
-Record the test URL, live deploy ID and commit, first-live timestamp, warm/cold measurements, health responses, startup/runtime logs, outbound probe results, observed process/worker and persistence limits, and current workspace usage/billing constraints. The recommendation must state pass/fail for Render and whether the PythonAnywhere fallback was required. Do not infer production suitability from this test deployment.
+## Free-tier constraints to record
 
-## Hosting attempt and fallback assessment — 2026-12-10
+As of the current official PythonAnywhere Free account documentation, the listed limits are 100 CPU-seconds per day (for consoles and scheduled tasks, not web apps), 512 MiB disk, one web app with one web worker, two consoles, and a one-month expiry. There is no need to create a database or scheduled task for this PoC. Recheck these terms at test time and record the displayed account/app plan and any dashboard-specific limit.
 
-### Render Dashboard attempt — blocked by the no-card constraint
+## Prior Render attempt
 
-- The workspace showed the **Hobby** plan and no card on file. A direct Dashboard Web Service form was configured from `render.yaml`: one service, the PoC branch, Frankfurt, `backend/`, the declared build/start commands, health check `/health`, three declared environment variables, auto-deploy off, and the **Free ($0/month)** compute plan.
-- Clicking **Deploy web service** opened an **Add Card** form. It requested payment-card details and displayed a temporary `$1 USD` authorization notice. No card or payment details were entered; the form was cancelled. No service, deploy, database, worker, disk, or other Render resource was created. No Blueprint sync was approved or applied.
-- A message containing Blueprint ID `exs-dcd1b6942hec738nna0g` and `need_payment_info` was sent through Render's Dashboard support chat. The AI agent said the card prompt is expected and that a card is required to continue, including for a Free Web Service. This was an AI-agent reply; a human support response or ticket was not confirmed.
-- **Result: blocked / failed under this PoC's no-payment-method requirement.** There is no live URL or deploy ID, so HTTPS health, startup/runtime logs, warm/cold timings, and deployed outbound connectivity were not tested. The local checks above do not substitute for those live results.
+On 2026-12-10, Render's Dashboard showed the Hobby workspace and no card on file. The Web Service form was configured for Free, but Deploy required adding a payment card and showed a temporary $1 authorization. The form was cancelled without entering payment details; no Render resource was created. The support chat response said a card was needed, but a human support response was not confirmed. Result: Render remained blocked under the no-payment-method requirement, with no live URL, logs, health check, cold-start, or deployed egress evidence.
 
-### PythonAnywhere Free — not a drop-in fallback
+## PythonAnywhere attempt — 2026-12-15
 
-Official PythonAnywhere documentation checked on 2026-12-10 lists Python versions only through **3.13**, while this PoC pins Python **3.14.10**. Its current free-account documentation lists one web app, one worker, 512 MiB of disk, and a one-month expiry. Free outbound internet is restricted to an allowlist and routed through a proxy. Although the published allowlist includes the relevant Google, Brevo, and Supabase domains, this PoC's probe opens raw TCP sockets and performs TLS directly; that exact probe has not been shown to work through PythonAnywhere Free's proxy. No PythonAnywhere account or app was created, and no live runtime or egress check was performed.
+- The account owner reported that they do not yet have a PythonAnywhere account.
+- No account or web app was created and no credentials or payment details were entered.
+- No deployed URL exists yet. HTTPS health, startup/runtime logs, warm/post-reload latency, and outbound connectivity have not been measured on PythonAnywhere.
+- Local adaptations and their test results are recorded in the task PR. They do not pass the live Hosting / External Services Gate.
 
-- **Result: not verified and not suitable as-is.** The Python version alone prevents it from meeting the current runtime criterion without changing the PoC baseline. The outbound TLS probe would also need a compatible path and live evidence before this fallback could pass.
+## Current result and recommendation
 
-### Recommendation
+**Status: Blocked / not verified.** Render was blocked by its card requirement. PythonAnywhere Free is the next fallback to test, but the live portion is blocked until the owner creates or provides access to a Free account. Do not claim a hosting pass, production selection, or gate completion until one live HTTPS deployment provides the URL, health response, timestamps, logs, warm and post-reload measurements, outbound probe output, and observed Free-tier constraints. No paid plan or Firebase billing is approved.
 
-Keep the no-billing constraint in force and do not add a payment method. Record Render as blocked for this account/setup and PythonAnywhere Free as an unverified, incompatible-as-configured fallback; no host has passed the hosting PoC. Revisit PythonAnywhere only after the Owner approves a Python 3.13 runtime and a proxy-compatible outbound check, or evaluate another no-card host against the same HTTPS, health, runtime, and egress criteria. Do not claim the Hosting/External Services Gate passed until a live deployment supplies the URL, health response, logs, timings, and outbound results.
-
-References checked: [Render support guidance](https://render.com/docs/troubleshooting-deploys), [PythonAnywhere supported Python versions](https://help.pythonanywhere.com/pages/PythonVersions/), [free-account limits](https://help.pythonanywhere.com/pages/FreeAccountsFeatures), [free-account outbound proxy restrictions](https://help.pythonanywhere.com/pages/403ForbiddenError), and the [allowlisted hostnames](https://www.pythonanywhere.com/whitelist/).
+Official references (recheck before the live attempt): [PythonAnywhere supported Python versions](https://help.pythonanywhere.com/pages/PythonVersions/), [Free account features](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/), [Flask and WSGI setup](https://help.pythonanywhere.com/pages/Flask/), [free-account outbound proxy restrictions](https://help.pythonanywhere.com/pages/403ForbiddenError), [allowlisted hosts](https://www.pythonanywhere.com/whitelist/), [HTTPS on PythonAnywhere subdomains](https://help.pythonanywhere.com/pages/HTTPSCustomCerts), and [Render troubleshooting](https://render.com/docs/troubleshooting-deploys).

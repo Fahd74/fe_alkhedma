@@ -1,12 +1,10 @@
 param(
     [Parameter(Mandatory = $true)]
     [uri]$BaseUrl,
-    [ValidateSet("warm", "cold")]
+    [ValidateSet("warm", "first-after-reload")]
     [string]$Mode = "warm",
     [ValidateRange(1, 100)]
     [int]$Samples = 5,
-    [ValidateRange(1, 240)]
-    [int]$IdleMinutes = 16,
     [string]$OutputCsv,
     [switch]$AllowHttpForLocal
 )
@@ -14,6 +12,9 @@ param(
 $ErrorActionPreference = "Stop"
 if ($BaseUrl.Scheme -ne "https" -and -not $AllowHttpForLocal) {
     throw "BaseUrl must use HTTPS. Pass -AllowHttpForLocal only for a local development server."
+}
+if ($Mode -eq "first-after-reload" -and $Samples -ne 1) {
+    throw "Run one first-after-reload sample at a time; reload the PythonAnywhere web app before each run."
 }
 
 $healthUrl = "$($BaseUrl.AbsoluteUri.TrimEnd('/'))/health"
@@ -26,13 +27,11 @@ if ($Mode -eq "warm") {
     }
     Write-Output "Warm-up health request passed; measured samples follow."
 }
+else {
+    Write-Output "Measure the first request after manually reloading the PythonAnywhere web app."
+}
 
 for ($trial = 1; $trial -le $Samples; $trial++) {
-    if ($Mode -eq "cold") {
-        Write-Output "Cold-start trial $trial/${Samples}: waiting $IdleMinutes idle minutes."
-        Start-Sleep -Seconds ($IdleMinutes * 60)
-    }
-
     $startedAt = [DateTimeOffset]::UtcNow
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     try {

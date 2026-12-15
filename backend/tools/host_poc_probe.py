@@ -1,11 +1,11 @@
-"""Small, side-effect-free TLS reachability probe for the hosting PoC."""
+"""Read-only outbound HTTPS checks for the PythonAnywhere hosting PoC."""
 
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import json
 import os
-import socket
-import ssl
 import time
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, build_opener, getproxies
 
 
 DEFAULT_HOSTS = (
@@ -17,26 +17,39 @@ DEFAULT_HOSTS = (
 )
 
 
-def probe_host(host: str, timeout: float = 3.0) -> dict[str, object]:
-    """Perform DNS, TCP and TLS checks without sending an HTTP request."""
+def probe_host(host: str, timeout: float = 8.0, opener=None) -> dict[str, object]:
+    """Check HTTPS reachability using urllib's environment-configured proxy."""
     started = time.perf_counter()
+    request = Request(
+        f"https://{host}/",
+        headers={"User-Agent": "alkhedma-hosting-poc/1.0"},
+        method="HEAD",
+    )
+    proxy_configured = bool(getproxies())
+    opener = opener or build_opener()
     try:
-        with socket.create_connection((host, 443), timeout=timeout) as connection:
-            with ssl.create_default_context().wrap_socket(
-                connection, server_hostname=host
-            ):
-                pass
+        try:
+            response = opener.open(request, timeout=timeout)
+        except HTTPError as error:
+            # An HTTP response, including 401/403/404, proves HTTPS connectivity.
+            response = error
+        with response:
+            status_code = response.status
         return {
             "host": host,
-            "status": "ok",
-            "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+            "status": "reachable",
+            "httpStatus": status_code,
+            "proxyConfigured": proxy_configured,
+            "elapsedMs": round((time.perf_counter() - started) * 1000, 2),
         }
-    except (OSError, ssl.SSLError) as error:
+    except (OSError, URLError) as error:
+        reason = getattr(error, "reason", error)
         return {
             "host": host,
             "status": "failed",
-            "error_type": type(error).__name__,
-            "elapsed_ms": round((time.perf_counter() - started) * 1000, 2),
+            "errorType": type(reason).__name__,
+            "proxyConfigured": proxy_configured,
+            "elapsedMs": round((time.perf_counter() - started) * 1000, 2),
         }
 
 
@@ -49,11 +62,10 @@ def configured_hosts() -> list[str]:
 
 
 def main() -> None:
-    results = []
-    with ThreadPoolExecutor(max_workers=len(configured_hosts())) as executor:
-        futures = [executor.submit(probe_host, host) for host in configured_hosts()]
-        for future in as_completed(futures):
-            results.append(future.result())
+    hosts = configured_hosts()
+    with ThreadPoolExecutor(max_workers=len(hosts)) as executor:
+        futures = [executor.submit(probe_host, host) for host in hosts]
+        results = [future.result() for future in as_completed(futures)]
 
     for result in sorted(results, key=lambda item: str(item["host"])):
         print(json.dumps(result, separators=(",", ":")))
