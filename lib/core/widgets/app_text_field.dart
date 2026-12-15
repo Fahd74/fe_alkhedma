@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../tokens/app_colors.dart';
 import '../tokens/app_dimensions.dart';
@@ -18,6 +19,14 @@ class AppTextField extends StatefulWidget {
     this.semanticLabel,
     this.suffixIcon,
     this.onChanged,
+    this.validator,
+    this.textInputAction,
+    this.textCapitalization = TextCapitalization.none,
+    this.textDirection = TextDirection.rtl,
+    this.textAlign = TextAlign.start,
+    this.autofillHints,
+    this.maxLength,
+    this.inputFormatters,
     super.key,
   });
 
@@ -31,6 +40,14 @@ class AppTextField extends StatefulWidget {
   final String? semanticLabel;
   final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
+  final FormFieldValidator<String>? validator;
+  final TextInputAction? textInputAction;
+  final TextCapitalization textCapitalization;
+  final TextDirection textDirection;
+  final TextAlign textAlign;
+  final Iterable<String>? autofillHints;
+  final int? maxLength;
+  final List<TextInputFormatter>? inputFormatters;
 
   @override
   State<AppTextField> createState() => _AppTextFieldState();
@@ -51,14 +68,21 @@ class _AppTextFieldState extends State<AppTextField> {
         onFocusChange: (focused) {
           if (_focused != focused) setState(() => _focused = focused);
         },
-        child: TextField(
+        child: TextFormField(
           controller: widget.controller,
           obscureText: widget.obscureText,
           keyboardType: widget.keyboardType,
           enabled: widget.enabled,
           onChanged: widget.onChanged,
-          textAlign: TextAlign.start,
-          textDirection: TextDirection.rtl,
+          validator: widget.validator,
+          textInputAction: widget.textInputAction,
+          textCapitalization: widget.textCapitalization,
+          textAlign: widget.textAlign,
+          textDirection: widget.textDirection,
+          autofillHints: widget.autofillHints,
+          maxLength: widget.maxLength,
+          maxLengthEnforcement: MaxLengthEnforcement.enforced,
+          inputFormatters: widget.inputFormatters,
           style: AppTypography.inputLabel.copyWith(
             color: AppColors.textPrimary,
           ),
@@ -69,6 +93,7 @@ class _AppTextFieldState extends State<AppTextField> {
             labelText: widget.label,
             hintText: widget.hint,
             errorText: widget.errorText,
+            counterText: widget.maxLength == null ? null : '',
             suffixIcon: widget.suffixIcon,
             constraints: const BoxConstraints(
               minHeight: AppDimensions.inputHeight,
