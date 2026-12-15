@@ -3,10 +3,13 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 
 class ReferenceItem {
-  const ReferenceItem({required this.id, required this.name});
+  const ReferenceItem({required this.id, required this.name, this.nameAr});
 
   final String id;
   final String name;
+  final String? nameAr;
+
+  String get localizedName => nameAr ?? name;
 }
 
 class ReferenceCatalogue {
@@ -27,14 +30,19 @@ class ReferenceCatalogue {
   final List<ReferenceItem> governorates;
 
   static Future<ReferenceCatalogue> load({AssetBundle? bundle}) async {
-    final decoded = jsonDecode(await (bundle ?? rootBundle).loadString(assetPath));
+    final decoded = jsonDecode(
+      await (bundle ?? rootBundle).loadString(assetPath),
+    );
     if (decoded is! Map<String, dynamic> || decoded['version'] != 1) {
       throw const FormatException('Unsupported or invalid reference catalogue');
     }
 
     return ReferenceCatalogue(
       version: 1,
-      serviceCategories: _parseItems(decoded['serviceCategories'], 'serviceCategories'),
+      serviceCategories: _parseItems(
+        decoded['serviceCategories'],
+        'serviceCategories',
+      ),
       governorates: _parseItems(decoded['governorates'], 'governorates'),
     );
   }
@@ -50,18 +58,29 @@ class ReferenceCatalogue {
     final items = <ReferenceItem>[];
     for (final entry in value) {
       if (entry is! Map<String, dynamic>) {
-        throw FormatException('Reference catalogue field "$field" has an invalid item');
+        throw FormatException(
+          'Reference catalogue field "$field" has an invalid item',
+        );
       }
       final id = entry['id'];
       final name = entry['name'];
-      if (id is! String || id.trim().isEmpty || name is! String || name.trim().isEmpty) {
-        throw FormatException('Reference catalogue field "$field" has invalid item values');
+      final nameAr = entry['nameAr'];
+      if (id is! String ||
+          id.trim().isEmpty ||
+          name is! String ||
+          name.trim().isEmpty ||
+          (nameAr != null && (nameAr is! String || nameAr.trim().isEmpty))) {
+        throw FormatException(
+          'Reference catalogue field "$field" has invalid item values',
+        );
       }
-      items.add(ReferenceItem(id: id, name: name));
+      items.add(ReferenceItem(id: id, name: name, nameAr: nameAr as String?));
     }
 
     if (items.map((item) => item.id).toSet().length != items.length) {
-      throw FormatException('Reference catalogue field "$field" contains duplicate ids');
+      throw FormatException(
+        'Reference catalogue field "$field" contains duplicate ids',
+      );
     }
     return List.unmodifiable(items);
   }

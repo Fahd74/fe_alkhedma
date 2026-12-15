@@ -5,6 +5,7 @@ from flask import Flask
 from alkhedma_backend.api.accounts import accounts_blueprint
 from alkhedma_backend.api.authentication import auth_blueprint
 from alkhedma_backend.api.bookings import booking_blueprint
+from alkhedma_backend.api.discovery import discovery_blueprint
 from alkhedma_backend.api.health import health_blueprint
 from alkhedma_backend.api.notifications import notifications_blueprint
 from alkhedma_backend.api.provider_management import provider_management_blueprint
@@ -17,6 +18,7 @@ from alkhedma_backend.application.authentication import (
 from alkhedma_backend.application.notifications import NotificationService
 from alkhedma_backend.application.provider_management import ProviderManagementService
 from alkhedma_backend.application.booking import BookingService
+from alkhedma_backend.application.discovery import DiscoveryService
 from alkhedma_backend.config import Config
 from alkhedma_backend.infrastructure.email import BrevoEmailProvider
 from alkhedma_backend.infrastructure.fcm import FcmPushSender
@@ -28,6 +30,8 @@ from alkhedma_backend.modules.authentication.firestore_idempotency import Firest
 from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
 from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
+from alkhedma_backend.modules.discovery.cursor import DiscoveryCursorCodec
+from alkhedma_backend.modules.discovery.firestore_store import FirestoreDiscoveryStore
 from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAccessService
 from alkhedma_backend.modules.notifications.firestore_devices import FirestoreDeviceRegistrationStore
 from alkhedma_backend.modules.notifications.firestore_send_log import FirestoreNotificationSendLogStore
@@ -46,6 +50,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(health_blueprint)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(booking_blueprint)
+    app.register_blueprint(discovery_blueprint)
     app.register_blueprint(accounts_blueprint)
     app.register_blueprint(provider_management_blueprint)
     app.register_blueprint(notifications_blueprint)
@@ -53,6 +58,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     _configure_booking(app)
     _configure_accounts(app)
     _configure_provider_management(app)
+    _configure_discovery(app)
     _configure_notifications(app)
 
     return app
@@ -132,7 +138,12 @@ def _configure_booking(app: Flask) -> None:
             media_validator=app.config.get("BOOKING_MEDIA_VALIDATOR"),
         )
         identity = FirebaseIdentityProvider(app.config.get("FIREBASE_PROJECT_ID"))
-        app.extensions["booking_service"] = BookingService(identity, repository)
+        app.extensions["booking_service"] = BookingService(
+            identity,
+            repository,
+            notification_service=lambda: app.extensions.get("notification_service"),
+            logger=app.logger,
+        )
     except Exception:
         app.logger.warning("booking_dependencies_unavailable")
         app.extensions["booking_service"] = None
@@ -187,6 +198,38 @@ def _configure_provider_management(app: Flask) -> None:
     except Exception:
         app.logger.warning("provider_management_dependencies_unavailable")
         app.extensions["provider_management_service"] = None
+
+
+def _configure_discovery(app: Flask) -> None:
+    service = app.config.get("DISCOVERY_SERVICE")
+    if service is not None:
+        app.extensions["discovery_service"] = service
+        return
+
+    account_profiles = app.extensions.get("account_profile_service")
+    provider_management = app.extensions.get("provider_management_service")
+    pepper = app.config.get("IDEMPOTENCY_KEY_PEPPER")
+    if not all((account_profiles, provider_management, pepper)):
+        app.extensions["discovery_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
+        idempotency = FirestoreIdempotencyStore(db, pepper)
+        cursor_codec = DiscoveryCursorCodec(
+            idempotency.derive_key("alkhedma.discovery.cursor.v1")
+        )
+        repository = FirestoreDiscoveryStore(db, cursor_codec)
+        app.extensions["discovery_service"] = DiscoveryService(
+            repository,
+            app.extensions["reference_catalogue"],
+            account_profiles,
+            provider_management,
+            cursor_codec,
+        )
+    except Exception:
+        app.logger.warning("discovery_dependencies_unavailable")
+        app.extensions["discovery_service"] = None
 
 
 def _configure_notifications(app: Flask) -> None:

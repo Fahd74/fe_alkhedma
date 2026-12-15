@@ -5,6 +5,7 @@ import '../../features/authentication/presentation/otp_screens.dart';
 import '../../features/authentication/presentation/registration_screen.dart';
 import '../../features/authentication/presentation/sign_in_screen.dart';
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
+import '../../features/provider_setup/presentation/provider_setup_screen.dart';
 
 import '../widgets/app_state_view.dart';
 
@@ -16,6 +17,7 @@ class AppRoutes {
   static const String forgotPassword = '/auth/forgot-password';
   static const String resetPassword = '/auth/reset-password';
   static const String fcmPoc = '/fcm-poc';
+  static const String providerSetup = '/provider-setup';
 }
 
 final GoRouter appRouter = GoRouter(
@@ -57,7 +59,16 @@ final GoRouter appRouter = GoRouter(
     GoRoute(
       path: AppRoutes.fcmPoc,
       name: 'fcm-poc',
-      builder: (context, state) => const FcmPocScreen(),
+      builder: (context, state) =>
+          const AuthenticatedAppRoute(child: FcmPocScreen()),
+    ),
+    GoRoute(
+      path: AppRoutes.providerSetup,
+      name: 'provider-setup',
+      builder: (context, state) => const AuthenticatedAppRoute(
+        providerOnly: true,
+        child: ProviderSetupRoute(),
+      ),
     ),
   ],
 );
