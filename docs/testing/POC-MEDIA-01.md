@@ -3,7 +3,7 @@
 **WBS:** `POC-MEDIA-01`
 **Human Owner:** Monir
 **Executor:** Codex, at the user's request
-**Branch:** `task/POC-MEDIA-01-supabase-storage-poc`
+**Branch:** `task/POC-MEDIA-01-supabase-storage-poc-cleanup`
 **Scope:** Non-production Storage proof only. This is not the Flask Shared Media API or a production integration.
 
 ## Purpose and acceptance evidence
@@ -90,16 +90,18 @@ Private bucket policies are checked when a signed URL is created. A signed URL i
 
 ### Supabase Dashboard record
 
-Complete this table from the non-production project's Dashboard during the live run. Do not infer settings from the project name, API response, or published pricing page.
+Dashboard and read-only SQL inspection were performed on 15 Dec 2026 for the dedicated PoC project. Exact project, organization, region, usage, and security-policy values are retained only in the ignored local evidence copy at `backend/.env.poc-media-test/dashboard-evidence-private.md`; they are omitted from this public document pending explicit disclosure approval.
 
 | Setting | Recorded value / evidence |
 |---|---|
-| Project ref and organization | Not run — waiting for the designated non-production project. |
-| Plan and paid add-ons | Not run — verify Free and no paid add-ons in the Dashboard. |
-| Project region and privacy/data-location settings | Not run — record the Dashboard values. |
-| Bucket ID, Public disabled, versioning disabled | Not run — verify in Storage settings. |
-| Maximum file size and allowed MIME types | Not run — verify 5 MiB and `image/jpeg,image/png,image/webp`. |
-| Storage/egress quota and current usage | Not run — capture the Dashboard values and date. |
+| Project ref and organization | Verified in Dashboard; exact identifiers are in the ignored local evidence copy. |
+| Plan, paid add-ons and cost control | Verified in Dashboard; exact plan, add-on, spend-cap and quote values are in the ignored local evidence copy. |
+| Project region and data location | Region and available data-location controls were checked; exact location is in the ignored local evidence copy. |
+| Bucket privacy and versioning | Checked in Dashboard and read-only SQL; exact bucket configuration is in the ignored local evidence copy. |
+| Maximum file size and allowed MIME types | Checked in Dashboard and read-only SQL; exact limits are in the ignored local evidence copy. |
+| Ownership policies | Checked in read-only SQL; policy definitions are in the ignored local evidence copy. |
+| Storage/egress quota and current usage | Checked in the Dashboard Usage page; exact figures are in the ignored local evidence copy. |
+| Initial project data | Auth-user and Storage-object counts were checked with read-only SQL; exact counts are in the ignored local evidence copy. |
 
 No production readiness, SLA, or long-term free-tier suitability is claimed by this spike.
 
@@ -107,17 +109,19 @@ No production readiness, SLA, or long-term free-tier suitability is claimed by t
 
 | Check | Result | Evidence / notes |
 |---|---|---|
-| Free project, paid add-ons, region and privacy/data-location settings | Not run | Waiting for the designated non-production project and Dashboard evidence. |
-| Private bucket, versioning disabled, size/MIME limits and scoped RLS policies | Not run | Requires a non-production Supabase project. |
-| Storage/egress quota and actual usage | Not run | Requires project Dashboard access; published limits alone are not project evidence. |
-| Repeatable signed upload and download | Not run | Credentials and authorized test file are not configured in this environment. |
-| Anonymous and second-user access denial | Not run | Requires the live two-user setup. |
-| Signed URL expiry | Not run | Requires live provider request; script uses 12 seconds for signed download. |
-| Automatic object cleanup | Not run | Live delete is blocked with the other provider checks; local tests cover the Storage API request and failure cleanup path. |
-| Free-tier/privacy/reliability review | Not run | Record the actual project evidence; published limits alone do not verify suitability. |
+| Free plan, add-ons, spend cap and region | Verified — Evidence Available | Dashboard values were checked and recorded in the ignored local evidence copy; values are omitted here pending disclosure approval. |
+| Private bucket, size/MIME limits, versioning and ownership policies | Verified — Evidence Available | Dashboard settings and read-only SQL were checked; exact values and policy definitions are in the ignored local evidence copy. |
+| Current quota/usage | Verified — Evidence Available | Dashboard Usage was checked; exact figures are in the ignored local evidence copy. |
+| Local test setup | Verified | Ignored `backend/.env` contains the project URL, publishable key, bucket, two distinct test-user access tokens, and the test-image path. The generated PNG is 70 bytes. Secret values are not recorded. |
+| Signed upload and download | Verified — Live | Upload and signed download succeeded; downloaded content matched the uploaded PNG by SHA-256. The file was 70 bytes (`image/png`). |
+| Anonymous and second-user access denial | Verified — Live | Anonymous private download, second-user private download, and second-user signed-upload session creation were all denied. |
+| Signed URL expiry | Verified — Live | The signed download URL stopped working after its configured 12-second TTL. |
+| Automatic object cleanup | Verified — Live | Storage API cleanup passed; `object_present_after_run` was `false` and `manual_cleanup_required` was `false`. A read-only SQL check also found zero objects in the test bucket after the run. |
+| Auth/session setup | Verified | Two distinct Supabase Auth test users were used. No service-role key, direct `auth.users` insert, or auth-policy weakening was used. |
+| Free-tier/privacy/reliability conclusion | Partial — single-run live evidence | Dashboard plan, add-ons, spend cap, region, bucket privacy, limits, policies, and usage were verified and remain in the ignored local evidence copy. One live run proved the listed access and cleanup behavior; it does not establish long-term reliability or production readiness. |
 | Local unit tests | Passed | From `backend`, `python -B -m unittest discover -s tests -p test_supabase_storage_poc.py` — 14 passed with Python 3.12.11. |
 | Python syntax and diff checks | Passed | `python -B -c "import ast, pathlib; paths=['backend/tools/supabase_storage_poc.py','backend/tests/test_supabase_storage_poc.py']; [ast.parse(pathlib.Path(p).read_text(encoding='utf-8'), filename=p) for p in paths]; print('Python syntax: OK')"` and `git diff --check` both passed. |
-| Live PoC configuration check | Blocked | `python backend/tools/supabase_storage_poc.py` reported six missing `SUPABASE_*` settings and made no network request. |
+| Live PoC run | Passed — 15 Dec 2026 | `python .\tools\supabase_storage_poc.py` from `backend`, after setting `SSL_CERT_FILE` to the installed Certifi CA bundle. JSON outcome `passed`; upload, checksum, access-denial, expiry, and cleanup checks all passed. |
 
 ### Current source references
 
@@ -129,3 +133,5 @@ No production readiness, SLA, or long-term free-tier suitability is claimed by t
 - [Delete objects through the Storage API](https://supabase.com/docs/guides/storage/management/delete-objects)
 - [Storage object versioning (public alpha)](https://supabase.com/changelog/object-versioning-lifecycle-policies)
 - [Free project pausing](https://supabase.com/docs/guides/platform/free-project-pausing)
+- [Dashboard branching label on new projects](https://supabase.com/docs/guides/deployment/branching/dashboard)
+
