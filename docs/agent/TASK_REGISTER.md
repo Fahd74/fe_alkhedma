@@ -95,7 +95,7 @@ Verified or newly initialized project repository baseline plus runnable Flask Mo
 
 **Acceptance criteria**
 
-Repository URL/identity is recorded; default branch and branch/PR convention are documented; Flutter/Backend workspace layout, root .gitignore, .env.example and AGENTS.md are present. Backend starts locally, health endpoint succeeds, environment variables carry secrets, and no privileged credential is committed.
+Repository URL/identity is recorded; default branch and branch/PR convention are documented; Flutter/Backend workspace layout, root .gitignore, `backend/.env.example` and AGENTS.md are present. Backend starts locally, health endpoint succeeds, environment variables carry secrets, and no privileged credential is committed.
 
 **Definition of Done**
 
