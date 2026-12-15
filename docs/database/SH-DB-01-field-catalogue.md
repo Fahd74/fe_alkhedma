@@ -37,6 +37,18 @@ The following fields are written by the Booking clarification, rejection, cancel
 
 API IDs/count limits and status/reason values above are enforced by `docs/api/openapi.json` and the Booking command validation. Physical image format, compression, storage, and ownership validation remain with the Media capability and its unverified external-service gate; this section does not claim those checks are complete. Emulator-backed persistence tests are present in `backend/tests/test_firestore_booking_emulator.py`; they remain Not Run when the Firestore Emulator is unavailable.
 
+## BE-REV-01 — Review and RatingSummary fields implemented
+
+The mapping follows Architecture §§18.2–18.6 and the accepted Reviews routes/DTOs in `docs/api/openapi.json`. A Review's document ID is its Booking ID; current Customer display name is hydrated from `userAccounts` and is not copied into the immutable Review record.
+
+| Document path | Fields and constraints | Lifecycle behavior / evidence |
+|---|---|---|
+| `reviews/{bookingId}` | Required `customerAccountId` and `providerAccountId` strings; required `rating` integer 1–5; required `createdAt` Timestamp; optional `comment` string up to 1,000 characters; optional `reply` map containing required `text` string (1–1,000 characters) and `createdAt` Timestamp. `bookingId` is implicit in the document ID. Absent optional values are omitted, not stored as null. | Created once for a Customer participant's Completed Booking. Review fields are immutable after publication. One reply may be atomically added by the associated active Provider; existing Review fields and the reply cannot be changed afterward. Idempotent commands use the central 24-hour `idempotencyRecords` mechanism. |
+| `providerRatingSummaries/{providerId}` | Required `ratingSum` integer; required `reviewCount` integer; required `averageRating` number; required `updatedAt` Timestamp. `reviewCount` is at least 1 after the first Review and `averageRating = ratingSum / reviewCount`; `ratingSum` is between `reviewCount` and `5 * reviewCount`. | Reviews-owned aggregate. Created/updated in the same transaction as Review publication and affected Discovery projection updates. No zero-review summary document is written; Discovery's existing `reviewCount=0`, `hasReviews=false`, and absent average remain unchanged until the first Review. |
+| `providerDiscoveryEntries/{providerId}_{governorateId}` | Review publication updates existing projection fields `averageRating` (number), `reviewCount` (integer ≥ 1), `hasReviews` (true), and `updatedAt` (Timestamp); unrelated card fields are preserved. | All existing projection documents for the Provider are updated in the Review/RatingSummary transaction. Fan-out is bounded by the approved maximum of 27 covered governorates. The Reviews domain does not create or delete Discovery projection documents. |
+
+The Provider Reviews query filters by `providerAccountId`, orders by `createdAt` descending then document ID ascending, and uses an opaque signed cursor. The corresponding `reviews` composite index is in `firestore.indexes.json`. No customer email/phone, Booking address/content, profile snapshot, media reference, moderation state, or Review status is stored or returned.
+
 ## Schema sections assigned to implementing Backend tasks
 
 Architecture §18.8 requires exact field definitions, types, required/optional/null behavior, validation limits, allowed enum values, and timestamps for every document. The following logical paths remain incomplete in this catalogue and are assigned as follows. Each task Owner documents only paths implemented by that task and marks unresolved schema details as open; no fields or constraints may be invented.

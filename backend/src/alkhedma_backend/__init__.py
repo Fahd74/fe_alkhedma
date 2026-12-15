@@ -9,6 +9,7 @@ from alkhedma_backend.api.discovery import discovery_blueprint
 from alkhedma_backend.api.health import health_blueprint
 from alkhedma_backend.api.notifications import notifications_blueprint
 from alkhedma_backend.api.provider_management import provider_management_blueprint
+from alkhedma_backend.api.reviews import reviews_blueprint
 from alkhedma_backend.application.accounts_profiles import AccountProfileService
 from alkhedma_backend.application.authentication import (
     AuthenticationOtpService,
@@ -17,6 +18,7 @@ from alkhedma_backend.application.authentication import (
 )
 from alkhedma_backend.application.notifications import NotificationService
 from alkhedma_backend.application.provider_management import ProviderManagementService
+from alkhedma_backend.application.reviews import ReviewService
 from alkhedma_backend.application.booking import BookingService
 from alkhedma_backend.application.discovery import DiscoveryService
 from alkhedma_backend.config import Config
@@ -36,6 +38,8 @@ from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAc
 from alkhedma_backend.modules.notifications.firestore_devices import FirestoreDeviceRegistrationStore
 from alkhedma_backend.modules.notifications.firestore_send_log import FirestoreNotificationSendLogStore
 from alkhedma_backend.modules.provider_management.firestore_store import FirestoreProviderManagementStore
+from alkhedma_backend.modules.reviews.cursor import ReviewCursorCodec
+from alkhedma_backend.modules.reviews.firestore_store import FirestoreReviewsStore
 from alkhedma_backend.reference_data import load_reference_catalogue
 
 
@@ -54,12 +58,14 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(accounts_blueprint)
     app.register_blueprint(provider_management_blueprint)
     app.register_blueprint(notifications_blueprint)
+    app.register_blueprint(reviews_blueprint)
     _configure_authentication(app)
     _configure_booking(app)
     _configure_accounts(app)
     _configure_provider_management(app)
     _configure_discovery(app)
     _configure_notifications(app)
+    _configure_reviews(app)
 
     return app
 
@@ -253,3 +259,27 @@ def _configure_notifications(app: Flask) -> None:
     except Exception:
         app.logger.warning("notification_dependencies_unavailable")
         app.extensions["notification_service"] = None
+
+
+def _configure_reviews(app: Flask) -> None:
+    service = app.config.get("REVIEWS_SERVICE")
+    if service is not None:
+        app.extensions["reviews_service"] = service
+        return
+
+    pepper = app.config.get("IDEMPOTENCY_KEY_PEPPER")
+    if app.extensions.get("identity_access_service") is None or not pepper:
+        app.extensions["reviews_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
+        idempotency = FirestoreIdempotencyStore(db, pepper)
+        cursor_codec = ReviewCursorCodec(
+            idempotency.derive_key("alkhedma.reviews.cursor.v1")
+        )
+        repository = FirestoreReviewsStore(db, idempotency, cursor_codec)
+        app.extensions["reviews_service"] = ReviewService(repository)
+    except Exception:
+        app.logger.warning("reviews_dependencies_unavailable")
+        app.extensions["reviews_service"] = None
