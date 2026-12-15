@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
+import '../../features/notifications/domain/booking_details_route.dart';
+import '../../features/notifications/presentation/booking_details_route_screen.dart';
 
 import '../widgets/app_state_view.dart';
 
 class AppRoutes {
   static const String home = '/';
   static const String fcmPoc = '/fcm-poc';
+  static const String bookingDetails = BookingDetailsRoute.pattern;
 }
 
 final GoRouter appRouter = GoRouter(
@@ -24,6 +27,22 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.fcmPoc,
       name: 'fcm-poc',
       builder: (context, state) => const FcmPocScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.bookingDetails,
+      name: BookingDetailsRoute.name,
+      builder: (context, state) {
+        final bookingId = state.pathParameters['bookingId'];
+        final args = state.extra;
+        if (bookingId == null ||
+            args is! BookingDetailsRouteArgs ||
+            args.bookingId != bookingId) {
+          return const Scaffold(
+            body: Center(child: Text('بيانات الحجز غير متاحة.')),
+          );
+        }
+        return BookingDetailsRouteScreen(args: args);
+      },
     ),
   ],
 );
