@@ -57,7 +57,28 @@ class FirebaseAuthIdentityProvider implements AuthIdentityProvider {
   }
 }
 
-class AuthRepository {
+abstract interface class AuthOperations {
+  Future<void> signOut();
+  Future<AuthAccount?> restoreSession();
+  Future<AuthAccount?> signIn(String email, String password);
+  Future<AuthAccount?> startRegistration(RegistrationDraft draft);
+  Future<void> resendRegistrationOtp(String email);
+  Future<AuthAccount> verifyRegistration(
+    RegistrationDraft draft,
+    String code,
+    String idempotencyKey,
+  );
+  Future<void> requestPasswordResetOtp(String email);
+  Future<void> resendPasswordResetOtp(String email);
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+    required String idempotencyKey,
+  });
+}
+
+class AuthRepository implements AuthOperations {
   AuthRepository({
     required ApiClient apiClient,
     required AppConfig config,
@@ -70,8 +91,10 @@ class AuthRepository {
   final AppConfig _config;
   final AuthIdentityProvider _identity;
 
+  @override
   Future<void> signOut() => _identity.signOut();
 
+  @override
   Future<AuthAccount?> restoreSession() async {
     if (!FirebaseAppConfiguration.isConfigured) return null;
     final email = await _identity.currentEmail;
@@ -85,6 +108,7 @@ class AuthRepository {
     }
   }
 
+  @override
   Future<AuthAccount?> signIn(String email, String password) async {
     _requireApiConfiguration();
     final normalizedEmail = _normalizeEmail(email);
@@ -98,6 +122,7 @@ class AuthRepository {
     }
   }
 
+  @override
   Future<AuthAccount?> startRegistration(RegistrationDraft draft) async {
     _requireApiConfiguration();
     final email = _normalizeEmail(draft.email);
@@ -120,9 +145,11 @@ class AuthRepository {
     return null;
   }
 
+  @override
   Future<void> resendRegistrationOtp(String email) =>
       _requestOtp('registration-otp', _normalizeEmail(email));
 
+  @override
   Future<AuthAccount> verifyRegistration(
     RegistrationDraft draft,
     String code,
@@ -140,12 +167,15 @@ class AuthRepository {
     return _accountFromResponse(response);
   }
 
+  @override
   Future<void> requestPasswordResetOtp(String email) =>
       _requestOtp('password-reset-otp', _normalizeEmail(email));
 
+  @override
   Future<void> resendPasswordResetOtp(String email) =>
       requestPasswordResetOtp(email);
 
+  @override
   Future<void> resetPassword({
     required String email,
     required String code,
@@ -165,7 +195,8 @@ class AuthRepository {
         idempotencyKey: idempotencyKey,
       ),
     );
-    if (await _identity.currentEmail == _normalizeEmail(email)) {
+    if (FirebaseAppConfiguration.isConfigured &&
+        await _identity.currentEmail == _normalizeEmail(email)) {
       await _identity.signOut();
     }
   }

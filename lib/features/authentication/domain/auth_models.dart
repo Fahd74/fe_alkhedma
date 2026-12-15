@@ -12,6 +12,7 @@ class AuthAccount {
   final String role;
 
   bool get isCustomer => role == 'customer';
+  bool get isProvider => role == 'provider';
 
   factory AuthAccount.fromJson(Map<String, dynamic> json) {
     final role = json['role'];

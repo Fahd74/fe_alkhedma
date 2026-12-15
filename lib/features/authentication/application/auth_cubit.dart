@@ -59,7 +59,7 @@ class AuthState {
 class AuthCubit extends Cubit<AuthState> {
   AuthCubit(this._repository) : super(const AuthState());
 
-  final AuthRepository _repository;
+  final AuthOperations _repository;
   RegistrationDraft? _registrationDraft;
   String? _registrationIdempotencyKey;
   String? _registrationOperationCode;
@@ -383,7 +383,7 @@ class AuthCubit extends Cubit<AuthState> {
         'FORBIDDEN' => 'هذا الحساب غير مسموح له بفتح التطبيق.',
         'NOT_FOUND' => 'الحساب غير مكتمل. أكمل التسجيل والتحقق من البريد.',
         'STATE_CONFLICT' || 'IDEMPOTENCY_KEY_REUSED' =>
-          'تعذر اعتماد الرمز. اطلب رمزًا جديدًا وحاول مرة أخرى.',
+          'الرمز غير صحيح أو انتهت صلاحيته. راجع الرمز أو أعد إرساله.',
         'SERVICE_UNAVAILABLE' ||
         'INTERNAL_ERROR' => 'الخدمة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا.',
         _ when error.isNetworkError || error.isTimeout =>

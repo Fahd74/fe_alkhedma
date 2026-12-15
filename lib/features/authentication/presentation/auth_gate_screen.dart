@@ -15,6 +15,72 @@ class AuthGateScreen extends StatefulWidget {
   State<AuthGateScreen> createState() => _AuthGateScreenState();
 }
 
+class AuthenticatedAppRoute extends StatefulWidget {
+  const AuthenticatedAppRoute({
+    required this.child,
+    this.providerOnly = false,
+    super.key,
+  });
+
+  final Widget child;
+  final bool providerOnly;
+
+  @override
+  State<AuthenticatedAppRoute> createState() => _AuthenticatedAppRouteState();
+}
+
+class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) context.read<AuthCubit>().restoreSession();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => BlocBuilder<AuthCubit, AuthState>(
+    builder: (context, state) {
+      if (state.isCheckingSession) {
+        return const Scaffold(body: AppLoadingState());
+      }
+      if (state.sessionCheckFailed) {
+        return Scaffold(
+          body: AppErrorState(
+            message: state.errorMessage ?? 'تعذر التحقق من الحساب.',
+            onRetry: context.read<AuthCubit>().restoreSession,
+          ),
+        );
+      }
+      final account = state.account;
+      if (account == null) return const SignInScreen();
+      if (widget.providerOnly && !account.isProvider) {
+        return Scaffold(
+          appBar: AppBar(title: const Text('غير مسموح بالدخول')),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(AppSpacing.xxl),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'),
+                  const SizedBox(height: AppSpacing.lg),
+                  AppButton(
+                    label: 'العودة للرئيسية',
+                    expand: false,
+                    onPressed: () => context.go('/'),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }
+      return widget.child;
+    },
+  );
+}
+
 class _AuthGateScreenState extends State<AuthGateScreen> {
   @override
   void initState() {
@@ -84,6 +150,15 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                 onPressed: () => context.push('/fcm-poc'),
                 leading: const Icon(Icons.notifications_active_outlined),
               ),
+              if (state.account!.isProvider) ...[
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
+                  label: 'إعداد ملف مقدم الخدمة',
+                  onPressed: () => context.push('/provider-setup'),
+                  leading: const Icon(Icons.person_outline),
+                ),
+              ],
             ],
           ),
         ),
