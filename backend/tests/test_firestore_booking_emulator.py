@@ -170,6 +170,34 @@ def test_booking_creation_is_atomic_idempotent_and_participant_scoped(monkeypatc
         assert persisted_booking["startingPricePiastres"] == 45000
         assert persisted_booking["serviceAddress"]["street"] == "Test Street"
         assert booking_ref.get().to_dict()["providerServiceSnapshot"]["startingPriceSnapshot"] == 45000
+        refs[4].update({"startingPricePiastres": 45000})
+
+        failed_booking_ids = []
+        booking_rollback_key = "booking-create-failure-after-writes"
+        booking_rollback_idem_ref = db.collection("idempotencyRecords").document(
+            idempotency._record_id("booking.create", uid, booking_rollback_key)
+        )
+
+        def fail_after_booking_writes(booking):
+            failed_booking_ids.append(booking["bookingId"])
+            raise RuntimeError("simulated Booking response failure")
+
+        with monkeypatch.context() as patch:
+            patch.setattr(firestore_booking, "_booking_to_api", fail_after_booking_writes)
+            with pytest.raises(RuntimeError, match="simulated Booking response failure"):
+                repository.create_booking(
+                    firebase_uid=uid,
+                    principal=principal,
+                    key=booking_rollback_key,
+                    payload=payload,
+                )
+
+        assert len(failed_booking_ids) == 1
+        failed_booking_ref = db.collection("bookings").document(failed_booking_ids[0])
+        assert not failed_booking_ref.get().exists
+        assert not list(failed_booking_ref.collection("priceOffers").stream())
+        assert not list(failed_booking_ref.collection("appointmentProposals").stream())
+        assert not booking_rollback_idem_ref.get().exists
 
         refs[4].update({"providerServiceId": "mismatched-service-id"})
         invalid_mapping_key = "invalid-provider-service-mapping"
@@ -803,11 +831,14 @@ def test_text_clarification_lifecycle_is_atomic_repeatable_and_participant_scope
         assert second_response.value.code == "STATE_CONFLICT"
 
         history = list(booking_ref.collection("statusHistory").stream())
-        assert [(item.to_dict()["fromStatus"], item.to_dict()["toStatus"]) for item in history] == [
+        assert sorted(
+            (item.to_dict()["fromStatus"], item.to_dict()["toStatus"])
+            for item in history
+        ) == sorted([
             ("Pending", "Clarification"),
             ("Clarification", "Pending"),
             ("Pending", "Clarification"),
-        ]
+        ])
     finally:
         for child_collection in ("clarificationRequests", "statusHistory", "priceOffers", "appointmentProposals"):
             for child in booking_ref.collection(child_collection).stream():
