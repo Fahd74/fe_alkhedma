@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../features/booking/presentation/booking_request_screen.dart';
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
 import '../../features/provider_setup/presentation/provider_setup_screen.dart';
 
@@ -9,6 +10,7 @@ class AppRoutes {
   static const String home = '/';
   static const String fcmPoc = '/fcm-poc';
   static const String providerSetup = '/provider-setup';
+  static const String bookingRequest = '/bookings/new';
 }
 
 final GoRouter appRouter = GoRouter(
@@ -31,6 +33,30 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.providerSetup,
       name: 'provider-setup',
       builder: (context, state) => const ProviderSetupRoute(),
+    ),
+    GoRoute(
+      path: AppRoutes.bookingRequest,
+      name: 'booking-request',
+      builder: (context, state) {
+        final args = state.extra;
+        if (args is! BookingRequestRouteArgs) {
+          return const Scaffold(
+            body: AppErrorState(message: 'بيانات طلب الحجز غير متاحة.'),
+          );
+        }
+        return BookingRequestScreen(
+          providerId: args.providerId,
+          providerServiceId: args.providerServiceId,
+          providerName: args.providerName,
+          serviceName: args.serviceName,
+          ownerUid: args.ownerUid,
+          repository: args.repository,
+          draftPersistence: args.draftPersistence,
+          defaultAddress: args.defaultAddress,
+          pickImage: args.pickImage,
+          onSubmitted: args.onSubmitted,
+        );
+      },
     ),
   ],
 );
