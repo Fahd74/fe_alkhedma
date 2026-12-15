@@ -81,7 +81,7 @@ Use a central authorization matrix as the reference standard, implemented at the
 ### 5.1 Resource-specific rules
 
 - Booking, Chat, and booking-address access must enforce the approved role and participant/ownership constraints.
-- A full Booking address is available only to the relevant Provider for that Booking, according to the approved architecture access rule.
+- The Customer and relevant Provider may read their Booking's complete document, including the full address snapshot; all other accounts are denied.
 - Customer and Provider phone numbers are private and must not be displayed to other users.
 - A role-valid user is not automatically authorized for every resource owned by that role.
 - Booking's owner module decides state eligibility. Identity & Access must not duplicate or redefine Booking transitions.

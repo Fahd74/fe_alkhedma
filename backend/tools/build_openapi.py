@@ -256,14 +256,22 @@ SCHEMAS = {
     }, ["workingDays"]),
     "LookupItem": obj({"id": ID, "name": string(minimum=1)}, ["id", "name"]),
     "ProviderCard": obj({
-        "providerId": ID, "providerName": string(minimum=1),
+        "providerId": {
+            **ID,
+            "description": "Provider Account ID; in the MVP this is also providerServiceId.",
+        },
+        "providerName": string(minimum=1),
         "profilePictureMediaAssetId": {"type": ["string", "null"]},
         "serviceCategory": REF("LookupItem"), "startingPricePiastres": PRICE,
         "averageRating": {"type": ["number", "null"], "minimum": 1, "maximum": 5},
         "reviewCount": integer(minimum=0), "hasReviews": {"type": "boolean"},
     }, ["providerId", "providerName", "serviceCategory", "startingPricePiastres", "reviewCount", "hasReviews"]),
     "ProviderDetails": obj({
-        "providerId": ID, "providerName": string(minimum=1),
+        "providerId": {
+            **ID,
+            "description": "Provider Account ID; in the MVP this is also providerServiceId.",
+        },
+        "providerName": string(minimum=1),
         "profilePictureMediaAssetId": {"type": ["string", "null"]},
         "bio": {"type": ["string", "null"]},
         "yearsOfExperience": {"type": ["integer", "null"], "minimum": 0, "maximum": 80},
@@ -275,12 +283,19 @@ SCHEMAS = {
     }, ["providerId", "providerName", "service", "governorates", "workingDays", "reviewCount", "hasReviews"]),
     "OfferInput": obj({"amountPiastres": integer(minimum=30000), "note": string(maximum=500)}, ["amountPiastres"]),
     "BookingCreate": obj({
-        "providerId": ID, "providerServiceId": ID,
+        "providerId": {
+            **ID,
+            "description": "Provider Account ID. For the MVP, it equals providerServiceId.",
+        },
+        "providerServiceId": {
+            **ID,
+            "description": "Must equal providerId in the MVP. Backend verifies this mapping and the service's providerAccountId.",
+        },
         "problemDescription": string(minimum=1, maximum=1000),
         "mediaAssetIds": array(ID, maximum=1, unique=True),
         "serviceAddress": REF("Address"), "initialOffer": REF("OfferInput"),
         "requestedAppointmentAt": DATE_TIME,
-    }, ["providerId", "providerServiceId", "problemDescription", "initialOffer", "requestedAppointmentAt"], description="If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."),
+    }, ["providerId", "providerServiceId", "problemDescription", "initialOffer", "requestedAppointmentAt"], description="For the MVP's one-service-per-provider model, providerServiceId equals providerId. The Backend verifies that mapping and the service's providerAccountId. If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."),
     "BookingRequestPatch": obj({
         "expectedVersion": integer(minimum=1),
         "problemDescription": string(minimum=1, maximum=1000),
@@ -399,7 +414,7 @@ REQUEST_EXAMPLES = {
     "ServiceRepresentation": {"serviceCategoryId": "cat-plumbing", "startingPricePiastres": 30000},
     "CoverageRepresentation": {"governorateIds": ["gov-cairo"]},
     "ScheduleRepresentation": {"workingDays": [{"weekday": 1, "periods": [{"startTime": "09:00", "endTime": "17:00"}]}]},
-    "BookingCreate": {"providerId": "provider-1", "providerServiceId": "service-1", "problemDescription": "Repair a leaking kitchen tap", "mediaAssetIds": [], "serviceAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}, "initialOffer": {"amountPiastres": 30000}, "requestedAppointmentAt": "2026-12-10T09:00:00Z"},
+    "BookingCreate": {"providerId": "provider-1", "providerServiceId": "provider-1", "problemDescription": "Repair a leaking kitchen tap", "mediaAssetIds": [], "serviceAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}, "initialOffer": {"amountPiastres": 30000}, "requestedAppointmentAt": "2026-12-10T09:00:00Z"},
     "BookingPartyDisplayRequest": {"bookingIds": ["booking-1", "booking-2"]},
     "BookingRequestPatch": {"expectedVersion": 1, "problemDescription": "Updated issue description"},
     "CancelAction": {"expectedVersion": 1, "reasonCode": "noLongerNeedService", "details": "Plans changed"},
@@ -434,7 +449,7 @@ RESPONSE_EXAMPLES = {
     "LookupItem": {"id": "gov-cairo", "name": "Cairo"},
     "ProviderCard": {"providerId": "provider-1", "providerName": "Ahmed Ali", "serviceCategory": {"id": "cat-plumbing", "name": "Plumbing"}, "startingPricePiastres": 30000, "reviewCount": 0, "hasReviews": False},
     "ProviderDetails": {"providerId": "provider-1", "providerName": "Ahmed Ali", "service": {"serviceCategoryId": "cat-plumbing", "startingPricePiastres": 30000}, "governorates": [{"id": "gov-cairo", "name": "Cairo"}], "workingDays": [{"weekday": 1, "periods": [{"startTime": "09:00", "endTime": "17:00"}]}], "reviewCount": 0, "hasReviews": False},
-    "Booking": {"bookingId": "booking-1", "customerId": "customer-1", "providerId": "provider-1", "providerServiceId": "service-1", "status": "pending", "version": 1, "problemDescription": "Repair a leaking kitchen tap", "serviceAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}, "startingPricePiastres": 30000, "createdAt": "2026-12-08T10:00:00Z", "updatedAt": "2026-12-08T10:00:00Z", "latestActivityAt": "2026-12-08T10:00:00Z"},
+    "Booking": {"bookingId": "booking-1", "customerId": "customer-1", "providerId": "provider-1", "providerServiceId": "provider-1", "status": "pending", "version": 1, "problemDescription": "Repair a leaking kitchen tap", "serviceAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}, "startingPricePiastres": 30000, "createdAt": "2026-12-08T10:00:00Z", "updatedAt": "2026-12-08T10:00:00Z", "latestActivityAt": "2026-12-08T10:00:00Z"},
     "BookingPartyDisplayBatch": [{"bookingId": "booking-1", "counterpartDisplayName": "Ahmed Ali", "counterpartProfilePictureMediaAssetId": "media-profile-1"}],
     "Offer": {"offerId": "offer-1", "senderRole": "customer", "amountPiastres": 30000, "status": "pending", "createdAt": "2026-12-08T10:00:00Z"},
     "Clarification": {"clarificationId": "clarification-1", "mediaAssetIds": [], "status": "open", "createdAt": "2026-12-08T10:00:00Z"},
@@ -514,7 +529,7 @@ def build():
         SCHEMAS[f"{operation_id}Response"] = wrapper
 
     add("POST", "/auth/registration-otp", "requestRegistrationOtp", "Authentication", "Request email verification code", request="OtpRequest", response="Ack", auth=False, status="202", errors=(400, 422, 429, 500, 503), description="Returns the same accepted response whether or not the email is eligible, to prevent account enumeration. The six-digit code is valid for five minutes; resend is available after 60 seconds, with at most five sends per hour per email and purpose.")
-    add("POST", "/auth/register", "registerAccount", "Authentication", "Verify email and create the application account", request="RegistrationRequest", response="Account", status="201", errors=(400, 401, 409, 422, 429, 500, 503), description="Requires a Firebase ID Token for the just-created Firebase identity. The token is used only to bind UID/email; PendingVerification users gain no protected-resource access until code verification succeeds.")
+    add("POST", "/auth/register", "registerAccount", "Authentication", "Verify email and create the application account", request="RegistrationRequest", response="Account", status="201", errors=(400, 401, 409, 422, 429, 500, 503), description="Requires a Firebase ID Token for the just-created Firebase identity. Flask verifies the email OTP before creating the UserAccount and exactly one role profile; the new application account is active only after OTP success. The optional phone number is contact data only. Password and confirmation stay in Firebase Authentication / Flutter.")
     add("POST", "/auth/password-reset-otp", "requestPasswordResetOtp", "Authentication", "Request password reset code", request="OtpRequest", response="Ack", auth=False, status="202", errors=(400, 422, 429, 500, 503), description="Returns the same accepted response regardless of account existence. The reset purpose is separate from email verification.")
     add("POST", "/auth/password-reset", "resetPassword", "Authentication", "Verify reset code and set a new password", request="PasswordResetRequest", response="Ack", auth=False, errors=(400, 409, 422, 429, 500, 503))
     add("GET", "/accounts/me", "getMyAccount", "Accounts", "Read the authenticated account", response="Account")
@@ -599,14 +614,15 @@ def build():
             "jsonStyle": "camelCase; IDs in path for individual resources; amounts are integer piastres; timestamps are RFC 3339 date-time.",
             "pagination": {"defaultLimit": 20, "maximumLimit": 50, "cursor": "Opaque, server-owned; clients round-trip unchanged; stable per-endpoint ordering and ID tie-breaker."},
             "patch": "Omitted properties are unchanged; explicit null clears only nullable fields; PUT replaces the complete representation.",
+            "providerServiceId": "For the MVP's one-service-per-provider model, providerServiceId equals providerId. Discovery exposes providerId, which is sent in both BookingCreate fields; Booking verifies the equality and service ownership.",
             "errors": {"malformedRequest": "400 INVALID_REQUEST", "authentication": "401 UNAUTHENTICATED", "authorization": "403 FORBIDDEN", "resourceUnavailable": "404 NOT_FOUND", "validation": "422 VALIDATION_ERROR", "conflict": "409; use VERSION_CONFLICT for stale Booking expectedVersion and IDEMPOTENCY_KEY_REUSED for same key with a different canonical payload.", "rateLimit": "429 RATE_LIMITED", "server": "500 INTERNAL_ERROR", "dependency": "503 SERVICE_UNAVAILABLE"},
-            "idempotency": "Required on non-idempotent business commands as described per operation; 24-hour retention and atomic duplicate handling.",
-            "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial creation; stale values return VERSION_CONFLICT and are never silently retried.",
+            "idempotency": "Where required by an operation, the same key with the same canonical payload replays the original outcome; the same key with a different payload returns 409 IDEMPOTENCY_KEY_REUSED. Concurrent duplicates are handled atomically. Records are retained for 24 hours; reconcile an ambiguous outcome before creating a new key after that window.",
+            "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial Booking creation, which starts at version 1. Compare the version and write atomically; increment once per successful relevant mutation. A stale value returns 409 VERSION_CONFLICT and is never silently retried. Chat and Review are independent Aggregates and do not use Booking expectedVersion.",
         },
         "x-contract-status": {
             "wbs": "SH-API-01",
             "humanOwner": "Fahd",
-            "approval": "Owner-directed contract baseline; remains subject to pull request review and dependent capability implementation evidence.",
+            "approval": "Shared baseline approved by Fahd, SH-API-01 Owner, on 2026-12-13; capability-owner contract reviews and pull request review remain pending.",
             "date": "2026-12-08",
         },
     }

@@ -1,0 +1,75 @@
+"""FCM adapter: minimal data payload and safe provider-failure classification."""
+
+from firebase_admin import messaging
+
+from alkhedma_backend import infrastructure
+from alkhedma_backend.infrastructure.fcm import FcmPushSender
+
+PAYLOAD = {"eventType": "bookingRequested", "bookingId": "booking-1", "notificationId": "notification-1"}
+
+
+def _sender(monkeypatch, send):
+    monkeypatch.setattr(infrastructure.fcm, "get_firebase_app", lambda project_id=None: object())
+    monkeypatch.setattr(infrastructure.fcm.messaging, "send", send)
+    return FcmPushSender("alkhedma-test")
+
+
+def test_successful_send_returns_provider_message_id(monkeypatch):
+    sent_messages = []
+
+    def send(message, app=None):
+        sent_messages.append(message)
+        return "projects/alkhedma-test/messages/1"
+
+    result = _sender(monkeypatch, send).send("device-token", PAYLOAD)
+
+    assert result.sent is True
+    assert result.provider_message_id == "projects/alkhedma-test/messages/1"
+    message = sent_messages[0]
+    assert message.data == PAYLOAD
+    assert message.notification is None
+    assert message.android.priority == "high"
+
+
+def test_unregistered_and_sender_mismatch_tokens_are_classified_as_invalid(monkeypatch):
+    def unregistered(message, app=None):
+        raise messaging.UnregisteredError("Requested entity was not found")
+
+    unregistered_result = _sender(monkeypatch, unregistered).send("device-token", PAYLOAD)
+    assert unregistered_result.sent is False
+    assert unregistered_result.invalid_token is True
+    assert unregistered_result.failure_category == "invalidToken"
+
+    def sender_mismatch(message, app=None):
+        raise messaging.SenderIdMismatchError("Sender ID mismatch")
+
+    mismatch_result = _sender(monkeypatch, sender_mismatch).send("device-token", PAYLOAD)
+    assert mismatch_result.invalid_token is True
+    assert mismatch_result.failure_category == "senderMismatch"
+
+
+def test_other_provider_failures_are_classified_without_raising(monkeypatch):
+    cases = {
+        messaging.QuotaExceededError: "quotaExceeded",
+        messaging.ThirdPartyAuthError: "authError",
+        RuntimeError: "providerFailure",
+    }
+    for exception_type, expected_category in cases.items():
+        def send(message, app=None, exception_type=exception_type):
+            raise exception_type("provider failure")
+
+        result = _sender(monkeypatch, send).send("device-token", PAYLOAD)
+        assert result.sent is False
+        assert result.invalid_token is False
+        assert result.failure_category == expected_category
+
+
+def test_missing_fcm_configuration_is_a_provider_failure(monkeypatch):
+    def unavailable(project_id=None):
+        raise RuntimeError("credentials unavailable")
+
+    monkeypatch.setattr(infrastructure.fcm, "get_firebase_app", unavailable)
+    result = FcmPushSender("alkhedma-test").send("device-token", PAYLOAD)
+
+    assert result.sent is False
+    assert result.failure_category == "providerFailure"

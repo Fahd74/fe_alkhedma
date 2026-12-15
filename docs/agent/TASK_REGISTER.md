@@ -11,8 +11,8 @@
 ## 1. Operating rules
 
 - One exact WBS ID and exactly one named human Owner per task. No shared ownership or buddy assignment.
-- The human Owner remains accountable for requirements, implementation, tests, fixes, evidence and acceptance. Codex/AI Agents assist but do not own or accept tasks.
-- Fahd remains Technical Lead and final project reviewer. `TEST-E2E-01` is assigned to Fahd in this baseline.
+- The human Owner remains accountable for requirements, implementation, applicable Agent-executable tests, fixes, evidence and final handoff. Codex/AI Agents assist but do not own tasks; Owner handoff/PR submission is not a peer-review gate.
+- Fahd is the only required PR reviewer for PRs authored by other team members; Fahd-authored PRs require no reviewer. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
 - Task dependencies and start gates must be verified using actual deliverables and evidence. A due date passing, a status label, or an informal statement is not proof of completion.
 - Do not change WBS IDs, Owner allocations, dependencies, deliverables, acceptance criteria, or scope without an approved project change.
 - Status values below are copied from the dated planning snapshot. Update this register when task status changes and record evidence; do not infer live progress.
@@ -23,11 +23,11 @@
 
 | WBS ID | Workstream | Task | Owner | Size | Target date | Dependencies | Status | Points |
 |---|---|---|---|---|---|---|---|---:|
-| `SH-BE-01` | Shared Foundation | Repository baseline & Flask Backend foundation | Fahd | L | 2026-12-09 | — | Not Started | 5 |
-| `SH-API-01` | Shared Foundation | Capability API contract freeze and OpenAPI baseline | Fahd | M | 2026-12-10 | — | Not Started | 3 |
-| `SH-FL-01` | Shared Foundation | Flutter application foundation | Omnia | L | 2026-12-10 | — | Not Started | 5 |
-| `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Not Started | 3 |
-| `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Not Started | 5 |
+| `SH-BE-01` | Shared Foundation | Repository baseline & Flask Backend foundation | Fahd | L | 2026-12-09 | — | Accepted by Human Owner | 5 |
+| `SH-API-01` | Shared Foundation | Capability API contract freeze and OpenAPI baseline | Fahd | M | 2026-12-10 | — | Accepted by Human Owner | 3 |
+| `SH-FL-01` | Shared Foundation | Flutter application foundation | Omnia | L | 2026-12-10 | — | In Progress — partial Flutter changes/setup merged; Owner acceptance pending | 5 |
+| `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Implemented — Verification Incomplete | 3 |
+| `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Accepted by Human Owner / Reviewer (14 Dec 2026; PR #31 merged) | 5 |
 | `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Not Started | 3 |
 | `SH-DS-01` | Shared UI | Design System implementation from completed Figma | Alaa | M | 2026-12-12 | — | Not Started | 3 |
 | `POC-HOST-01` | Technical Spike | Render Free hosting and PythonAnywhere fallback PoC | Amir | M | 2026-12-11 | SH-BE-01 | Not Started | 3 |
@@ -44,7 +44,7 @@
 | `BE-BOOK-03` | Backend Capability | Booking clarification, cancellation and lifecycle transitions | Fares | L | 2026-12-16 | BE-BOOK-02 | Not Started | 5 |
 | `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Not Started | 3 |
 | `BE-REV-01` | Backend Capability | Reviews and Provider replies APIs | Fares | M | 2026-12-17 | BE-BOOK-03, SH-API-01 | Not Started | 3 |
-| `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Not Started | 3 |
+| `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
 | `FL-AUTH-01` | Flutter Capability | Authentication, onboarding and OTP screens | Bilal | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-AUTH-01 | Not Started | 3 |
 | `FL-PROV-01` | Flutter Capability | Provider setup and profile management UI | Alaa | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-PROV-01 | Not Started | 3 |
@@ -85,6 +85,8 @@
 **Planning target date:** 2026-12-09  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the task PR and the task work was merged. The initial implementation PR #1 records the runnable Flask foundation and `pytest` smoke test (1 passed); PR #2 is a follow-up merge of the same task branch; PR #17 adds supplemental secret-audit evidence. No separate GitHub review is expected for a Fahd-authored PR under the approved author exception. Acceptance is limited to SH-BE-01; it does not imply hosting, authentication, or other downstream tasks are complete.  
+**Evidence:** [PR #1](https://github.com/Fahd74/fe_alkhedma/pull/1), [PR #2](https://github.com/Fahd74/fe_alkhedma/pull/2), [supplemental audit PR #17](https://github.com/Fahd74/fe_alkhedma/pull/17).  
 **Start gate:** Start immediately — shared repository + backend foundation
 
 **Deliverable**
@@ -111,6 +113,8 @@ High: Codex can scaffold the monorepo baseline, backend skeleton, .gitignore, .e
 **Planning target date:** 2026-12-10  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (13 Dec 2026 audit):** `Accepted by Human Owner` — Fahd submitted the SH-API-01 contract baseline through PRs #3/#15 and the later merged PR #20. PR #15 records the OpenAPI build, 6 contract tests, OpenAPI 3.1 validation, JSON Schema examples, and `git diff --check` as passed. Remaining work is Agent-executable DTO/field-validation/authorization validation and Flutter consumer implementation/alignment; no capability-owner or Flutter-consumer review/approval is required. The API Capability Gate remains open only for missing technical implementation or Agent-executable evidence.
+**Evidence:** [PR #3](https://github.com/Fahd74/fe_alkhedma/pull/3), [PR #15](https://github.com/Fahd74/fe_alkhedma/pull/15), [PR #20](https://github.com/Fahd74/fe_alkhedma/pull/20).  
 **Start gate:** Start immediately — contract gate
 
 **Deliverable**
@@ -137,6 +141,8 @@ High: Codex can validate OpenAPI, generate contract tests and inspect DTO drift.
 **Planning target date:** 2026-12-10  
 **Dependencies:** —  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (13 Dec 2026 PR audit):** `In Progress — partial Flutter changes/setup merged; Owner acceptance pending`. PR #22 was explicitly mapped to `SH-FL-01` after Fahd confirmed that it represents merging Flutter changes and setup for this task. The PR is merged, but its merge is contribution evidence only; it does not establish completion of the full Flutter foundation deliverable or its acceptance criteria. The task Owner remains Omnia, and no final Owner handoff/acceptance has been recorded.  
+**Evidence:** [PR #22](https://github.com/Fahd74/fe_alkhedma/pull/22) — merged Flutter changes and setup contribution, as confirmed by Fahd.  
 **Start gate:** Start immediately — foundation
 
 **Deliverable**
@@ -163,6 +169,8 @@ High: Codex can scaffold, run analyzer/tests and review architecture.
 **Planning target date:** 2026-12-11  
 **Dependencies:** SH-BE-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026 audit):** `Implemented — Verification Incomplete` — PR #18 reports 12/12 compound indexes `[READY]`; the deployed-index/manifest comparison is recorded in the 13 Dec evidence. The 14 Dec follow-up repeated the 11-document Emulator seed and passed all four representative queries with the Emulator owner token, while confirming anonymous reads still return 403. PR #37 reports implementation-backed Provider Management and Booking-creation catalogue additions; its diff remains separate from this register update. The catalogue is still partial for later capability schemas. Under the approved Project Owner decision in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification), the Owners of BE-BOOK-03, BE-CHAT-01, BE-REV-01, BE-NOTIF-01, and BE-MEDIA-01 complete their own catalogue sections and closure evidence as part of those task handoffs. SH-DB-01 is complete when those sections and its other acceptance evidence are present; separate catalogue acceptance from Amir is not required. Amir remains the registered SH-DB-01 WBS Owner; the decision delegates remaining schema deliverables and closure evidence, not WBS ownership.
+**Evidence:** [PR #13](https://github.com/Fahd74/fe_alkhedma/pull/13), [PR #18](https://github.com/Fahd74/fe_alkhedma/pull/18), [14 Dec follow-up PR #37](https://github.com/Fahd74/fe_alkhedma/pull/37), [13 Dec verification](../evidence/database/SH-DB-01-verification-2026-12-13.md), [14 Dec follow-up](../evidence/database/SH-DB-01-followup-2026-12-14.md), [approved distribution and closure decision](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 **Start gate:** After Backend foundation and API contract
 
 **Deliverable**
@@ -175,7 +183,7 @@ All approved query patterns have required indexes or documented exemptions; orig
 
 **Definition of Done**
 
-Indexes deploy to test project/emulator; seed is repeatable; representative queries pass.
+Indexes deploy to test project/emulator; seed is repeatable; representative queries pass; the field-catalogue sections assigned by the 14 Dec 2026 Project Owner decision are completed through the affected Backend task handoffs.
 
 **Codex support**
 
@@ -189,6 +197,9 @@ High: Codex can check index files, run emulator scripts and query tests.
 **Planning target date:** 2026-12-14  
 **Dependencies:** SH-DB-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026):** `Accepted by Human Owner / Reviewer` — Fahd confirmed that human reviews were complete; PR #31 was accepted and merged to `main` at `af38f0e805613e9346438e196620ee18aa38e1b5`. PR #11 was closed without merge after Fahd directed acceptance of the updated PR #31.
+
+**Evidence:** [PR #31](https://github.com/Fahd74/fe_alkhedma/pull/31); merged-main Firestore Emulator tests 10/10 and Backend identity/access tests 12/12 on 14 Dec 2026.
 **Start gate:** Security gate before protected direct-read integration
 
 **Deliverable**
@@ -205,7 +216,7 @@ Rules compile and pass emulator positive/negative tests; unauthorized access att
 
 **Codex support**
 
-High: Codex can author and run emulator security tests; human review of threat boundaries remains mandatory.
+High: Codex can author and run emulator security tests and inspect threat boundaries. Any review the Agent cannot perform is optional/non-blocking and must be disclosed.
 
 ### `SH-API-02` — Flutter API client and integration layer
 
@@ -253,11 +264,11 @@ Shared components are implemented from the completed Figma; no new Figma design 
 
 **Definition of Done**
 
-Reusable components compile; preview/demo screen exists; visual review against supplied Figma is complete.
+Reusable components compile and preview/demo screen exists. The Agent compares the rendered result with supplied Figma where it can; otherwise visual comparison is Not Run/Not Verified and non-blocking for Agent handoff.
 
 **Codex support**
 
-Medium: Codex can implement components and run widget tests; visual comparison needs human review.
+Medium: Codex can implement components, run widget tests and compare available renders with Figma; unavailable visual comparison is optional/non-blocking.
 
 ### `POC-HOST-01` — Render Free hosting and PythonAnywhere fallback PoC
 
@@ -283,7 +294,7 @@ Evidence includes test URL, timestamps, observed limits, logs and a clear pass/f
 
 **Codex support**
 
-Medium: Codex can deploy/check endpoints and collect logs; free-tier policy and account restrictions need human confirmation.
+Medium: Codex can deploy/check endpoints and collect logs when authorized and accessible; record account/free-tier limits from available evidence. Unavailable provider-side checks are Not Verified and non-blocking for Agent handoff.
 
 ### `POC-EMAIL-01` — Brevo OTP email delivery PoC
 
@@ -361,7 +372,7 @@ PoC includes file metadata, URL expiry check, access-denial test and documented 
 
 **Codex support**
 
-Medium: Codex can run API/storage tests; account quotas and privacy settings need human confirmation.
+Medium: Codex can run API/storage tests and inspect account quotas/privacy settings when accessible; unavailable provider-side checks are Not Verified and non-blocking.
 
 ### `SH-INFRA-01` — CI/CD, environment configuration, health checks and logs
 
@@ -387,7 +398,7 @@ Pipeline succeeds from a clean commit; rollback path is documented and tested on
 
 **Codex support**
 
-High: Codex can prepare workflow files and run deployment checks; live hosting approval is human-owned.
+High: Codex can prepare workflow files and run deployment checks when authorized. Live provider actions unavailable to the Agent are optional/non-blocking; escalate only a genuinely unresolved project decision to the Team Leader.
 
 ### `BE-AUTH-01` — Authentication, OTP and password-reset lifecycle
 
@@ -567,6 +578,8 @@ Only one Clarification is open; one Customer response is accepted; cancellation 
 
 Tests cover each allowed/denied transition and clarify no Expired status, no time-based reminders and no automatic overlap prevention.
 
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for Booking clarification and status-history documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
 **Codex support**
 
 High: Codex can automate state-transition matrix and API tests.
@@ -592,6 +605,8 @@ Chat is writable only after Accepted and read-only after booking closure; only p
 **Definition of Done**
 
 Positive/negative rules and API tests cover non-participant, pre-acceptance, closed booking and message-length limit.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for the BookingChat aggregate and messages implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
 
 **Codex support**
 
@@ -619,6 +634,8 @@ Review is allowed only after Completed; one review per booking; no edit/delete a
 
 Tests cover eligibility, duplicate attempts, immutable records and transaction rollback.
 
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for Review and Provider Rating Summary documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
 **Codex support**
 
 High: Codex can run API and transaction tests.
@@ -631,6 +648,8 @@ High: Codex can run API and transaction tests.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-AUTH-01, POC-FCM-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-NOTIF-01-device-registration-push` — Device registration endpoints (`PUT`/`DELETE /api/v1/devices/{deviceId}`), direct post-commit `NotificationService.notify_business_event` capability, `FcmPushSender` adapter, technical send-outcome logging (`Attempted`/`Sent`/`Failed`) and immediate invalid-token deactivation are implemented. Agent-executable tests passed (35 Notifications tests; 163 passed in the Backend suite with 2 pre-existing unrelated `test_booking_api.py` failures). Evidence: `docs/evidence/notifications/BE-NOTIF-01-verification-2026-12-14.md`. GitHub preflight is partial: `gh` CLI is unavailable in the Agent environment, so push/PR handoff is pending; physical FCM delivery, final send-log collection name, and 30-day TTL configuration are Not Verified. Owner acceptance is pending.
+
 **Start gate:** After Auth and FCM PoC
 
 **Deliverable**
@@ -644,6 +663,8 @@ FCM is attempted only after business Commit; failure never rolls back business s
 **Definition of Done**
 
 Positive/negative device-registration and FCM-send tests pass; failed-send log and invalid-token deactivation are evidenced; no queue/worker/retry code is introduced.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for device-registration and notification-send-log documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved physical paths or schema details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
 
 **Codex support**
 
@@ -670,6 +691,8 @@ Private objects are not public; upload/download URLs expire according to the app
 **Definition of Done**
 
 API tests cover ownership, expiry, metadata and unauthorized access; live upload/download proof is attached.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for MediaAsset documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
 
 **Codex support**
 
@@ -725,7 +748,7 @@ Widget/repository tests cover setup validation, replacement behavior and API err
 
 **Codex support**
 
-High: Codex can run widget/repository tests; visual Figma match needs human review.
+High: Codex can run widget/repository tests and inspect available renders against Figma; unavailable visual comparison is optional/non-blocking.
 
 ### `FL-DISC-01` — Discovery, search, filters and Provider Details UI
 
@@ -747,11 +770,11 @@ Only approved filters are exposed; no city/distance/GPS filters; rating/price so
 
 **Definition of Done**
 
-Widget tests cover filter combinations, sort controls, pagination and stale-cache display; visual review completed.
+Widget tests cover filter combinations, sort controls, pagination and stale-cache display. The Agent performs available visual comparison; unavailable visual comparison is recorded as Not Run/Not Verified and is non-blocking.
 
 **Codex support**
 
-High: Codex can run widget tests; user-facing layout needs visual review.
+High: Codex can run widget tests and inspect available renders; any unavailable visual review is optional/non-blocking.
 
 ### `FL-BOOK-01` — Customer booking request and initial offer UI
 
@@ -803,7 +826,7 @@ Widget tests cover role-specific actions and all principal status branches; API 
 
 **Codex support**
 
-High: Codex can run state/widget tests; final interaction review is human-owned.
+High: Codex can run state/widget tests and inspect available interaction behavior; any review the Agent cannot perform is optional/non-blocking.
 
 ### `FL-CHAT-01` — Text-only chat UI and local message draft
 
@@ -1055,7 +1078,9 @@ Connected Customer and Provider flow from booking creation through negotiation/c
 
 **Acceptance criteria**
 
-Initial offer is created atomically; Accepted requires price and appointment agreement; state transitions obey SRS; history is consistent for both participants.
+Initial offer is created atomically; Accepted requires price and appointment agreement; state transitions obey SRS; history is consistent for both participants. The Customer and Provider booking flow is verified end to end across the Flutter app and Backend, including the relevant successful and negative paths.
+
+**Scope update (14 Dec 2026):** Added the end-to-end Customer/Provider app-and-Backend flow verification criterion at Fahd's explicit instruction. Fares remains the task Owner and completes the remaining work under `INT-BOOK-01`.
 
 **Definition of Done**
 
@@ -1115,7 +1140,7 @@ Live upload/download passes; invalid and unauthorized files are rejected; tempor
 
 **Codex support**
 
-High: Codex can run integration tests with provider secrets; actual free-tier evidence is human-confirmed.
+High: Codex can run integration tests with authorized provider test credentials; record free-tier evidence when accessible. Unavailable account/dashboard checks are optional/non-blocking and remain Not Verified.
 
 ### `INT-REV-01` — Reviews and Provider reply integration
 
@@ -1167,7 +1192,7 @@ Cross-feature scenarios pass with airplane mode and reconnection; no draft or tr
 
 **Codex support**
 
-High: Codex can automate app/integration tests; physical connectivity transitions need device validation.
+High: Codex can automate app/integration tests and run available emulator connectivity checks; physical-device transitions unavailable to the Agent are optional/non-blocking.
 
 ### `TEST-UNIT-01` — Backend domain, transaction and API test suite
 
@@ -1189,11 +1214,11 @@ Booking/Negotiation/Clarification/Reviews critical rules have positive and negat
 
 **Definition of Done**
 
-CI runs the suite; failures are fixed or documented as release-blocking; coverage is reported for critical Domain code.
+Agent runs the suite in the available local/test environment and records actual results; CI execution is optional when the Agent cannot operate the external pipeline. Failures from checks actually run are triaged; coverage is reported when available.
 
 **Codex support**
 
-Very high: Codex can author, run and repair deterministic tests; review findings still need owner sign-off.
+Very high: Codex can author, run and repair deterministic tests; record findings and evidence without requiring owner sign-off.
 
 ### `TEST-SEC-01` — Security Rules and authorization negative/positive suite
 
@@ -1215,11 +1240,11 @@ All approved allow cases pass and deny cases fail closed; direct Flutter busines
 
 **Definition of Done**
 
-Rules test suite runs repeatably in CI/local; evidence and any accepted exception are documented.
+Agent runs the Rules suite repeatably in the available local Emulator environment and records evidence. External CI execution is optional when unavailable to the Agent; an unrun check is not marked Passed.
 
 **Codex support**
 
-Very high: Codex can generate/run emulator tests; security boundary review remains human-owned.
+Very high: Codex can generate/run emulator tests and inspect security boundaries; any review unavailable to the Agent is optional/non-blocking.
 
 ### `TEST-OFF-01` — Offline, TTL, Draft and Conflict test suite
 
@@ -1267,7 +1292,7 @@ A Customer and Provider can complete the core journey in the test environment; k
 
 **Definition of Done**
 
-E2E tests pass on the agreed Android test target; logs/screenshots and seeded accounts are attached; no critical/high defect remains open.
+The Agent runs the automated E2E suite on an available agreed test target and attaches actual logs/screenshots and seeded test-data references. If the target/platform or test accounts are unavailable to the Agent, record the run as Not Run/Not Verified; this does not block Agent handoff. No unrun journey is reported as passed.
 
 **Codex support**
 
@@ -1293,7 +1318,7 @@ Run a representative workload up to 25 concurrent users; record p50/p95, failure
 
 **Definition of Done**
 
-Test data, environment, run parameters, percentile results and bottlenecks are documented; failed thresholds have an owner and fix/retest result.
+When the Agent can access a safe representative environment, record test data, run parameters, percentile results and bottlenecks. If the required environment/workload is unavailable, record Not Run/Not Verified and the limitation; it is non-blocking for Agent handoff. Do not invent performance results.
 
 **Codex support**
 
@@ -1319,11 +1344,11 @@ Critical journeys pass; offline indicator and last successful sync are correct; 
 
 **Definition of Done**
 
-Results record Android version/device profile/network state and pass/fail; defects are triaged and retested.
+The Agent runs available emulator/automated regression checks and records Android profile/network conditions and actual outcomes. Physical-device, manual network-switching or other checks the Agent cannot execute are optional/non-blocking and remain Not Run/Not Verified.
 
 **Codex support**
 
-High: Codex can automate repeatable checks; physical devices and real network interruption require manual verification.
+High: Codex can automate repeatable emulator checks. Physical-device and real-network interruption checks are optional/non-blocking when the Agent cannot execute them.
 
 ### `REL-01` — Release candidate backend deployment and release checklist
 
@@ -1331,9 +1356,9 @@ High: Codex can automate repeatable checks; physical devices and real network in
 **Human Owner:** Amir  
 **Size / Complexity:** L / 5 points  
 **Planning target date:** 2026-12-20  
-**Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01  
+**Dependencies:** SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Start gate:** Start only after every required System Testing result is recorded on 20 Dec; use the already prepared test environment from SH-INFRA-01 (not a new deployment prerequisite).
+**Start gate:** Use the prepared non-production environment from SH-INFRA-01 and the results of applicable Agent-executable tests. External CI/CD, E2E-platform, performance, physical-device or manual checks the Agent cannot execute are optional/non-blocking for Agent handoff.
 
 **Deliverable**
 
@@ -1341,15 +1366,15 @@ Release-candidate backend deployment, environment/config checklist, logs/health 
 
 **Acceptance criteria**
 
-Release Candidate is reachable over HTTPS; health/log checks pass; environment configuration and rollback notes are verified; deployment evidence is attached. It is deployed only after all required test results are recorded.
+When deployment is authorized and available to the Agent, the Release Candidate is reachable over HTTPS; health/log checks pass; environment configuration and rollback notes are verified; deployment evidence is attached. Agent-executable test results are recorded. Non-Agent-executable external test results are disclosed as Not Run/Not Verified and do not block Agent handoff; their absence must not be represented as successful release validation.
 
 **Definition of Done**
 
-All required tests have recorded results before RC deployment; no secrets committed; deployment and health evidence captured; rollback notes prepared; Fahd reviews cross-module/security-sensitive changes.
+Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Team Leader's PR review applies only when another member authored the PR.
 
 **Codex support**
 
-High: Codex can inspect pipeline, run smoke tests and review diffs; live release sign-off is human-owned.
+High: Codex can inspect pipeline, run available smoke tests and review diffs. Live provider actions or external sign-off unavailable to the Agent are optional/non-blocking and must not be claimed as verified.
 
 ### `REVIEW-01` — Final technical review and Go/No-Go decision
 
@@ -1357,9 +1382,9 @@ High: Codex can inspect pipeline, run smoke tests and review diffs; live release
 **Human Owner:** Fahd  
 **Size / Complexity:** L / 5 points  
 **Planning target date:** 2026-12-21  
-**Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01  
+**Dependencies:** TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01 (only applicable Agent-executable outputs; unavailable external/manual portions are non-blocking for Agent handoff)
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Start gate:** After test evidence and Release Candidate
+**Start gate:** After available Agent-executable test evidence and Release Candidate evidence; unavailable external/manual checks do not block Agent handoff.
 
 **Deliverable**
 
@@ -1367,11 +1392,11 @@ Final defect register, readiness checklist, known limitations and Go/No-Go decis
 
 **Acceptance criteria**
 
-No critical/high defects remain; all exceptions are explicit; core flow and security evidence exist; scope still matches SRS v2.1 and no billing is enabled.
+The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Team Leader's review of a non-Leader-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
 
 **Definition of Done**
 
-Review report is signed by Fahd; any non-blocking issue has an owner and disposition; no unverified test is reported as passed.
+The evidence/defect report is prepared and limitations are explicit; any non-blocking issue has an owner and disposition; no unverified test is reported as passed. No separate signature or review is required for Agent handoff.
 
 **Codex support**
 
@@ -1385,7 +1410,7 @@ High: Codex can prepare evidence and perform independent diff review; final Go/N
 **Planning target date:** 2026-12-22  
 **Dependencies:** REL-01, REVIEW-01, INT-OFF-01, TEST-OFF-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Start gate:** After Go/No-Go, Release Candidate deployment and Offline test evidence are accepted.
+**Start gate:** Use available Release Candidate and Offline evidence. A check the Agent cannot execute is optional/non-blocking for Agent handoff and remains unverified; do not claim readiness beyond the evidence.
 
 **Deliverable**
 
@@ -1397,11 +1422,11 @@ The app installs and launches; test accounts work; backend is reachable; core jo
 
 **Definition of Done**
 
-Final APK/version, backend URL, test credentials handoff through a secure channel, demo script and known limitations are delivered.
+Final APK/version, backend URL, test credentials handoff through a secure channel, demo script and known limitations are delivered where available. Physical install, external rehearsal or other checks unavailable to the Agent are optional/non-blocking and must be disclosed as Not Run/Not Verified.
 
 **Codex support**
 
-Medium: Codex can build APK and prepare docs; real-device install and professor-demo rehearsal need human confirmation.
+Medium: Codex can build APK and prepare docs; real-device install or professor-demo rehearsal unavailable to the Agent is optional/non-blocking and must be reported as Not Run/Not Verified.
 
 
 ## 4. Delivery milestones and project gates
@@ -1422,5 +1447,33 @@ These shared milestones are planning targets, not evidence of completion. The de
 
 - The original Task Board v1.2 Reconciled workbook is the source snapshot from which this register was transcribed. The Agent runtime must use this Markdown register and must not require the workbook to select or execute a WBS task.
 - The current canonical product behavior remains the SRS v2.1; MVP inclusion/exclusion remains the MVP Scope Baseline v1.1; technical ownership and design remain System Architecture v1.0.1.
-- A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary.
-- A task is accepted only when the evidence required by its Acceptance Criteria and Definition of Done is available and the human Owner/reviewer accepts it. This file does not certify implementation or tests.
+- A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary. The approved 14 Dec 2026 decision distributing SH-DB-01 catalogue completion across five Backend capability Owners is recorded and linked in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
+
+- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Team Leader's PR review is the only required peer review for non-Team-Leader-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
+
+## Agent Workflow Governance Decision — 14 December 2026
+
+This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+
+### 1. The only required human PR review
+
+- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
+- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
+- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
+- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
+- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
+
+### 2. Agent-executable verification only
+
+- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
+- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
+- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
+- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
+- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
+
+### 3. No additional team-member approvals
+
+- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
+- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
+- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
+- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.

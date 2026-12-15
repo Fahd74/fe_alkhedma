@@ -104,14 +104,14 @@ Then:
 
 After the implementation, verification, and final diff review:
 
-1. For the first real task using this member/authentication route, verify operational write capability through the actual WBS handoff; do not create a dummy PR. Record push, PR creation, and Fahd74 review-request results separately from the read-only preflight.
+1. For the first real task using this member/authentication route, verify operational write capability through the actual WBS handoff; do not create a dummy PR. Record push, PR creation, and the applicable Fahd74 review-request result separately from the read-only preflight. Record the reviewer request as Not required when Fahd authored the PR.
 2. Fetch the latest canonical remote and merge the latest `origin/main` into the task branch. Stop for human help on ambiguous or contract/security-sensitive conflicts; do not force-push.
 2. Re-run affected checks after synchronization. Stage only files for this WBS and inspect the staged diff.
 3. Create a focused commit using `<type>(<WBS-ID>): <summary>`, then push the task branch.
 4. Open one PR targeting `main`, with the WBS ID in the title and a description covering Owner, scope, acceptance criteria, test commands/results, manual evidence, and limitations.
-5. Request and verify GitHub reviewer `Fahd74` on every WBS task PR. If Fahd authored the PR and cannot review it, ask the Project Owner to name an alternate reviewer.
+5. Request and verify GitHub reviewer `Fahd74` on every WBS task PR authored by another contributor. No reviewer request or separate PR review is required when Fahd authored the PR; only the human Fahd may approve and merge his own PR.
 6. Use a Draft PR when implementation is shareable but required verification remains outstanding. Do not claim Verified/Accepted. If GitHub access or permissions prevent push, PR creation, or reviewer assignment, report the exact incomplete step.
-7. Leave the PR open. Do not approve, merge, close, or enable auto-merge; the human reviewer/maintainer handles review and merge.
+7. The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Leave other contributors' PRs open for Fahd's review and approval. Fahd alone may approve and merge his own PRs as the human author. This exception does not waive task evidence or separately required quality/security gates.
 
 A commit or PR is not task acceptance. Understand and Plan requests must remain read-only and must not create branches, commits, or PRs.
 

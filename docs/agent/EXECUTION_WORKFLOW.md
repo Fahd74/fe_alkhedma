@@ -10,10 +10,10 @@
 ## 1. Non-negotiable execution principles
 
 - Every implementation task must have one exact WBS ID and exactly one human Owner.
-- The human Owner remains accountable for scope, implementation quality, tests, fixes, evidence and acceptance.
+- The human Owner remains accountable for scope, implementation quality, Agent-executable tests, fixes, evidence and final handoff. Owner handoff is not a peer-review gate.
 - An AI Agent is an execution assistant, not a WBS Owner and not an approver.
-- Fahd is Technical Lead and final reviewer. Cross-module and security changes require Fahd's review; final release Go/No-Go remains a human decision.
-- No dependency or mandatory gate may be bypassed because of schedule pressure.
+- Fahd is the only required PR reviewer, and only for PRs authored by other team members. Fahd-authored PRs require no reviewer. No other team-member review or approval is required; see the Governance Decision section below.
+- Do not misrepresent missing evidence. Run all relevant checks the Agent can execute; checks unavailable to the Agent are recorded as Not Run/Blocked/Skipped and do not block Agent handoff under the approved Agent Workflow Governance Decision.
 - A target date passing is not proof that a task or dependency is complete.
 - Do not mark a task Done/Accepted based only on generated code, file existence, a commit, a build, or one successful command.
 - Use `TASK_REGISTER.md` for WBS records. Its status and planning dates are a dated snapshot unless explicitly updated through the approved process; verify actual artifacts and evidence before relying on status.
@@ -98,7 +98,7 @@ Follow [GITHUB_AGENT_PERMISSIONS_CHECK.md](GITHUB_AGENT_PERMISSIONS_CHECK.md). T
 5. If checks cannot run or required evidence is missing, ask the member to connect the correct account or grant the minimum repository-scoped permission. Never request or expose a token. Mark the preflight PARTIAL/BLOCKED and do not start implementation unless a human explicitly authorizes code-only work with PR handoff blocked.
 6. Record platform/auth route, login, repository permission, default branch, result and any non-secret error in the runtime Task Execution Brief. Do not store credentials in the repository.
 
-A read-only preflight is not proof of write success. Do not create a dummy PR or test branch. The first real WBS handoff must verify branch push, PR creation and the `Fahd74` review request using the actual Agent route; see Section 5.2 and the guide.
+A read-only preflight is not proof of write success. Do not create a dummy PR or test branch. The first real WBS handoff must verify branch push and PR creation, and verify the `Fahd74` review request when another member authors the PR; see Section 5.2 and the guide.
 
 ### 3.3 Repository synchronization and task-branch preparation
 
@@ -144,7 +144,7 @@ Proceed if the task is sufficiently specified, prerequisites pass, and the work 
 - Keep Flask controllers thin and place invariants in the owning Domain/Application Service.
 - Use adapters for Firebase, FCM, email, storage and other infrastructure providers.
 - Do not bypass Backend for business writes.
-- Do not change API/data/security contracts or module ownership without the required human decision/review.
+- Do not change API/data/security contracts or module ownership without documenting the impact. Escalate only genuinely unresolved project decisions to the Team Leader; do not seek approval from other team members.
 - Do not add deferred/Production-only scope.
 - Keep secrets and private user data out of source control and logs.
 
@@ -185,20 +185,24 @@ After implementation, verification and diff review:
 - Re-run the relevant checks after the merge, especially checks affected by changed base files.
 - Stage only files belonging to this WBS task; inspect the staged diff before creating a focused commit. Use `<type>(<WBS-ID>): <summary>` for the commit message.
 - Push the task branch to GitHub and open one PR targeting `main`. The PR title must identify the WBS ID. Its description must include the Owner, scope summary, acceptance-criteria mapping, test commands/results, manual/device evidence, and unresolved limitations.
-- Request GitHub reviewer `Fahd74` on **every** WBS task PR, not only cross-module/security PRs. Verify that the reviewer request is present.
-- If all mandatory automated checks are complete and pass, open the PR ready for review. If implementation is shareable but required verification is still outstanding, use a Draft PR and clearly mark the missing evidence; do not claim Verified or Accepted.
-- If GitHub CLI/integration access, branch push permission, or reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
-- The Agent/contributor must not approve, merge, close, or enable auto-merge. Leave the PR open for human review.
+- Request GitHub reviewer `Fahd74` on every WBS task PR authored by another team member and verify the request. A Fahd-authored PR requires no reviewer or separate PR approval.
+- Open the PR when the Agent's own implementation, self-review, and executable checks are complete. External or otherwise non-Agent-executable checks are optional/unverified limitations; they do not require a Draft PR or block handoff. Never claim unrun checks passed.
+- If GitHub CLI/integration access, branch push permission, or a required reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
+- The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Fahd (`Fahd74`) may approve and merge his own PRs without a second reviewer. Other contributors' PRs remain open for Fahd's review; no other team-member approval is required.
 
-### Stage 7 — Human review and acceptance
+### Stage 7 — Owner handoff, PR review and status recording
 
-- The task Owner reviews the implementation and evidence against the `TASK_REGISTER.md` acceptance criteria and responds to findings.
-- The first-task handoff records the read-only GitHub preflight result; successful push, PR creation, and Fahd74 reviewer request are recorded separately as operational verification.
-- Fahd (`Fahd74`) is the requested reviewer for every task PR. He performs the final review; cross-module and security-sensitive changes require particular scrutiny of module boundaries, contracts, authorization and privacy.
-- The Owner resolves review findings on the same task branch, pushes the fixes, reruns affected checks, and updates the PR. Do not create a second PR for the same WBS task unless the Owner explicitly directs it.
-- If Fahd authored the PR and GitHub will not allow self-review, request an alternate human reviewer designated by the Project Owner. Do not silently substitute a reviewer.
-- Only the named human Owner and required reviewer can accept the task. The Agent must not self-approve, mark a task Done/Accepted, or merge on behalf of the reviewer.
-- Update `TASK_REGISTER.md` only through the approved human ownership/status process and only when evidence supports the change.
+- The Agent completes all in-scope implementation, self-review, and applicable checks it can actually execute, records their exact results, and prepares the handoff report.
+- The task Owner's final handoff and PR submission records **Accepted by Human Owner**. This is the Owner's delivery/acceptance event, not a separate review or approval request.
+- The only required human PR review is the Team Leader's review of a PR authored by another team member. A Team-Leader-authored PR has no reviewer request and no separate PR review.
+- No capability owner, dependency owner, task Owner, peer, or other teammate provides an additional technical sign-off. Escalate a genuinely unresolved project-level decision only to the Team Leader.
+- If the Team Leader requests changes on a member-authored PR, address the findings on that same PR, rerun affected Agent-executable checks, and update the PR.
+- Checks/reviews the Agent does not execute are optional and non-blocking for Agent completion and PR handoff. Record them as Not Run / Not Available / Not Verified with the reason; never claim they passed.
+- Keep the three status dimensions separate:
+  - **Task status:** Not Started, In Progress, Implemented — Not Verified, Verified — Evidence Available, Blocked, Accepted by Human Owner.
+  - **PR review status:** Not Required (Team Leader-authored), Pending Team Leader Review, Changes Requested, Accepted by Team Leader Review, Merged.
+  - **Gate status:** Not Satisfied, Partially Satisfied, Not Verified, Gate Satisfied. Gate Satisfied requires its defined technical artifacts and actual evidence; it is not a human approval.
+- A PR review does not automatically satisfy a technical gate, and an unavailable non-Agent check does not block Agent handoff. Do not claim production/release readiness without its applicable evidence.
 
 ## 5. Branch, commit and pull-request discipline
 
@@ -216,11 +220,11 @@ After implementation, verification and diff review:
 - Stage only files in the assigned WBS scope; inspect `git diff --cached` before committing. Do not use a blanket `git add .` when unrelated or untracked files may exist.
 - Use focused commit messages in the form `<type>(<WBS-ID>): <summary>`, such as `feat(SH-DS-01): implement shared Flutter theme`.
 - Push the task branch and open one Pull Request targeting `main`. Use a title that starts with the WBS ID, e.g. `SH-DS-01: Implement the shared Flutter Design System`.
-- The PR description must identify the Owner, summarize the implemented scope, map acceptance criteria to the implementation, list checks with exact outcomes, provide manual/device evidence, and disclose any limitations or open decisions.
-- Request GitHub reviewer `Fahd74` on every WBS task PR and verify the reviewer is actually listed. If Fahd is the PR author and cannot review his own PR, ask the Project Owner to designate an alternate reviewer.
-- Open a ready-for-review PR only when applicable mandatory automated checks have passed. If implementation is shareable but verification remains outstanding, use a Draft PR and state what remains unverified.
+- The PR description must identify the Owner, summarize the implemented scope, map acceptance criteria to the implementation, list Agent-executed checks with exact outcomes, and disclose any non-Agent-executed manual/device checks as optional limitations or follow-ups.
+- Request GitHub reviewer `Fahd74` on every WBS task PR authored by another contributor and verify the reviewer is actually listed. No reviewer request is required for a Fahd-authored PR.
+- Open the PR when applicable Agent-executable checks are complete and accurately reported. A check the Agent cannot execute does not require a Draft PR or block handoff; disclose it as Not Run / Not Verified.
 - If GitHub CLI/integration access or permissions are missing, report the exact incomplete action. Never claim push, PR creation, or reviewer assignment without confirmation.
-- Do not approve, merge, close, or enable auto-merge on an implementation PR. Leave it open for Fahd's review; merge is a human maintainer action after the required approval.
+- The implementing Agent must not approve or merge an implementation PR. Contributors must not close task PRs or enable auto-merge. Only the human Fahd may approve and merge his own PRs; other contributors must leave theirs open for Fahd's review and approval before a human maintainer merges them.
 
 ### 5.3 Agent Context Framework maintenance exception
 
@@ -239,10 +243,10 @@ Do not generalize the framework direct-commit permission to ordinary WBS impleme
 
 - One Owner per WBS task; no Buddy/shared ownership assignment.
 - Team members report blockers against the exact dependency/WBS/gate promptly.
-- Fahd is Technical Lead and the requested GitHub reviewer (`Fahd74`) on every WBS task PR; cross-module and security changes require particular technical scrutiny from him.
-- The Owner remains responsible for accepting their assigned work. A commit or open PR does not equal acceptance; the PR remains open pending human review.
+- Fahd is Technical Lead and the requested GitHub reviewer (`Fahd74`) on every WBS task PR authored by another member; cross-module and security changes require particular technical scrutiny from him. His own PRs do not require a separate PR reviewer.
+- The Owner is responsible for final handoff of the assigned work. A non-Leader-authored PR remains pending the Team Leader's review; a Leader-authored PR has no separate review requirement.
 - Ask for a Project Owner decision when product scope, an unresolved policy, or a cross-source conflict affects implementation.
-- Ask for Technical Lead review when a solution changes architecture, module ownership, shared contracts, database/security boundaries or shared infrastructure.
+- Do not request a separate technical sign-off for architecture, module ownership, shared contracts, database/security boundaries, or shared infrastructure. Escalate a genuinely unresolved project-level decision to the Team Leader; the Team Leader's PR review remains the only required review.
 - Never silently change WBS ownership, dependencies, acceptance criteria, scope, architecture or authorization boundaries.
 
 ### 6.1 Blocker report
@@ -255,7 +259,7 @@ Every blocker report should contain:
 - Relevant source section / API / module / file.
 - Implementation or acceptance impact.
 - Safe independent work that can continue.
-- Exact human decision/review needed.
+- Exact Team Leader decision/authorization needed, if any.
 
 Do not use vague labels such as "blocked by backend" without identifying the exact contract or prerequisite.
 
@@ -275,15 +279,15 @@ Follow the exact dependency graph and task criteria in `TASK_REGISTER.md`, share
 
 | Gate | Minimum expected evidence |
 |---|---|
-| API Capability Gate | Frozen DTOs, validation, request/response/error contracts, pagination, idempotency and expectedVersion; valid OpenAPI, examples, contract tests and approval record. |
-| Firestore Security Gate | Executable Rules, positive/negative Emulator results, denied client business writes, role/participant/ownership checks and Backend authorization tests. |
-| External Services Gate | Free-tier/no-billing proof, secure provider credentials, permission/timeout/failure behavior, logs and relevant live evidence. |
-| Offline Gate | Drift migrations, SQLCipher + Keystore proof, UID isolation, TTL/refresh, draft lifecycle, 409 conflict review and device/network evidence; logout retention choice remains a Project Owner decision. |
-| Feature Freeze | All required integration tasks complete; no new feature scope. |
-| System Test / Release Gate | E2E, security, Offline, regression, performance and Android-device results recorded; no unresolved critical/high defects before Release Candidate. |
-| Final Review / Handoff | Human Go/No-Go, APK/build ID, reachable Backend, prepared demo accounts/data, rehearsed core flow, test reports, known limitations and operations/redeploy information. |
+| API Capability Gate | Frozen DTOs, validation, request/response/error contracts, pagination, idempotency and expectedVersion; valid OpenAPI, examples and Agent-executable contract tests. No capability-owner or other teammate approval record is required. |
+| Firestore Security Gate | Executable Rules and Agent-executable positive/negative Emulator results where the Agent can run them; denied client business writes, role/participant/ownership checks and Backend authorization evidence. |
+| External Services Gate | Free-tier/no-billing proof, secure provider credentials, permission/timeout/failure behavior, logs and available live evidence. Checks requiring unavailable external access are recorded as unverified and are non-blocking for Agent handoff. |
+| Offline Gate | Drift migrations, SQLCipher + Keystore proof, UID isolation, TTL/refresh, draft lifecycle and 409 conflict evidence from checks the Agent can execute; physical-device/network checks unavailable to the Agent are optional. Logout retention remains a Project Owner decision. |
+| Feature Freeze | All required Agent implementation/integration work complete; no new feature scope. |
+| System Test / Release Gate | Record results for tests the Agent actually executes. E2E platforms, physical-device/manual regression, external CI/CD, performance environments and provider-side checks unavailable to the Agent are optional/non-blocking for Agent handoff and must remain Not Run/Not Verified. |
+| Final Review / Handoff | Agent evidence report, APK/build ID, reachable test Backend where verified, prepared demo accounts/data, core-flow evidence where executable, known limitations and operations/redeploy information. Any separate release Go/No-Go is not a PR/task peer-review gate. |
 
-A gate is passed only when its required evidence is available and accepted by the responsible human reviewer. A configuration file, mock, planned PoC, target date, or generated test script is not sufficient.
+A technical gate/evidence status is based on its defined artifacts and actual results, not on an additional team-member sign-off. The Team Leader's PR review is the only required human review. An external check unavailable to the Agent is recorded as unverified and is not an Agent-handoff blocker.
 
 ## 9. Required task completion report
 
@@ -292,8 +296,11 @@ Use this structure when handing work to the human Owner:
 ```text
 WBS ID / Task:
 Human Owner:
-Status: Not Started / In Progress / Implemented — Not Verified /
-        Verified — Evidence Available / Blocked / Accepted by Human Owner / Reviewer
+Task status: Not Started / In Progress / Implemented — Not Verified /
+              Verified — Evidence Available / Blocked / Accepted by Human Owner
+PR review status: Not Required (Team Leader-authored) / Pending Team Leader Review /
+                  Changes Requested / Accepted by Team Leader Review / Merged
+Gate status: Not Satisfied / Partially Satisfied / Not Verified / Gate Satisfied
 
 Scope completed:
 Files changed:
@@ -316,12 +323,12 @@ Open decisions / blockers:
 Dependency and gate impact:
 Security / privacy / no-billing review:
 GitHub Agent Permissions Check (platform / route / login / repo permission / result):
-First-task write verification (push / PR creation / Fahd74 review request):
+First-task write verification (push / PR creation / applicable Fahd74 review request):
 Branch / commit SHA:
 Pull Request URL (base: main):
-Requested GitHub reviewer (Fahd74):
-Human review required:
-Acceptance decision / reviewer:
+Requested GitHub reviewer (Fahd74 for other-member PRs; Not required for Fahd-authored PRs):
+Team Leader PR review required (non-Leader PR only):
+Owner final handoff / Team Leader PR review status (if applicable):
 ```
 
 Use exact statuses; do not claim Verified when evidence is partial. The Agent can recommend acceptance but cannot approve its own output.
@@ -338,7 +345,7 @@ A usable MVP handoff is not merely a successful APK build. Follow `TASK_REGISTER
 - Known limitations, deployment/restart instructions, logs/health-check access and rollback/redeploy steps.
 - Explicit confirmation that Firebase Blaze/Billing was not introduced.
 
-Do not deploy a Release Candidate before required system-test results are recorded and accepted. Human Go/No-Go is mandatory.
+Do not claim Release Candidate or production readiness without the applicable technical evidence. For Agent handoff, only checks actually executable and executed by the Agent are mandatory; unavailable external, CI/CD, E2E-platform, physical-device, manual, or provider-side checks are optional/non-blocking and must be disclosed as Not Run / Not Verified. A separate release Go/No-Go, when a release is explicitly being considered, is distinct from task acceptance and PR review.
 
 ## 11. Source references
 
@@ -354,3 +361,31 @@ Do not deploy a Release Candidate before required system-test results are record
 - [`modules/cross-cutting/offline-and-sync.md`](modules/cross-cutting/offline-and-sync.md) — Offline architecture, local persistence, cache, drafts and conflicts.
 - `Home_Services_Marketplace_Implementation_Handoff_v1.0.1` — execution sequence, owner/reviewer rules and release acceptance.
 - `Home_Services_Marketplace_System_Architecture_Design_v1.0.1_EN` — current technical design baseline.
+
+
+## Agent Workflow Governance Decision — 14 December 2026
+
+This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+
+### 1. The only required human PR review
+
+- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
+- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
+- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
+- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
+- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
+
+### 2. Agent-executable verification only
+
+- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
+- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
+- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
+- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
+- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
+
+### 3. No additional team-member approvals
+
+- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
+- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
+- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
+- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
