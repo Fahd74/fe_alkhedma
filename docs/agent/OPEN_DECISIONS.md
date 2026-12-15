@@ -275,9 +275,14 @@ The repository has since been connected as `Fahd74/fe_alkhedma`, default branch 
 
 - Related WBS: `SH-BE-01` (Owner: Fahd).
 - Required task deliverable includes a verified repository baseline and runnable Flask Modular Monolith skeleton.
-- Acceptance includes documented repository URL/default branch/branch-PR convention; Flutter/Backend workspace layout; root `.gitignore`; `.env.example`; `AGENTS.md`; runnable Backend health endpoint; environment-based secret handling; pytest setup/smoke test; no committed privileged credential.
+- Acceptance includes documented repository URL/default branch/branch-PR convention; Flutter/Backend workspace layout; root `.gitignore`; `backend/.env.example`; `AGENTS.md`; runnable Backend health endpoint; environment-based secret handling; pytest setup/smoke test; no committed privileged credential.
 - Inspect the current GitHub tree and working environment, then compare against the entire WBS acceptance criteria.
 - Do not mark SH-BE-01 complete based on the Agent Context files or repository connection alone.
+
+
+### Team Leader decision — backend environment example path (15 Dec 2026)
+
+Fahd74 directed that the backend environment template live at `backend/.env.example`. The SH-BE-01 acceptance record now names that path; README setup instructions and the tracked template location follow it. The template contains placeholders only; the local `backend/.env` remains ignored and is not included.
 
 ## 9. SRS document-control note
 
