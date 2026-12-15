@@ -670,3 +670,433 @@ def test_rejecting_offer_and_declining_appointment_keep_booking_pending():
         booking_ref.delete()
         for ref in idempotency_refs:
             ref.delete()
+
+
+def test_text_clarification_lifecycle_is_atomic_repeatable_and_participant_scoped():
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"booking-clarification-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-clarification-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    booking_ref = db.collection("bookings").document()
+    now = datetime.now(timezone.utc)
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "providerServiceId": provider_id,
+        "problemDescription": "Synthetic clarification booking",
+        "serviceAddress": {"governorateId": "gov-cairo", "street": "Test Street"},
+        "startingPricePiastres": 30000,
+        "status": "Pending",
+        "version": 1,
+        "createdAt": now,
+        "updatedAt": now,
+        "latestActivityAt": now,
+    })
+    provider = {"accountId": provider_id, "role": "provider"}
+    customer = {"accountId": customer_id, "role": "customer"}
+    create_key = str(uuid.uuid4())
+    create_args = {
+        "firebase_uid": uid,
+        "principal": provider,
+        "operation": "clarification_create",
+        "booking_id": booking_ref.id,
+        "clarification_id": None,
+        "key": create_key,
+        "payload": {"expectedVersion": 1, "text": "Could you describe the leak?", "mediaAssetIds": []},
+    }
+    create_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.clarification_create", uid, create_key)
+    )
+    response_key = str(uuid.uuid4())
+    response_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.clarification_respond", uid, response_key)
+    )
+    second_create_idem_ref = None
+    try:
+        created = repository.mutate_booking(**create_args)
+        replayed = repository.mutate_booking(**create_args)
+        assert created == replayed
+        assert created.notification_context == {
+            "eventType": "clarificationRequested",
+            "recipientAccountId": customer_id,
+        }
+        assert replayed.notification_context is None
+        clarification_id = created["clarificationId"]
+        clarification_ref = booking_ref.collection("clarificationRequests").document(clarification_id)
+        assert created["status"] == "open"
+        assert created["text"] == "Could you describe the leak?"
+        assert created["mediaAssetIds"] == []
+        assert booking_ref.get().to_dict()["status"] == "Clarification"
+        assert booking_ref.get().to_dict()["version"] == 2
+        assert booking_ref.get().to_dict()["firstProviderResponseAt"]
+
+        with pytest.raises(BookingConflict) as one_open_request:
+            repository.mutate_booking(**{
+                **create_args,
+                "key": str(uuid.uuid4()),
+                "payload": {"expectedVersion": 2, "text": "A second question", "mediaAssetIds": []},
+            })
+        assert one_open_request.value.code == "STATE_CONFLICT"
+
+        with pytest.raises(BookingForbidden):
+            repository.mutate_booking(**{
+                **create_args,
+                "principal": customer,
+                "key": str(uuid.uuid4()),
+                "payload": {"expectedVersion": 2, "text": "Unauthorized request", "mediaAssetIds": []},
+            })
+
+        response_args = {
+            "firebase_uid": uid,
+            "principal": customer,
+            "operation": "clarification_respond",
+            "booking_id": booking_ref.id,
+            "clarification_id": clarification_id,
+            "key": response_key,
+            "payload": {"expectedVersion": 2, "text": "It is beneath the sink.", "mediaAssetIds": []},
+        }
+        answered = repository.mutate_booking(**response_args)
+        assert answered["status"] == "answered"
+        assert answered["responseText"] == "It is beneath the sink."
+        assert answered["responseMediaAssetIds"] == []
+        assert answered["respondedAt"]
+        assert booking_ref.get().to_dict()["status"] == "Pending"
+        assert booking_ref.get().to_dict()["version"] == 3
+        assert clarification_ref.get().to_dict()["status"] == "Answered"
+
+        second_create_key = str(uuid.uuid4())
+        second_create_idem_ref = db.collection("idempotencyRecords").document(
+            idempotency._record_id("booking.clarification_create", uid, second_create_key)
+        )
+        next_request = repository.mutate_booking(**{
+            **create_args,
+            "key": second_create_key,
+            "payload": {"expectedVersion": 3, "text": "Could you share the tap type?", "mediaAssetIds": []},
+        })
+        assert next_request["clarificationId"] != clarification_id
+        assert next_request["status"] == "open"
+        assert booking_ref.get().to_dict()["version"] == 4
+
+        first_page, pagination = repository.list_clarifications(
+            account_id=customer_id, booking_id=booking_ref.id, limit=1, cursor=None
+        )
+        second_page, second_pagination = repository.list_clarifications(
+            account_id=customer_id, booking_id=booking_ref.id, limit=1, cursor=pagination["nextCursor"]
+        )
+        assert pagination["hasMore"] and pagination["nextCursor"]
+        assert not second_pagination["hasMore"]
+        assert {item["status"] for item in first_page + second_page} == {"answered", "open"}
+
+        with pytest.raises(BookingNotFound):
+            repository.list_clarifications(
+                account_id="unrelated-account", booking_id=booking_ref.id, limit=10, cursor=None
+            )
+        with pytest.raises(BookingConflict) as second_response:
+            repository.mutate_booking(**{
+                **response_args,
+                "key": str(uuid.uuid4()),
+                "payload": {"expectedVersion": 4, "text": "A second answer", "mediaAssetIds": []},
+            })
+        assert second_response.value.code == "STATE_CONFLICT"
+
+        history = list(booking_ref.collection("statusHistory").stream())
+        assert [(item.to_dict()["fromStatus"], item.to_dict()["toStatus"]) for item in history] == [
+            ("Pending", "Clarification"),
+            ("Clarification", "Pending"),
+            ("Pending", "Clarification"),
+        ]
+    finally:
+        for child_collection in ("clarificationRequests", "statusHistory", "priceOffers", "appointmentProposals"):
+            for child in booking_ref.collection(child_collection).stream():
+                child.reference.delete()
+        booking_ref.delete()
+        create_idem_ref.delete()
+        response_idem_ref.delete()
+        if second_create_idem_ref is not None:
+            second_create_idem_ref.delete()
+
+
+def test_rejection_cancellation_and_provider_execution_transition_rules():
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"booking-lifecycle-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-lifecycle-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    now = datetime.now(timezone.utc)
+    idempotency_refs = []
+
+    def booking(status):
+        ref = db.collection("bookings").document()
+        ref.set({
+            "bookingId": ref.id,
+            "customerAccountId": customer_id,
+            "providerAccountId": provider_id,
+            "participantAccountIds": [customer_id, provider_id],
+            "providerServiceId": provider_id,
+            "problemDescription": "Synthetic lifecycle booking",
+            "serviceAddress": {"governorateId": "gov-cairo", "street": "Test Street"},
+            "startingPricePiastres": 30000,
+            "status": status,
+            "version": 1,
+            "createdAt": now,
+            "updatedAt": now,
+            "latestActivityAt": now,
+        })
+        refs.append(ref)
+        return ref
+
+    def command(ref, operation, role, payload):
+        key = str(uuid.uuid4())
+        idempotency_refs.append(db.collection("idempotencyRecords").document(
+            idempotency._record_id(f"booking.{operation}", uid, key)
+        ))
+        return repository.mutate_booking(
+            firebase_uid=uid,
+            principal={"accountId": provider_id if role == "provider" else customer_id, "role": role},
+            operation=operation,
+            booking_id=ref.id,
+            clarification_id=None,
+            key=key,
+            payload=payload,
+        )
+
+    refs = []
+    try:
+        pending_cancel = booking("Pending")
+        rejected = booking("Pending")
+        clarification_rejected = booking("Clarification")
+        clarification_cancel = booking("Clarification")
+        accepted = booking("Accepted")
+        customer_accepted_cancel = booking("Accepted")
+        direct = booking("Accepted")
+        clarification_rejected.collection("clarificationRequests").document().set({
+            "status": "Open", "mediaAssetIds": [], "createdAt": now,
+        })
+        clarification_cancel.collection("clarificationRequests").document().set({
+            "status": "Open", "mediaAssetIds": [], "createdAt": now,
+        })
+
+        with pytest.raises(BookingConflict):
+            command(pending_cancel, "cancel", "provider", {
+                "expectedVersion": 1, "reasonCode": "other",
+            })
+        cancelled = command(pending_cancel, "cancel", "customer", {
+            "expectedVersion": 1,
+            "reasonCode": "noLongerNeedService",
+            "details": "Plans changed",
+        })
+        stored_cancel = pending_cancel.get().to_dict()
+        assert cancelled["status"] == "cancelled"
+        assert stored_cancel["cancellationDetails"]["actorAccountId"] == customer_id
+        assert stored_cancel["cancellationDetails"]["reasonCode"] == "noLongerNeedService"
+        assert stored_cancel["cancellationDetails"]["details"] == "Plans changed"
+
+        rejected_result = command(rejected, "reject", "provider", {
+            "expectedVersion": 1, "reasonCode": "other", "details": "Outside service scope",
+        })
+        assert rejected_result["status"] == "rejected"
+        rejected_history = list(rejected.collection("statusHistory").stream())[0].to_dict()
+        assert rejected_history["reasonCode"] == "other"
+        assert rejected_history["details"] == "Outside service scope"
+        clarification_rejected_result = command(clarification_rejected, "reject", "provider", {
+            "expectedVersion": 1, "reasonCode": "scheduleUnavailable",
+        })
+        assert clarification_rejected_result["status"] == "rejected"
+        assert clarification_rejected.get().to_dict()["firstProviderResponseAt"]
+
+        clarification_cancelled = command(clarification_cancel, "cancel", "customer", {
+            "expectedVersion": 1, "reasonCode": "emergencyOrPersonalCircumstances",
+        })
+        assert clarification_cancelled["status"] == "cancelled"
+
+        customer_reject = booking("Pending")
+        with pytest.raises(BookingForbidden):
+            command(customer_reject, "reject", "customer", {
+                "expectedVersion": 1, "reasonCode": "outsideCoverage",
+            })
+
+        on_the_way = command(accepted, "status_transition", "provider", {
+            "expectedVersion": 1, "status": "onTheWay",
+        })
+        assert on_the_way["status"] == "onTheWay"
+        with pytest.raises(BookingConflict):
+            command(accepted, "cancel", "customer", {
+                "expectedVersion": 2, "reasonCode": "other",
+            })
+        in_progress = command(accepted, "status_transition", "provider", {
+            "expectedVersion": 2, "status": "inProgress",
+        })
+        assert in_progress["status"] == "inProgress"
+        with pytest.raises(BookingConflict):
+            command(accepted, "cancel", "provider", {
+                "expectedVersion": 3, "reasonCode": "other",
+            })
+        completed = command(accepted, "status_transition", "provider", {
+            "expectedVersion": 3, "status": "completed",
+        })
+        assert completed["status"] == "completed"
+        with pytest.raises(BookingForbidden):
+            command(accepted, "status_transition", "customer", {
+                "expectedVersion": 4, "status": "completed",
+            })
+        with pytest.raises(BookingConflict):
+            command(accepted, "cancel", "customer", {
+                "expectedVersion": 4, "reasonCode": "other",
+            })
+        with pytest.raises(BookingConflict) as stale_execution:
+            command(accepted, "status_transition", "provider", {
+                "expectedVersion": 3, "status": "completed",
+            })
+        assert stale_execution.value.code == "VERSION_CONFLICT"
+
+        with pytest.raises(BookingForbidden):
+            command(direct, "status_transition", "customer", {
+                "expectedVersion": 1, "status": "inProgress",
+            })
+        direct_progress = command(direct, "status_transition", "provider", {
+            "expectedVersion": 1, "status": "inProgress",
+        })
+        assert direct_progress["status"] == "inProgress"
+        assert direct.get().to_dict()["version"] == 2
+
+        accepted_cancel = booking("Accepted")
+        provider_cancelled = command(accepted_cancel, "cancel", "provider", {
+            "expectedVersion": 1, "reasonCode": "providerUnableToAttendOrSchedulingConflict",
+        })
+        assert provider_cancelled["status"] == "cancelled"
+        assert accepted_cancel.get().to_dict()["cancellationDetails"]["actorAccountId"] == provider_id
+        customer_cancelled = command(customer_accepted_cancel, "cancel", "customer", {
+            "expectedVersion": 1, "reasonCode": "appointmentUnsuitable",
+        })
+        assert customer_cancelled["status"] == "cancelled"
+    finally:
+        for ref in refs:
+            for child_collection in ("statusHistory", "clarificationRequests", "priceOffers", "appointmentProposals"):
+                for child in ref.collection(child_collection).stream():
+                    child.reference.delete()
+            ref.delete()
+        for ref in idempotency_refs:
+            ref.delete()
+
+
+def test_accepted_booking_rescheduling_keeps_confirmed_time_until_acceptance(monkeypatch):
+    monkeypatch.setattr(firestore_booking, "_provider_timezone", lambda: timezone(timedelta(hours=2)))
+    db = firestore.Client(project="alkhedma-test", credentials=AnonymousCredentials())
+    uid = f"booking-reschedule-uid-{uuid.uuid4()}"
+    customer_id, provider_id = str(uuid.uuid4()), str(uuid.uuid4())
+    idempotency = FirestoreIdempotencyStore(db, "booking-reschedule-pepper")
+    repository = FirestoreBookingRepository(db, idempotency)
+    booking_ref = db.collection("bookings").document()
+    schedule_ref = db.collection("providerWorkingSchedules").document(provider_id)
+    now = datetime.now(timezone.utc)
+    confirmed = now + timedelta(days=2)
+    local_day = (now + timedelta(days=4)).astimezone(timezone(timedelta(hours=2))).date()
+    proposed = datetime.combine(
+        local_day, datetime.min.time().replace(hour=10), tzinfo=timezone(timedelta(hours=2))
+    ).astimezone(timezone.utc)
+    schedule_ref.set({
+        "workingDays": [local_day.isoweekday()],
+        "workingPeriods": [{"startTime": "09:00", "endTime": "17:00"}],
+    })
+    booking_ref.set({
+        "bookingId": booking_ref.id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "providerServiceId": provider_id,
+        "problemDescription": "Synthetic rescheduling booking",
+        "serviceAddress": {"governorateId": "gov-cairo", "street": "Test Street"},
+        "startingPricePiastres": 30000,
+        "agreedPricePiastres": 35000,
+        "status": "Accepted",
+        "version": 1,
+        "confirmedAppointmentAt": confirmed,
+        "serviceAppointmentAt": confirmed,
+        "createdAt": now,
+        "updatedAt": now,
+        "latestActivityAt": now,
+    })
+    proposal_key = str(uuid.uuid4())
+    proposal_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.appointment_create", uid, proposal_key)
+    )
+    accept_key = str(uuid.uuid4())
+    accept_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.appointment_accept", uid, accept_key)
+    )
+    transition_key = str(uuid.uuid4())
+    transition_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.status_transition", uid, transition_key)
+    )
+    blocked_proposal_key = str(uuid.uuid4())
+    blocked_proposal_idem_ref = db.collection("idempotencyRecords").document(
+        idempotency._record_id("booking.appointment_create", uid, blocked_proposal_key)
+    )
+    try:
+        proposal = repository.negotiate(
+            firebase_uid=uid,
+            principal={"accountId": provider_id, "role": "provider"},
+            operation="appointment_create",
+            booking_id=booking_ref.id,
+            record_id=None,
+            key=proposal_key,
+            payload={"expectedVersion": 1, "appointmentAt": proposed},
+        )
+        proposal_ref = booking_ref.collection("appointmentProposals").document(proposal["proposalId"])
+        stored_pending = booking_ref.get().to_dict()
+        assert stored_pending["status"] == "Accepted"
+        assert stored_pending["version"] == 2
+        assert stored_pending["confirmedAppointmentAt"] == confirmed
+        assert proposal["status"] == "pending"
+
+        accepted = repository.negotiate(
+            firebase_uid=uid,
+            principal={"accountId": customer_id, "role": "customer"},
+            operation="appointment_accept",
+            booking_id=booking_ref.id,
+            record_id=proposal["proposalId"],
+            key=accept_key,
+            payload={"expectedVersion": 2},
+        )
+        stored_accepted = booking_ref.get().to_dict()
+        assert accepted["status"] == "accepted"
+        assert stored_accepted["status"] == "Accepted"
+        assert stored_accepted["version"] == 3
+        assert stored_accepted["confirmedAppointmentAt"] == proposed
+        assert proposal_ref.get().to_dict()["status"] == "Accepted"
+        assert list(booking_ref.collection("statusHistory").stream()) == []
+
+        on_the_way = repository.mutate_booking(
+            firebase_uid=uid,
+            principal={"accountId": provider_id, "role": "provider"},
+            operation="status_transition",
+            booking_id=booking_ref.id,
+            clarification_id=None,
+            key=transition_key,
+            payload={"expectedVersion": 3, "status": "onTheWay"},
+        )
+        assert on_the_way["status"] == "onTheWay"
+        with pytest.raises(BookingConflict) as travel_started:
+            repository.negotiate(
+                firebase_uid=uid,
+                principal={"accountId": customer_id, "role": "customer"},
+                operation="appointment_create",
+                booking_id=booking_ref.id,
+                record_id=None,
+                key=blocked_proposal_key,
+                payload={"expectedVersion": 4, "appointmentAt": proposed + timedelta(days=1)},
+            )
+        assert travel_started.value.code == "STATE_CONFLICT"
+        assert booking_ref.get().to_dict()["confirmedAppointmentAt"] == proposed
+        assert not blocked_proposal_idem_ref.get().exists
+    finally:
+        for child_collection in ("appointmentProposals", "statusHistory", "clarificationRequests", "priceOffers"):
+            for child in booking_ref.collection(child_collection).stream():
+                child.reference.delete()
+        booking_ref.delete()
+        schedule_ref.delete()
+        for ref in (proposal_idem_ref, accept_idem_ref, transition_idem_ref, blocked_proposal_idem_ref):
+            ref.delete()

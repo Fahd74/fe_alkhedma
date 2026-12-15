@@ -19,6 +19,7 @@ from alkhedma_backend.application.booking import (
     BookingConflict,
     BookingDependenciesUnavailable,
     BookingForbidden,
+    BookingMutationResult,
     BookingNotFound,
     BookingValidationError,
 )
@@ -371,6 +372,261 @@ class FirestoreBookingRepository:
         next_cursor = self._encode_cursor(page[-1].id, context) if has_more and page else None
         return result, {"nextCursor": next_cursor, "hasMore": has_more}
 
+    def list_clarifications(self, *, account_id: str, booking_id: str,
+                            limit: int, cursor: str | None):
+        booking_ref = self._db.collection(BOOKINGS).document(booking_id)
+        booking_snapshot = booking_ref.get()
+        if not booking_snapshot.exists:
+            raise BookingNotFound()
+        booking = booking_snapshot.to_dict() or {}
+        if account_id not in booking.get("participantAccountIds", []):
+            raise BookingNotFound()
+
+        context = {"kind": "clarifications", "bookingId": booking_id, "accountId": account_id}
+        collection = booking_ref.collection("clarificationRequests")
+        query = collection.order_by("createdAt", direction=firestore.Query.ASCENDING)
+        if cursor:
+            document_id = self._decode_cursor(cursor, context)
+            snapshot = collection.document(document_id).get()
+            if not snapshot.exists:
+                raise BookingValidationError({"cursor": ["invalid_cursor"]})
+            query = query.start_after(snapshot)
+        documents = list(query.limit(limit + 1).stream())
+        has_more = len(documents) > limit
+        page = documents[:limit]
+        next_cursor = self._encode_cursor(page[-1].id, context) if has_more and page else None
+        return [
+            _clarification_to_api(snapshot.id, snapshot.to_dict() or {})
+            for snapshot in page
+        ], {"nextCursor": next_cursor, "hasMore": has_more}
+
+    def mutate_booking(self, *, firebase_uid: str, principal: dict, operation: str,
+                       booking_id: str, clarification_id: str | None, key: str,
+                       payload: dict) -> dict:
+        scope = f"booking.{operation}"
+        now = datetime.now(timezone.utc)
+        state, response = self._idempotency.run_atomically(
+            scope=scope,
+            principal=firebase_uid,
+            key=key,
+            payload={"bookingId": booking_id, "clarificationId": clarification_id, **payload},
+            operation=lambda tx: self._mutate_booking_in_transaction(
+                tx,
+                principal=principal,
+                operation=operation,
+                booking_id=booking_id,
+                clarification_id=clarification_id,
+                payload=payload,
+                now=now,
+            ),
+            now=now,
+        )
+        if state is IdempotencyState.PAYLOAD_MISMATCH:
+            raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
+        if state is IdempotencyState.IN_PROGRESS:
+            raise BookingConflict("STATE_CONFLICT")
+        if not isinstance(response, dict):
+            raise RuntimeError("Booking idempotency record has no response")
+        # Older idempotency records stored the public response directly. New
+        # records store the response and event context together so a replay can
+        # return the same API result without sending another push.
+        if "apiResponse" not in response:
+            return BookingMutationResult(response)
+        notification_context = (
+            response.get("notificationContext")
+            if state is IdempotencyState.STARTED
+            else None
+        )
+        return BookingMutationResult(response["apiResponse"], notification_context)
+
+    def _mutate_booking_in_transaction(
+        self,
+        tx,
+        *,
+        principal: dict,
+        operation: str,
+        booking_id: str,
+        clarification_id: str | None,
+        payload: dict,
+        now: datetime,
+    ) -> dict:
+        account_id = principal["accountId"]
+        role = principal["role"]
+        booking_ref = self._db.collection(BOOKINGS).document(booking_id)
+        booking_snapshot = booking_ref.get(transaction=tx)
+        if not booking_snapshot.exists:
+            raise BookingNotFound()
+        booking = booking_snapshot.to_dict() or {}
+        if account_id not in booking.get("participantAccountIds", []):
+            raise BookingNotFound()
+        expected_role = "customer" if account_id == booking.get("customerAccountId") else "provider"
+        if role != expected_role:
+            raise BookingForbidden()
+        if booking.get("version") != payload["expectedVersion"]:
+            raise BookingConflict("VERSION_CONFLICT")
+
+        status = booking.get("status")
+        changes = {}
+        transition_to = None
+        history_metadata = {}
+        result = None
+        clarification_ref = None
+        clarification = None
+
+        if operation == "clarification_create":
+            if role != "provider":
+                raise BookingForbidden()
+            if status != "Pending":
+                raise BookingConflict("STATE_CONFLICT")
+            open_requests = list(
+                booking_ref.collection("clarificationRequests")
+                .where(filter=FieldFilter("status", "==", "Open"))
+                .limit(1)
+                .stream(transaction=tx)
+            )
+            if open_requests:
+                raise BookingConflict("STATE_CONFLICT")
+            media_ids = payload.get("mediaAssetIds", [])
+            self._validate_clarification_media(tx, media_ids, account_id)
+            clarification_ref = booking_ref.collection("clarificationRequests").document()
+            clarification = {
+                "status": "Open",
+                "mediaAssetIds": media_ids,
+                "createdAt": now,
+            }
+            if "text" in payload:
+                clarification["text"] = payload["text"]
+            transition_to = "Clarification"
+            changes["status"] = transition_to
+            if booking.get("firstProviderResponseAt") is None:
+                changes["firstProviderResponseAt"] = now
+
+        elif operation == "clarification_respond":
+            if role != "customer":
+                raise BookingForbidden()
+            if status != "Clarification" or not clarification_id:
+                raise BookingConflict("STATE_CONFLICT")
+            clarification_ref = booking_ref.collection("clarificationRequests").document(clarification_id)
+            clarification_snapshot = clarification_ref.get(transaction=tx)
+            if not clarification_snapshot.exists:
+                raise BookingNotFound()
+            clarification = clarification_snapshot.to_dict() or {}
+            if clarification.get("status") != "Open":
+                raise BookingConflict("STATE_CONFLICT")
+            media_ids = payload.get("mediaAssetIds", [])
+            self._validate_clarification_media(tx, media_ids, account_id)
+            transition_to = "Pending"
+            changes["status"] = transition_to
+
+        elif operation == "reject":
+            if role != "provider":
+                raise BookingForbidden()
+            if status not in {"Pending", "Clarification"}:
+                raise BookingConflict("STATE_CONFLICT")
+            transition_to = "Rejected"
+            changes["status"] = transition_to
+            if booking.get("firstProviderResponseAt") is None:
+                changes["firstProviderResponseAt"] = now
+            history_metadata = {
+                "reasonCode": payload["reasonCode"],
+                **({"details": payload["details"]} if "details" in payload else {}),
+            }
+
+        elif operation == "cancel":
+            may_cancel = (
+                (status in {"Pending", "Clarification"} and role == "customer")
+                or (status == "Accepted" and role in {"customer", "provider"})
+            )
+            if not may_cancel:
+                raise BookingConflict("STATE_CONFLICT")
+            transition_to = "Cancelled"
+            changes["status"] = transition_to
+            cancellation = {
+                "actorAccountId": account_id,
+                "reasonCode": payload["reasonCode"],
+                "cancelledAt": now,
+            }
+            if "details" in payload:
+                cancellation["details"] = payload["details"]
+            changes["cancellationDetails"] = cancellation
+
+        elif operation == "status_transition":
+            if role != "provider":
+                raise BookingForbidden()
+            target = {
+                "onTheWay": "On The Way",
+                "inProgress": "In Progress",
+                "completed": "Completed",
+            }[payload["status"]]
+            allowed_sources = {
+                "On The Way": {"Accepted"},
+                "In Progress": {"Accepted", "On The Way"},
+                "Completed": {"In Progress"},
+            }
+            if status not in allowed_sources[target]:
+                raise BookingConflict("STATE_CONFLICT")
+            transition_to = target
+            changes["status"] = target
+
+        else:
+            raise ValueError(f"Unknown Booking lifecycle operation: {operation}")
+
+        # Validate media before the first transaction write. Text-only commands
+        # work without the external Shared Media dependency.
+        history_ref = self._status_history_ref(booking_ref)
+        changes.update({
+            "version": booking["version"] + 1,
+            "updatedAt": now,
+            "latestActivityAt": now,
+        })
+
+        if operation == "clarification_create":
+            tx.create(clarification_ref, clarification)
+        elif operation == "clarification_respond":
+            response = {
+                "status": "Answered",
+                "responseMediaAssetIds": payload.get("mediaAssetIds", []),
+                "respondedAt": now,
+            }
+            if "text" in payload:
+                response["responseText"] = payload["text"]
+            tx.update(clarification_ref, response)
+            clarification = {**clarification, **response}
+
+        history = {
+            "fromStatus": status,
+            "toStatus": transition_to,
+            "actorAccountId": account_id,
+            "createdAt": now,
+            **history_metadata,
+        }
+        tx.create(history_ref, history)
+        tx.update(booking_ref, changes)
+
+        if operation == "clarification_create":
+            result = _clarification_to_api(clarification_ref.id, clarification)
+        elif operation == "clarification_respond":
+            result = _clarification_to_api(clarification_ref.id, clarification)
+        else:
+            result = _booking_to_api({**booking, **changes})
+        return {
+            "apiResponse": result,
+            "notificationContext": _booking_notification_context(
+                operation=operation,
+                booking=booking,
+                actor_account_id=account_id,
+            ),
+        }
+
+    def _validate_clarification_media(self, tx, media_ids: list[str], account_id: str) -> None:
+        if not media_ids:
+            return
+        if self._media_validator is None:
+            raise BookingDependenciesUnavailable("Booking media validation is unavailable")
+        for media_id in media_ids:
+            if not self._media_validator(tx, media_id, account_id):
+                raise BookingValidationError({"mediaAssetIds": ["ineligible_asset"]})
+
     def negotiate(self, *, firebase_uid: str, principal: dict, operation: str, booking_id: str,
                   record_id: str | None, key: str, payload: dict) -> dict:
         canonical = dict(payload)
@@ -641,6 +897,26 @@ def _booking_to_api(booking: dict) -> dict:
     return result
 
 
+def _booking_notification_context(
+    *, operation: str, booking: dict, actor_account_id: str
+) -> dict | None:
+    event_types = {
+        "clarification_create": "clarificationRequested",
+        "clarification_respond": "clarificationResponded",
+        "reject": "bookingRejected",
+        "cancel": "bookingCancelled",
+        "status_transition": "bookingExecutionStatusChanged",
+    }
+    event_type = event_types.get(operation)
+    if event_type is None:
+        return None
+
+    customer_id = booking["customerAccountId"]
+    provider_id = booking["providerAccountId"]
+    recipient_id = provider_id if actor_account_id == customer_id else customer_id
+    return {"eventType": event_type, "recipientAccountId": recipient_id}
+
+
 def _offer_to_api(offer_id: str, offer: dict, booking: dict) -> dict:
     return {
         "offerId": offer_id,
@@ -662,6 +938,23 @@ def _appointment_to_api(proposal_id: str, proposal: dict, booking: dict) -> dict
         "status": proposal.get("status", "Pending").casefold(),
         "createdAt": _iso(proposal.get("createdAt")),
     }
+
+
+def _clarification_to_api(clarification_id: str, clarification: dict) -> dict:
+    result = {
+        "clarificationId": clarification_id,
+        "mediaAssetIds": clarification.get("mediaAssetIds", []),
+        "status": clarification.get("status", "Open").casefold(),
+        "createdAt": _iso(clarification.get("createdAt")),
+    }
+    if "text" in clarification:
+        result["text"] = clarification["text"]
+    if clarification.get("status") == "Answered":
+        result["responseMediaAssetIds"] = clarification.get("responseMediaAssetIds", [])
+        result["respondedAt"] = _iso(clarification.get("respondedAt"))
+        if "responseText" in clarification:
+            result["responseText"] = clarification["responseText"]
+    return result
 
 
 def _iso(value: datetime) -> str:

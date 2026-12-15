@@ -15,6 +15,9 @@ class AppTextField extends StatefulWidget {
     this.obscureText = false,
     this.keyboardType,
     this.enabled = true,
+    this.readOnly = false,
+    this.minLines = 1,
+    this.maxLines = 1,
     this.semanticLabel,
     this.suffixIcon,
     this.onChanged,
@@ -28,6 +31,9 @@ class AppTextField extends StatefulWidget {
   final bool obscureText;
   final TextInputType? keyboardType;
   final bool enabled;
+  final bool readOnly;
+  final int minLines;
+  final int? maxLines;
   final String? semanticLabel;
   final Widget? suffixIcon;
   final ValueChanged<String>? onChanged;
@@ -56,6 +62,9 @@ class _AppTextFieldState extends State<AppTextField> {
           obscureText: widget.obscureText,
           keyboardType: widget.keyboardType,
           enabled: widget.enabled,
+          readOnly: widget.readOnly,
+          minLines: widget.minLines,
+          maxLines: widget.maxLines,
           onChanged: widget.onChanged,
           textAlign: TextAlign.start,
           textDirection: TextDirection.rtl,

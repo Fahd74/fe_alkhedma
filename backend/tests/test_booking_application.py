@@ -4,6 +4,7 @@ import pytest
 
 from alkhedma_backend.application.booking import (
     BookingValidationError,
+    validate_booking_lifecycle_command,
     validate_booking_create,
     validate_negotiation_command,
 )
@@ -96,3 +97,56 @@ def test_appointment_proposal_command_requires_future_timestamp():
             {"expectedVersion": 3, "appointmentAt": NOW.isoformat().replace("+00:00", "Z")},
             now=NOW,
         )
+
+
+def test_text_only_clarification_commands_are_valid_and_normalize_empty_media_lists():
+    request = validate_booking_lifecycle_command(
+        "clarification_create",
+        {"expectedVersion": 2, "text": "Could you describe the leak?"},
+    )
+    response = validate_booking_lifecycle_command(
+        "clarification_response",
+        {"expectedVersion": 3, "text": "It is under the sink."},
+    )
+
+    assert request == {
+        "expectedVersion": 2,
+        "text": "Could you describe the leak?",
+        "mediaAssetIds": [],
+    }
+    assert response == {
+        "expectedVersion": 3,
+        "text": "It is under the sink.",
+        "mediaAssetIds": [],
+    }
+
+
+@pytest.mark.parametrize(
+    ("kind", "body", "field"),
+    [
+        ("clarification_create", {"expectedVersion": 1}, "body"),
+        ("clarification_create", {"expectedVersion": 1, "text": " "}, "body"),
+        ("clarification_create", {"expectedVersion": 1, "text": "x", "mediaAssetIds": ["a"] * 4}, "mediaAssetIds"),
+        ("clarification_response", {"expectedVersion": 1, "mediaAssetIds": ["a", "b"]}, "mediaAssetIds"),
+        ("reject", {"expectedVersion": 1, "reasonCode": "unknown"}, "reasonCode"),
+        ("reject", {"expectedVersion": 1, "reasonCode": "outsideCoverage", "details": "x"}, "details"),
+        ("cancel", {"expectedVersion": 1, "reasonCode": "other", "details": "x" * 501}, "details"),
+        ("status", {"expectedVersion": 1, "status": "travelling"}, "status"),
+    ],
+)
+def test_booking_lifecycle_command_validation_rejects_invalid_values(kind, body, field):
+    with pytest.raises(BookingValidationError) as error:
+        validate_booking_lifecycle_command(kind, body)
+    assert field in error.value.field_errors
+
+
+def test_rejection_cancellation_and_execution_dtos_follow_openapi_enums():
+    assert validate_booking_lifecycle_command(
+        "reject", {"expectedVersion": 2, "reasonCode": "other", "details": "Outside the service scope."}
+    ) == {"expectedVersion": 2, "reasonCode": "other", "details": "Outside the service scope."}
+    assert validate_booking_lifecycle_command(
+        "cancel", {"expectedVersion": 3, "reasonCode": "noLongerNeedService"}
+    ) == {"expectedVersion": 3, "reasonCode": "noLongerNeedService"}
+    assert validate_booking_lifecycle_command(
+        "status", {"expectedVersion": 4, "status": "inProgress"}
+    ) == {"expectedVersion": 4, "status": "inProgress"}

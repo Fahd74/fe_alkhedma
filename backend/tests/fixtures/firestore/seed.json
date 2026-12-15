@@ -39,7 +39,7 @@
         "providerName": "Test Provider",
         "nameSearchPrefixes": ["t", "te", "tes", "test", "test ", "test p", "test pr", "test pro", "test prov", "test provi", "test provid", "test provide", "test provider"],
         "startingPricePiastres": 30000,
-        "averageRating": 0,
+        "averageRating": null,
         "reviewCount": 0,
         "hasReviews": false
       }
