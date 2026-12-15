@@ -121,7 +121,7 @@ No production readiness, SLA, or long-term free-tier suitability is claimed by t
 | Free-tier/privacy/reliability conclusion | Partial — single-run live evidence | Dashboard plan, add-ons, spend cap, region, bucket privacy, limits, policies, and usage were verified and remain in the ignored local evidence copy. One live run proved the listed access and cleanup behavior; it does not establish long-term reliability or production readiness. |
 | Local unit tests | Passed | From `backend`, `python -B -m unittest discover -s tests -p test_supabase_storage_poc.py` — 14 passed with Python 3.12.11. |
 | Python syntax and diff checks | Passed | `python -B -c "import ast, pathlib; paths=['backend/tools/supabase_storage_poc.py','backend/tests/test_supabase_storage_poc.py']; [ast.parse(pathlib.Path(p).read_text(encoding='utf-8'), filename=p) for p in paths]; print('Python syntax: OK')"` and `git diff --check` both passed. |
-| Live PoC run | Passed — 15 Dec 2026 | `python .\tools\supabase_storage_poc.py` from `backend`, after setting `SSL_CERT_FILE` to the installed Certifi CA bundle. JSON outcome `passed`; upload, checksum, access-denial, expiry, and cleanup checks all passed. |
+| Live PoC run | Passed — 15 Dec 2026 | Fahd ran `python .\tools\supabase_storage_poc.py` from `backend` in PowerShell with `SSL_CERT_FILE` set to the installed Certifi CA bundle. The reported JSON outcome was `passed`; upload, checksum, access-denial, expiry, and cleanup checks all passed. |
 
 ### Current source references
 
