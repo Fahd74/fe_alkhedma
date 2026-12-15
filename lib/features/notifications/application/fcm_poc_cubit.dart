@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fcm_permission_policy.dart';
+import '../../../core/firebase/firebase_configuration.dart';
 
 class FcmPocState {
   const FcmPocState({
@@ -79,15 +79,6 @@ class FcmPocCubit extends Cubit<FcmPocState> {
       super(const FcmPocState());
 
   static const _permissionRequestedKey = 'fcm_permission_prompt_requested';
-  static const _firebaseApiKey = String.fromEnvironment('FIREBASE_API_KEY');
-  static const _firebaseAppId = String.fromEnvironment('FIREBASE_APP_ID');
-  static const _firebaseProjectId = String.fromEnvironment(
-    'FIREBASE_PROJECT_ID',
-  );
-  static const _firebaseMessagingSenderId = String.fromEnvironment(
-    'FIREBASE_MESSAGING_SENDER_ID',
-  );
-
   FirebaseMessaging? _messaging;
   SharedPreferences? _preferences;
   StreamSubscription<RemoteMessage>? _messageSubscription;
@@ -95,16 +86,13 @@ class FcmPocCubit extends Cubit<FcmPocState> {
 
   Future<void> initialize() async {
     emit(state.copyWith(isLoading: true, clearError: true));
-    final options = _firebaseOptions;
-    if (options == null) {
+    if (FirebaseConfiguration.options == null) {
       emit(state.copyWith(isLoading: false, isConfigured: false));
       return;
     }
 
     try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(options: options);
-      }
+      await FirebaseConfiguration.initialize();
       _messaging ??= FirebaseMessaging.instance;
       _preferences ??= await SharedPreferences.getInstance();
       await _refreshState();
@@ -191,21 +179,6 @@ class FcmPocCubit extends Cubit<FcmPocState> {
     _tokenSubscription ??= _messaging!.onTokenRefresh.listen((token) {
       emit(state.copyWith(token: token));
     });
-  }
-
-  static FirebaseOptions? get _firebaseOptions {
-    if (_firebaseApiKey.isEmpty ||
-        _firebaseAppId.isEmpty ||
-        _firebaseProjectId.isEmpty ||
-        _firebaseMessagingSenderId.isEmpty) {
-      return null;
-    }
-    return const FirebaseOptions(
-      apiKey: _firebaseApiKey,
-      appId: _firebaseAppId,
-      projectId: _firebaseProjectId,
-      messagingSenderId: _firebaseMessagingSenderId,
-    );
   }
 
   @override

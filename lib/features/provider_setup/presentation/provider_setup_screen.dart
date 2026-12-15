@@ -7,7 +7,6 @@ import '../../../core/config/app_config.dart';
 import '../../../core/config/reference_catalogue.dart';
 import '../../../core/di/injection_container.dart';
 import '../../../core/network/api_client.dart';
-import '../../../core/network/auth_token_interceptor.dart';
 import '../../../core/tokens/app_colors.dart';
 import '../../../core/tokens/app_dimensions.dart';
 import '../../../core/tokens/app_radius.dart';
@@ -58,12 +57,7 @@ class _ProviderSetupRouteState extends State<ProviderSetupRoute> {
             ),
           );
         }
-        final client = sl.isRegistered<ApiClient>()
-            ? sl<ApiClient>()
-            : ApiClient(
-                baseUrl: config.apiBaseUrl,
-                authInterceptor: const AuthTokenInterceptor(),
-              );
+        final client = sl<ApiClient>();
         final repository = ApiProviderSetupRepository(
           remote: ApiProviderSetupDataSource(client),
           catalogue: catalogue,
