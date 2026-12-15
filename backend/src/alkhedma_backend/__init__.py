@@ -5,6 +5,7 @@ from flask import Flask
 from alkhedma_backend.api.accounts import accounts_blueprint
 from alkhedma_backend.api.authentication import auth_blueprint
 from alkhedma_backend.api.bookings import booking_blueprint
+from alkhedma_backend.api.chat import chat_blueprint
 from alkhedma_backend.api.discovery import discovery_blueprint
 from alkhedma_backend.api.health import health_blueprint
 from alkhedma_backend.api.notifications import notifications_blueprint
@@ -18,6 +19,7 @@ from alkhedma_backend.application.authentication import (
 from alkhedma_backend.application.notifications import NotificationService
 from alkhedma_backend.application.provider_management import ProviderManagementService
 from alkhedma_backend.application.booking import BookingService
+from alkhedma_backend.application.chat import ChatService
 from alkhedma_backend.application.discovery import DiscoveryService
 from alkhedma_backend.config import Config
 from alkhedma_backend.infrastructure.email import BrevoEmailProvider
@@ -30,6 +32,7 @@ from alkhedma_backend.modules.authentication.firestore_idempotency import Firest
 from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
 from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
+from alkhedma_backend.modules.chat.firestore_chat import FirestoreChatRepository
 from alkhedma_backend.modules.discovery.cursor import DiscoveryCursorCodec
 from alkhedma_backend.modules.discovery.firestore_store import FirestoreDiscoveryStore
 from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAccessService
@@ -50,6 +53,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     app.register_blueprint(health_blueprint)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(booking_blueprint)
+    app.register_blueprint(chat_blueprint)
     app.register_blueprint(discovery_blueprint)
     app.register_blueprint(accounts_blueprint)
     app.register_blueprint(provider_management_blueprint)
@@ -57,6 +61,7 @@ def create_app(config: type[Config] = Config) -> Flask:
     _configure_authentication(app)
     _configure_booking(app)
     _configure_accounts(app)
+    _configure_chat(app)
     _configure_provider_management(app)
     _configure_discovery(app)
     _configure_notifications(app)
@@ -178,6 +183,29 @@ def _configure_accounts(app: Flask) -> None:
         app.logger.warning("account_profile_dependencies_unavailable")
         app.extensions["identity_access_service"] = None
         app.extensions["account_profile_service"] = None
+
+
+def _configure_chat(app: Flask) -> None:
+    chat_service = app.config.get("CHAT_SERVICE")
+    if chat_service is not None:
+        app.extensions["chat_service"] = chat_service
+        return
+
+    pepper = app.config.get("IDEMPOTENCY_KEY_PEPPER")
+    if app.extensions.get("identity_access_service") is None or not pepper:
+        app.extensions["chat_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
+        idempotency = FirestoreIdempotencyStore(db, pepper)
+        app.extensions["chat_service"] = ChatService(
+            FirestoreChatRepository(db, idempotency),
+            logger=app.logger,
+        )
+    except Exception:
+        app.logger.warning("chat_dependencies_unavailable")
+        app.extensions["chat_service"] = None
 
 
 def _configure_provider_management(app: Flask) -> None:

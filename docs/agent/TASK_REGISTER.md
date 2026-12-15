@@ -42,7 +42,7 @@
 | `BE-BOOK-01` | Backend Capability | Booking creation, initial offer and booking read APIs | Fares | L | 2026-12-14 | SH-BE-01, SH-DB-01, SH-API-01 | Not Started | 5 |
 | `BE-BOOK-02` | Backend Capability | Booking negotiation and acceptance APIs | Fares | L | 2026-12-15 | BE-BOOK-01 | Not Started | 5 |
 | `BE-BOOK-03` | Backend Capability | Booking clarification, cancellation and lifecycle transitions | Fares | L | 2026-12-16 | BE-BOOK-02 | Not Started | 5 |
-| `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Not Started | 3 |
+| `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-REV-01` | Backend Capability | Reviews and Provider replies APIs | Fares | M | 2026-12-17 | BE-BOOK-03, SH-API-01 | Not Started | 3 |
 | `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
@@ -594,6 +594,7 @@ High: Codex can automate state-transition matrix and API tests.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-BOOK-02, SH-SEC-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (15 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-CHAT-01-chat-message-send` — `POST` and `GET /api/v1/bookings/{bookingId}/chat/messages` are implemented against the frozen `MessageCreate`/`Message`/`listChatMessagesResponse` contracts with participant-only access, Booking-status revalidation inside the transaction, message creation plus `latestActivityAt` atomicity, Idempotency-Key replay, and signed cursor pagination. The `bookingChats` catalogue section is complete. Agent-executable evidence: 21 Chat API tests, 15 Chat Emulator tests, 274 passed in the Emulator-backed Backend suite, and a Security Rules suite of 11 passed / 0 failed. The authorized Security Rules change splits the `bookingChats/{bookingId}/messages` rule into `allow get` (keeping the `isSafeMessage` projection guard) plus `allow list` authorized by participant identity and Booking state, so the approved participant realtime listener path works; the message shape stays enforced on `get` and by the Backend writer. Deployed-index confirmation and physical-device listener behavior are Not Verified. Evidence: `docs/evidence/chat/BE-CHAT-01-verification-2026-12-15.md`. Owner acceptance is pending.
 **Start gate:** After Booking acceptance and Security Rules gate
 
 **Deliverable**
@@ -609,6 +610,8 @@ Chat is writable only after Accepted and read-only after booking closure; only p
 Positive/negative rules and API tests cover non-participant, pre-acceptance, closed booking and message-length limit.
 
 Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for the BookingChat aggregate and messages implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Evidence:** [15 Dec verification](../evidence/chat/BE-CHAT-01-verification-2026-12-15.md); Chat catalogue section in [SH-DB-01 field catalogue](../database/SH-DB-01-field-catalogue.md#be-chat-01--chat-fields-implemented); query row in [SH-DB-01 query/index mapping](../database/SH-DB-01-query-index-mapping.md).
 
 **Codex support**
 
