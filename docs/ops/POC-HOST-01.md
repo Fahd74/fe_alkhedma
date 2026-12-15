@@ -132,19 +132,6 @@ On 2026-12-10, Render's Dashboard showed the Hobby workspace and no card on file
 - `GET /health` was verified over public HTTPS as HTTP 200 with `{"status":"ok"}` and the latency results above. The WSGI server log confirms the app started; the error log was empty at inspection.
 - The PoC did not use `backend/env`, store any application secrets on PythonAnywhere, or add a database, separate worker, scheduled task, paid plan, payment method, or Firebase Billing dependency.
 
-## Firebase, Brevo, and Supabase integration test readiness — 2026-12-15
-
-This check reviewed the deployed app's repository implementation and current public health endpoint. The PythonAnywhere dashboard environment settings were not accessible in this check; the setup record above says no application secrets were added, so current provider credentials are not evidenced. No email, push notification, Firestore business operation, or storage upload/download was attempted. `backend/env` was not opened or used.
-
-| Service / operation | Existing Backend support | Live result and blocker |
-| --- | --- | --- |
-| Firebase Auth / Firestore | Firebase Admin identity and Firestore adapters, plus Auth and protected API routes, are present. | **Not Run.** A dedicated Spark test project, server-side Firebase credentials, and test identity/token were not available to this check. |
-| Brevo OTP | A Brevo adapter, OTP API, and `backend/tools/brevo_email_poc.py` exist. The PoC tool expects `BREVO_API_KEY`, `BREVO_SENDER_EMAIL`, and `POC_TEST_RECIPIENT`; the application OTP service also requires `OTP_HMAC_PEPPER`. | **Not Run.** Current PythonAnywhere settings and an authorized test recipient could not be verified. No OTP email was sent. |
-| FCM push | The server-side FCM adapter and notification service exist. The repository has no current business-route call site for `notify_business_event`, and no test-device token was available. | **Not Run.** No safe live event path or owned test-device token was available. No push was sent. |
-| Supabase Storage | No Supabase storage adapter, runtime media route, or SDK dependency was found in the Backend source. OpenAPI inventory entries do not provide a runnable implementation. | **Not testable with the current Backend.** Upload/download and access-denial checks require the approved storage implementation and test setup. |
-
-The public HTTPS `GET /health` check returned HTTP 200 with `{"status":"ok"}` during this readiness check; it proves host health only. A local attempt to run the focused adapter tests with `python -m pytest tests/test_authentication_api.py tests/test_authentication_email.py tests/test_brevo_email_poc.py tests/test_firebase_identity.py tests/test_fcm_adapter.py tests/test_notifications_service.py -q` was **Blocked** because the available Windows Python 3.15.3 environment has no `pytest` module. The checked-in adapter tests are mocked unit tests and would not prove live provider behavior.
-
 ## Result and recommendation
 
 **Status: Verified — Evidence Available for the hosting PoC.** PythonAnywhere Free is a usable no-charge host for this health-check PoC, and the prior Render Dashboard route remains blocked because it requested card details. Keep PythonAnywhere Free as a test/demo option only: it expires monthly, permits one web worker, and restricts outbound internet to an allowlist. The probe establishes network reachability only; Firebase, Brevo, and Supabase authentication and end-to-end provider operations remain untested. This evidence does not establish production readiness or an SLA. No paid plan, payment method, or Firebase billing was enabled.
