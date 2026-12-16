@@ -76,11 +76,9 @@ Provider verification/approval is not part of MVP. Do not confuse the mandatory 
 - Confirm password equality in the UI; do not treat confirmation as a separate credential or persist it.
 - Do not log, cache or place passwords in local application tables, analytics or crash reports.
 
-### 2.6 Sign-in failure delays
+### 2.6 Firebase-managed sign-in protection
 
-The SRS requires progressive delays after five failed sign-in attempts within a 15-minute window: 1 minute, then 5 minutes, then 15 minutes. Fifteen minutes is the recurring maximum until a successful sign-in resets the level; no permanent account lock is used.
-
-The client should render any authoritative retry/temporarily-delayed response clearly and prevent misleading rapid repeated interaction. Do not enforce this policy only in local UI state. The exact enforcement mechanism must remain aligned with Firebase Auth and the Backend design; do not invent a client-only mechanism or silently change the approved delay sequence.
+Email/password sign-in remains a direct Firebase Authentication client SDK operation. Firebase manages abuse throttling and any temporary rejection/retry guidance; the MVP promises no fixed attempt threshold, time window, progressive-delay sequence, or permanent-lockout policy. Render Firebase Auth errors clearly and do not introduce a UI-only security timer or parallel Backend sign-in counter. App Check is not an MVP requirement.
 
 ## 3. Approved OTP policy
 
@@ -239,7 +237,7 @@ Do not copy Owner/status into this context. The Task Board controls allocation a
 - Final request/response DTOs, validation/error codes, API examples and generated OpenAPI must be frozen through SH-API-01.
 - Exact Firebase Auth ↔ UserAccount synchronization, registration/verification order, partial-failure compensation and retry recovery remain open.
 - Brevo sender/domain, delivery reliability and free-tier suitability require POC-EMAIL-01; the provider is a candidate, not verified infrastructure.
-- Confirm how the SRS progressive sign-in delay is enforced alongside client-SDK Firebase sign-in. Do not weaken it or invent a UI-only implementation.
+- Preserve Firebase-managed sign-in protection and display its responses; do not implement a separate fixed delay policy.
 - Confirm session restoration/refresh and the protected-route behavior against the shared Identity & Access contract.
 - No account deletion workflow or email-change workflow is included in MVP.
 

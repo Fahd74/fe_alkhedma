@@ -119,6 +119,19 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 
 **Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task. Apply the resolved 14 Dec 2026 Project Owner decision above for distributed field-catalogue completion and SH-DB-01 closure.
 
+### TECH-03 — Firebase sign-in protection and notification technical records
+
+**Resolved Project Owner decision — 16 December 2026:**
+
+- **Approval source:** Fahd's explicit written instruction in the Codex task conversation on 16 Dec 2026.
+- **Sign-in:** Keep email/password sign-in directly on the Firebase Authentication client SDK. Rely on Firebase-managed abuse protection and provider responses; remove the fixed five-attempt/15-minute and 1/5/15-minute delay promise. The client displays Firebase responses and does not implement a UI-only security timer. App Check remains optional technical evaluation, not an MVP requirement or acceptance dependency.
+- **Notification send logs:** Use Firestore path `notificationSendLogs/{sendLogId}` for technical `Attempted`/`Sent`/`Failed` records. There is no automatic 30-day deletion, TTL policy, scheduled cleanup, worker, or retry. No fixed retention duration is defined. Keep logged fields minimal and monitor usage within Firebase Spark.
+- **Installation identity:** Generate a random UUID v4 once per app installation, persist it locally independently of account identity, and send it as `deviceId` to the existing `PUT`/`DELETE /api/v1/devices/{deviceId}` contract. Reuse it for token refresh and across logout/login; logout deactivates the registration while retaining the local installation ID.
+- **Boundary:** Firebase Auth stays client-SDK based; protected Flask authorization, OTP flows, post-commit best-effort FCM, invalid-token deactivation, and the no-Queue/Outbox/Worker/scheduled-retry constraint remain unchanged. This decision does not claim that implementation or external Firebase/FCM behavior is verified.
+- **Related WBS:** `BE-AUTH-01` (Owner: Ramez), `BE-NOTIF-01` (Owner: Ramez), and `FL-NOTIF-01` (Owner: Alaa).
+
+**Implementation follow-up:** The current BE-NOTIF-01 implementation writes `retentionExpiresAt = attemptedAt + 30 days`, but no TTL policy or cleanup worker is configured. Remove that obsolete expiry field in the task implementation; the decision itself defines no automatic deletion behavior.
+
 ## 4. OPEN — security implementation and validation
 
 ### SEC-01 — Executable Firestore Security Rules and authorization evidence
@@ -275,9 +288,13 @@ The repository has since been connected as `Fahd74/fe_alkhedma`, default branch 
 
 - Related WBS: `SH-BE-01` (Owner: Fahd).
 - Required task deliverable includes a verified repository baseline and runnable Flask Modular Monolith skeleton.
-- Acceptance includes documented repository URL/default branch/branch-PR convention; Flutter/Backend workspace layout; root `.gitignore`; `.env.example`; `AGENTS.md`; runnable Backend health endpoint; environment-based secret handling; pytest setup/smoke test; no committed privileged credential.
+- Acceptance includes documented repository URL/default branch/branch-PR convention; Flutter/Backend workspace layout; root `.gitignore`; `backend/.env.example`; `AGENTS.md`; runnable Backend health endpoint; environment-based secret handling; pytest setup/smoke test; no committed privileged credential.
 - Inspect the current GitHub tree and working environment, then compare against the entire WBS acceptance criteria.
 - Do not mark SH-BE-01 complete based on the Agent Context files or repository connection alone.
+
+### Team Leader decision — backend environment example path (15 Dec 2026)
+
+Fahd74 directed that the backend environment template live at `backend/.env.example`. The SH-BE-01 acceptance record names that path; README setup instructions and the tracked template location follow it. The template contains placeholders only; the local `backend/.env` remains ignored and is not included.
 
 ## 9. SRS document-control note
 
@@ -294,12 +311,12 @@ Architecture v1.0.1 and the Handoff record SRS v2.1 as the current MVP requireme
 | PR | [#22 — Merge branche](https://github.com/Fahd74/fe_alkhedma/pull/22) — merged 13 December 2026. |
 | WBS mapping | `SH-FL-01` — Flutter application foundation (Human Owner: Omnia). |
 | Mapping basis | Fahd explicitly confirmed that the PR represents merging Flutter changes and setup for `SH-FL-01`. |
-| Contribution interpretation | Partial Flutter foundation integration/setup evidence. The PR merge alone does not prove that the complete project structure, routing, dependency injection, BLoC/Cubit conventions, Arabic RTL shell, environment configuration, Android build, analyzer, emulator launch and smoke-test criteria are all satisfied. |
-| Task status | `In Progress — partial Flutter changes/setup merged; Owner acceptance pending`. Do not mark `SH-FL-01` Accepted by Human Owner based only on PR #22. |
-| Remaining evidence | Verify the complete SH-FL-01 deliverable and acceptance criteria; record actual `flutter analyze`, Android build/launch and base smoke-test results; obtain Omnia's final Owner handoff/acceptance under the approved acceptance rule. |
-| Governance note | PR #22 was authored by Fahd; the approved Team Leader author exception removes the requirement for another reviewer on Fahd-authored PRs, but does not waive task evidence, tests, Owner acceptance or quality gates. |
+| Contribution interpretation | PR #22 supplied the Flutter foundation integration/setup. Fahd, as Team Leader, subsequently confirmed that `flutter analyze`, Android build/launch, and the foundation smoke check were completed manually and succeeded without errors. Exact counts/results were not recorded. |
+| Task status | `Accepted by Team Leader (Fahd) — manual verification reported successful with no errors` (15 Dec 2026). Omnia remains the registered WBS Owner. |
+| Remaining evidence | No further evidence was reported as outstanding for the Flutter foundation handoff. Exact numerical results were not recorded. |
+| Governance note | PR #22 was authored by Fahd, so no separate PR reviewer was required. The Team Leader's recorded acceptance is based on the manual checks stated above; it does not waive other dependencies or gates for downstream tasks. |
 
-This PR mapping is traceability only. It does not change any dependency/gate status and does not imply that downstream Flutter tasks may skip their own start gates.
+This record reflects the Team Leader's 15 Dec 2026 confirmation of successful manual checks and acceptance of the foundation handoff. Downstream Flutter tasks must still satisfy their other recorded dependencies and start gates.
 
 ## 11. Update protocol
 
@@ -336,3 +353,4 @@ Last reconciled against the above source snapshot: 08 December 2026. Recheck liv
 - Agents must execute relevant tests/checks they can actually run. CI/CD, external E2E systems, physical/manual checks, provider dashboards, and other checks unavailable to the Agent are not mandatory Agent-handoff blockers. Record them honestly as Not Run/Blocked/Skipped and disclose limitations; never report them as passed.
 - Task Owner final handoff is a delivery declaration, not a peer-review gate. The Team Leader PR review remains the only required peer review for non-Team-Leader-authored PRs.
 - This decision changes Agent workflow approval and handoff policy only. It does not amend SRS, product requirements, or technical behavior, and it does not permit claims of external integration or release readiness without evidence.
+

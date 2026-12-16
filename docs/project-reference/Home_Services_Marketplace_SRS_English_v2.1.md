@@ -13,7 +13,7 @@
 | **Date**        | 1 December 2026                                                                  |
 | **Status**      | Updated issue incorporating approved MVP changes; final document review pending. |
 
-This updated issue specifies the Home Services Marketplace requirements within the MVP scope and incorporates the latest Project Owner-approved changes through 1 December 2026. It is the unified reference for design, implementation and testing; production-only targets are clearly separated from MVP acceptance requirements.
+This updated issue specifies the Home Services Marketplace requirements within the MVP scope and incorporates the latest Project Owner-approved changes through 1 December 2026. The Project Owner decision addendum approved on 16 December 2026, recorded in `docs/agent/OPEN_DECISIONS.md` (TECH-03), clarifies the Firebase sign-in abuse-protection requirement in §3.2 and FR-AUTH-009; final document review remains pending.
 
 ## Document Control
 
@@ -134,9 +134,9 @@ There is no Admin role or administration dashboard in the MVP. Each account has 
 | **Account role**       | Customer or Service Provider only; fixed after account creation.                                    |
 | **Password**           | Minimum 8 characters; supports at least 64 characters; no mandatory composition rules.              |
 
-## 3.2 Failed Sign-in Rate Limiting
+## 3.2 Sign-in Abuse Protection
 
-After 5 failed sign-in attempts within a 15-minute window, progressive delays apply: 1 minute, then 5 minutes when the threshold is breached again, then 15 minutes. Fifteen minutes is the recurring maximum until a successful sign-in resets the level. No permanent account lock is used.
+Email/password sign-in is performed directly through the Firebase Authentication client SDK. Firebase-managed protections govern abuse throttling and any temporary rejection or retry guidance returned by the service. The MVP does not guarantee a fixed failed-attempt threshold, time window, progressive-delay sequence, or permanent-lockout policy. The client shall display the Firebase Auth result and shall not substitute a UI-only timer for service-side protection. App Check is not an MVP sign-in requirement.
 
 ## 3.3 Profile Picture and Account Details
 
@@ -620,7 +620,7 @@ The identifiers below support requirement traceability through design, implement
 | FR-AUTH-006        | The system shall support password recovery using a numeric OTP sent to the registered email address.                                                                                                                                                                | In Scope       |
 | FR-AUTH-007        | The system shall not require phone-number OTP verification; the optional phone number shall remain private from other users.                                                                                                                                        | In Scope       |
 | FR-AUTH-008        | The system shall support passwords of at least 8 characters and at least 64 characters in maximum supported length, without mandatory character-composition rules.                                                                                                  | In Scope       |
-| FR-AUTH-009        | After 5 failed sign-in attempts within 15 minutes, the system shall apply progressive delays of 1 minute, then 5 minutes, then 15 minutes. Fifteen minutes is the recurring maximum until a successful sign-in resets the level; no permanent account lock is used. | In Scope       |
+| FR-AUTH-009        | The application shall perform email/password sign-in through the Firebase Authentication client SDK and rely on Firebase-managed abuse protections. The application shall not promise a fixed failed-attempt threshold, time window, progressive-delay sequence, or permanent-lockout policy, and shall display service responses without replacing service-side protection with a UI-only timer. | In Scope       |
 | FR-AUTH-010        | The registered email address shall be fixed. Other editable account details may be updated at any time, subject to field permissions.                                                                                                                               | In Scope       |
 
 ### Profiles and Addresses

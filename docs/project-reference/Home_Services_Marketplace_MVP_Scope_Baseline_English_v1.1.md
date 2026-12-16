@@ -13,7 +13,7 @@
 | **Date**        | 1 December 2026                                                                                             |
 | **Status**      | Updated issue incorporating the latest Project Owner-approved scope changes; final document review pending. |
 
-This updated baseline consolidates the Project Owner decisions through 1 December 2026, including the latest MVP image limits, Production-only backup/recovery targets, and fixed no-billing and server-side credential constraints. It is the scope reference for implementation planning and acceptance.
+This updated baseline consolidates the Project Owner decisions through 1 December 2026, including the latest MVP image limits, Production-only backup/recovery targets, and fixed no-billing and server-side credential constraints. The Project Owner decision addendum approved on 16 December 2026, recorded in `docs/agent/OPEN_DECISIONS.md` (TECH-03), clarifies the Firebase sign-in abuse-protection scope in §3.2; final document review remains pending.
 
 ## Document Control
 
@@ -131,9 +131,9 @@ There is no Admin role or administration dashboard in the MVP. Each account has 
 | **Account role**       | Customer or Service Provider only; fixed after account creation.                                    |
 | **Password**           | Minimum 8 characters; supports at least 64 characters; no mandatory composition rules.              |
 
-## 3.2 Failed Sign-in Rate Limiting
+## 3.2 Sign-in Abuse Protection
 
-After 5 failed sign-in attempts within a 15-minute window, progressive delays apply: 1 minute, then 5 minutes when the threshold is breached again, then 15 minutes. Fifteen minutes is the recurring maximum until a successful sign-in resets the level. No permanent account lock is used.
+Email/password sign-in is performed directly through the Firebase Authentication client SDK. Firebase-managed protections govern abuse throttling and any temporary rejection or retry guidance returned by the service. The MVP does not guarantee a fixed failed-attempt threshold, time window, progressive-delay sequence, or permanent-lockout policy. The client displays the Firebase Auth result and does not substitute a UI-only timer for service-side protection. App Check is not an MVP sign-in requirement.
 
 ## 3.3 Profile Picture and Account Details
 
