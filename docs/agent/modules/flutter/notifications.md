@@ -70,6 +70,8 @@ The exact visual copy, timing within post-login onboarding and platform-specific
 
 ### 4.1 Registration and update
 
+- Generate a random UUID v4 once per app installation and persist it in local app storage independently of the signed-in account. Reuse it as `deviceId` in the existing `PUT /api/v1/devices/{deviceId}` and `DELETE /api/v1/devices/{deviceId}` contract.
+- Keep the installation ID across logout/login and FCM token refresh. Do not generate a new ID for each account session or token rotation.
 - Flutter obtains the FCM token through the client SDK.
 - Register/update the token for the currently authenticated installation/account through the Backend device-registration contract.
 - Keep token operations tied to the authenticated user's own device registration; never submit an arbitrary account ID as the token owner.
@@ -85,7 +87,7 @@ Architecture v1.0.1 defines:
 - Login reactivates/updates the current device registration.
 - Logout deactivates the current device registration.
 
-Flutter must invoke the approved Backend behavior at the right session boundary. The exact request path, method, device identifier model and response DTO are not frozen by this context; follow SH-API-01 and BE-NOTIF-01 rather than inventing them.
+Flutter invokes `DELETE /api/v1/devices/{deviceId}` to deactivate the current registration on logout and uses the same persisted installation ID for the next authenticated registration. The device ID is not an authentication credential; Backend authorization still binds registration operations to the verified caller.
 
 Do not allow a token registered under one account to remain usable as an active registration for another account without the Backend's ownership/session checks.
 
@@ -138,6 +140,7 @@ These are Backend responsibilities. Flutter should handle OS permission/token st
 - Do not persist a local notification center or notification-event inbox.
 - Device token registration requires the authenticated account/device boundary defined by Backend.
 - On logout, deactivate the current device registration through the approved Backend flow and immediately isolate the previous session.
+- Retain the locally persisted installation UUID across logout; it contains no account identity or authentication secret.
 - Do not store server credentials in local storage, Drift or the app package.
 - Keep raw token values out of analytics, logs, screenshots and diagnostic messages where not required.
 - Do not put private Booking data into local notification payload caches.

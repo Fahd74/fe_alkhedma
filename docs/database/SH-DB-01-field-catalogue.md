@@ -80,7 +80,7 @@ Architecture §18.8 requires exact field definitions, types, required/optional/n
 - Chat: `bookingChats` and `bookingChats/{bookingId}/messages` — `BE-CHAT-01` (Owner: Ramez). **Section completed above**; the aggregate-root field set stays flagged as open.
 - Reviews: `reviews` and `providerRatingSummaries` — `BE-REV-01` (Owner: Fares).
 - Media: `mediaAssets` — `BE-MEDIA-01` (Owner: Amir).
-- Device registration and notification send-log: `deviceRegistrations` and the approved physical send-log path — `BE-NOTIF-01` (Owner: Ramez); record the physical path only when its decision is resolved.
+- Device registration and notification send-log: `deviceRegistrations/{deviceId}` and `notificationSendLogs/{sendLogId}` — `BE-NOTIF-01` (Owner: Ramez). The send-log path is approved; automatic 30-day deletion/TTL is not. Remove the legacy `retentionExpiresAt` field from the implementation before treating this catalogue section as complete.
 
 Do not treat this inventory as approval to implement undocumented fields. The owning Backend capability must agree on its document schema and API contract before adding a writer. Under the approved Project Owner decision, each listed Backend task Owner contributes its catalogue section as part of that task's handoff. SH-DB-01 closure is based on completion of those assigned sections plus its other acceptance evidence; separate catalogue acceptance from Amir is not required. Amir remains the registered SH-DB-01 WBS Owner.
 
