@@ -2,8 +2,6 @@
 
 import os
 import uuid
-from datetime import timedelta
-
 import pytest
 import firebase_admin
 from firebase_admin import credentials, firestore
@@ -94,7 +92,7 @@ def test_device_registration_lifecycle_and_ownership_are_atomic_in_emulator():
         firebase_admin.delete_app(app)
 
 
-def test_send_log_records_attempted_sent_and_failed_with_retention_in_emulator():
+def test_send_log_records_attempted_sent_and_failed_without_expiry_in_emulator():
     app, db = _client()
     store = FirestoreNotificationSendLogStore(db)
     device_id = f"device-test-{uuid.uuid4().hex}"
@@ -115,7 +113,7 @@ def test_send_log_records_attempted_sent_and_failed_with_retention_in_emulator()
         assert data["completedAt"] is None
         assert data["failureCategory"] is None
         assert data["providerMessageId"] is None
-        assert data["retentionExpiresAt"] - data["attemptedAt"] == timedelta(days=30)
+        assert "retentionExpiresAt" not in data
 
         store.mark_sent(sent_id, "provider-message-1")
         sent = db.collection(FirestoreNotificationSendLogStore.COLLECTION).document(sent_id).get().to_dict()

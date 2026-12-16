@@ -130,7 +130,7 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 - **Boundary:** Firebase Auth stays client-SDK based; protected Flask authorization, OTP flows, post-commit best-effort FCM, invalid-token deactivation, and the no-Queue/Outbox/Worker/scheduled-retry constraint remain unchanged. This decision does not claim that implementation or external Firebase/FCM behavior is verified.
 - **Related WBS:** `BE-AUTH-01` (Owner: Ramez), `BE-NOTIF-01` (Owner: Ramez), and `FL-NOTIF-01` (Owner: Alaa).
 
-**Implementation follow-up:** The current BE-NOTIF-01 implementation writes `retentionExpiresAt = attemptedAt + 30 days`, but no TTL policy or cleanup worker is configured. Remove that obsolete expiry field in the task implementation; the decision itself defines no automatic deletion behavior.
+**Implementation follow-up (16 Dec 2026):** The BE-NOTIF-01 follow-up removes the legacy `retentionExpiresAt` field. Focused unit/API/business tests (39) and Firestore Emulator persistence tests (2) passed. No automatic deletion, TTL, or fixed retention was introduced. Physical FCM delivery remains Not Verified; see `docs/evidence/notifications/BE-NOTIF-01-policy-fix-2026-12-16.md`.
 
 ## 4. OPEN — security implementation and validation
 

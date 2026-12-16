@@ -234,7 +234,7 @@ The Task Board assigns `POC-FCM-01` as an independent technical spike and `BE-NO
 - Final DeviceRegistration fields, token update/rotation details, and query/index design: **Open** where not settled by the accepted database mapping. Installation identity and send-log path are approved.
 - Final event enum and exhaustive event-to-recipient matrix: align with SRS and complete contract; do not infer from UI navigation.
 - FCM provider-specific error classification and safe diagnostic fields: implementation/testing detail.
-- The send-log path and absence of automatic deletion are approved; implementation must remove the legacy `retentionExpiresAt` field. Continue to minimize diagnostic fields and monitor Spark usage.
+- The send-log path and absence of automatic deletion are approved; the BE-NOTIF-01 follow-up removes the legacy `retentionExpiresAt` field. Keep a regression assertion against the obsolete field, minimize diagnostic fields, and monitor Spark usage.
 - No queue/outbox/worker/scheduled retry is a locked MVP constraint, not an open design option.
 
 ## 12. Change traceability

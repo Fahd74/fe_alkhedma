@@ -6,6 +6,8 @@
 **Context:** Post-acceptance review follow-up on the merged BE-NOTIF-01 PR (#40). The reviewer asked for three follow-up items: (1) physical FCM delivery with a device and valid credentials, (2) a Firestore Emulator run, and (3) review of the two pre-existing failures and two skipped tests with the outcome recorded.
 **Status:** Emulator verification complete; physical FCM delivery still Not Verified / Owner action required.
 
+> Historical note (16 December 2026): this run accurately records the implementation and tests as they existed on 15 December, including the then-present `retentionExpiresAt` field. Project Owner decision TECH-03 superseded that retention behavior. The 16 December follow-up removes the field and reruns the affected tests; use that newer evidence for current behavior.
+
 ## Environment
 
 - Linux, `backend/.venv` Python 3.12, firebase-admin 7.8.0, Flask 3.1.3, pytest 9.2.0.
