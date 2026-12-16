@@ -9,6 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
@@ -200,6 +201,12 @@ before(async () => {
       ['bookingChats/booking-terminal-a/messages/message-terminal', {
         messageId: 'message-terminal', senderRole: 'provider', text: 'complete', createdAt: new Date(),
       }],
+      ['bookingChats/booking-accepted-a/messages/message-too-long', {
+        messageId: 'message-too-long',
+        senderRole: 'customer',
+        text: 'x'.repeat(1001),
+        createdAt: new Date(),
+      }],
       ['bookingChats/booking-preaccepted-a/messages/message-too-early', {
         messageId: 'message-too-early', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
@@ -251,6 +258,10 @@ test('client writes to Discovery and Booking are denied', async () => {
   await assertFails(setDoc(doc(db, 'bookingChats/booking-accepted-a/messages/client-created'), {
     messageId: 'client-created', senderRole: 'provider', text: 'forged', createdAt: new Date(),
   }));
+  await assertFails(updateDoc(doc(db, 'bookingChats/booking-accepted-a/messages/message-readable'), {
+    text: 'tampered',
+  }));
+  await assertFails(deleteDoc(doc(db, 'bookingChats/booking-accepted-a/messages/message-readable')));
 });
 
 test('Customer can read only own Booking documents, including the complete address', async () => {
@@ -349,5 +360,25 @@ test('Chat reads require a participant, Accepted-or-terminal state, and a safe m
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-cancelled-before-chat/messages/message-1')));
   await assertFails(getDoc(doc(otherProviderDb, 'bookingChats/booking-accepted-a/messages/message-readable')));
   await assertFails(getDoc(doc(providerDb, 'bookingChats/booking-accepted-a/messages/message-private-field')));
+  await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a/messages/message-too-long')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a')));
+});
+
+// The approved Flutter read path is a participant listener, which is a `list`
+// query. `list` is authorized by participant identity and Booking state only,
+// because Firestore cannot prove a per-document projection guard for a
+// collection query; the exact message shape stays enforced on `get` and by the
+// Backend writer.
+test('Chat list reads stay participant-scoped and unavailable before acceptance', async () => {
+  const customerDb = client('customer-uid');
+  const otherProviderDb = client('other-provider-uid');
+
+  await assertFails(getDocs(query(collection(otherProviderDb, 'bookingChats/booking-accepted-a/messages'), limit(10))));
+  await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-preaccepted-a/messages'), limit(10))));
+  await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-cancelled-before-chat/messages'), limit(10))));
+
+  const terminal = await assertSucceeds(
+    getDocs(query(collection(customerDb, 'bookingChats/booking-terminal-a/messages'), limit(10))),
+  );
+  assert.deepEqual(terminal.docs.map((snapshot) => snapshot.id), ['message-terminal']);
 });

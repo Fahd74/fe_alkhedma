@@ -1,0 +1,1 @@
+"""Booking Chat persistence adapters."""

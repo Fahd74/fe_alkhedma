@@ -39,6 +39,16 @@ class AppTypography {
     letterSpacing: 0,
   );
 
+  /// Large screen title used by the Provider setup flow (Figma 22px / 34px).
+  static const TextStyle titleLarge = TextStyle(
+    fontFamily: 'Cairo',
+    fontWeight: FontWeight.w700,
+    fontVariations: [FontVariation('wght', 700)],
+    fontSize: 22,
+    height: 34 / 22,
+    letterSpacing: 0,
+  );
+
   /// Bold small label used for selected tabs and negotiation senders.
   static const TextStyle bodySmallStrong = TextStyle(
     fontFamily: 'Cairo',

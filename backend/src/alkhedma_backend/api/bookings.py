@@ -15,6 +15,7 @@ from alkhedma_backend.application.booking import (
     BookingUnauthenticated,
     BookingValidationError,
     validate_booking_create,
+    validate_booking_lifecycle_command,
     validate_negotiation_command,
 )
 from alkhedma_backend.infrastructure.firebase import FirebaseTokenError
@@ -208,6 +209,91 @@ def _negotiation_command(booking_id: str, operation: str, *, kind: str, record_i
         return error
     status = 201 if operation.endswith("create") else 200
     return jsonify({"data": result, "meta": {"requestId": g.request_id}}), status
+
+
+def _lifecycle_command(
+    booking_id: str,
+    operation: str,
+    *,
+    kind: str,
+    clarification_id: str | None = None,
+):
+    if (
+        not booking_id
+        or len(booking_id) > 128
+        or (clarification_id is not None and (not clarification_id or len(clarification_id) > 128))
+    ):
+        return _error(400, "INVALID_REQUEST", "The Booking or clarification ID is invalid.")
+    if not request.is_json:
+        return _error(400, "INVALID_REQUEST", "A JSON request body is required.")
+    body = request.get_json(silent=True)
+    if body is None:
+        return _error(400, "INVALID_REQUEST", "The JSON request body is invalid.")
+    try:
+        command = validate_booking_lifecycle_command(kind, body)
+    except BookingValidationError as error:
+        return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
+    key = _key()
+    if key is None:
+        return _error(400, "INVALID_REQUEST", "A valid Idempotency-Key UUID is required.")
+    result, error = _invoke(lambda service, token: service.mutate(
+        token=token,
+        operation=operation,
+        booking_id=booking_id,
+        clarification_id=clarification_id,
+        key=key,
+        payload=command,
+    ))
+    if error:
+        return error
+    status = 201 if operation == "clarification_create" else 200
+    return jsonify({"data": result, "meta": {"requestId": g.request_id}}), status
+
+
+@booking_blueprint.get("/<booking_id>/clarifications")
+def list_booking_clarifications(booking_id: str):
+    if not booking_id or len(booking_id) > 128:
+        return _error(400, "INVALID_REQUEST", "The Booking ID is invalid.")
+    options, error = _list_options()
+    if error:
+        return error
+    result, error = _invoke(lambda service, token: service.list_clarifications(
+        token=token, booking_id=booking_id, **options
+    ))
+    if error:
+        return error
+    data, pagination = result
+    return jsonify({"data": data, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200
+
+
+@booking_blueprint.post("/<booking_id>/clarifications")
+def create_booking_clarification(booking_id: str):
+    return _lifecycle_command(booking_id, "clarification_create", kind="clarification_create")
+
+
+@booking_blueprint.post("/<booking_id>/clarifications/<clarification_id>/response")
+def respond_to_booking_clarification(booking_id: str, clarification_id: str):
+    return _lifecycle_command(
+        booking_id,
+        "clarification_respond",
+        kind="clarification_response",
+        clarification_id=clarification_id,
+    )
+
+
+@booking_blueprint.post("/<booking_id>/reject")
+def reject_booking(booking_id: str):
+    return _lifecycle_command(booking_id, "reject", kind="reject")
+
+
+@booking_blueprint.post("/<booking_id>/cancel")
+def cancel_booking(booking_id: str):
+    return _lifecycle_command(booking_id, "cancel", kind="cancel")
+
+
+@booking_blueprint.post("/<booking_id>/status-transitions")
+def transition_booking_status(booking_id: str):
+    return _lifecycle_command(booking_id, "status_transition", kind="status")
 
 
 @booking_blueprint.get("/<booking_id>/offers")

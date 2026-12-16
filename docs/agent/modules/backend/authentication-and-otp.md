@@ -82,9 +82,9 @@ The precise transaction boundary and compensation/recovery behavior across Fireb
 
 - Sign-in uses email address and password only.
 - Phone-number sign-in and phone-number OTP are excluded.
-- After five failed sign-in attempts within a 15-minute window, apply progressive delays: one minute, then five minutes, then 15 minutes. Fifteen minutes is the recurring maximum until a successful sign-in resets the level.
-- There is no permanent account lockout.
-- The Backend and Firebase integration must not bypass the approved throttling behavior. The exact enforcement component, counter storage, and distributed/concurrent-request handling are not frozen by the source documents; record and validate the chosen design rather than assuming a client-only limit.
+- Keep email/password sign-in directly on the Firebase Authentication client SDK. Firebase-managed abuse protection governs throttling and any temporary rejection or retry guidance.
+- The MVP does not promise a fixed failed-attempt threshold, time window, progressive-delay sequence, or permanent-lockout behavior. Do not add a parallel Backend counter or a UI-only delay as a substitute for Firebase-managed protection.
+- Display Firebase Auth errors/retry guidance without exposing sensitive implementation details or weakening protected API authorization.
 
 ## 6. Password-reset behavior
 
@@ -105,7 +105,7 @@ Handle and test at least:
 - Wrong-purpose OTP use (for example, Password Reset code submitted for Email Verification).
 - Email provider timeout, rejection, and delivery failure without leaking the code.
 - Firebase Auth operation failure, account synchronization failure, and partial registration recovery.
-- Repeated sign-in failures, progressive delay escalation, and reset after successful sign-in.
+- Repeated sign-in failures and Firebase Auth temporary rejection/error responses are handled without inventing a local delay sequence.
 - A Firebase-authenticated but PendingVerification account attempting to enter protected application paths.
 
 Do not silently convert a delivery failure into successful verification, or a Firebase identity into a complete application account.
@@ -117,7 +117,7 @@ Do not silently convert a delivery failure into successful verification, or a Fi
 - Authentication endpoint paths, HTTP methods, request/response DTOs, public error envelope, and exact validation catalogue.
 - OTP challenge physical schema, identifiers, indexes, transaction strategy, cleanup/retention mechanism, and rate-limit counter storage.
 - Exact sequencing and recovery/compensation for Firebase identity creation, UserAccount/profile creation, OTP delivery, and verification.
-- Sign-in throttle enforcement location and concurrency behavior.
+- Exact Firebase-managed throttling thresholds and timing are provider-controlled and are not an MVP contract; the app must preserve Firebase Auth responses.
 - Brevo sender configuration, delivery evidence, limits, and free-tier suitability.
 
 These items are governed by SH-API-01, the detailed technical design work, and the relevant PoC/gates. Do not create a guessed schema or endpoint inventory in this module context. Check [OPEN_DECISIONS.md](../../OPEN_DECISIONS.md) and [QUALITY_GATES.md](../../QUALITY_GATES.md).

@@ -18,6 +18,7 @@ class LocalDeviceIdStore implements DeviceIdStore {
 
   SharedPreferences? _preferences;
   final String Function() _generateId;
+  Future<String>? _creationInFlight;
 
   Future<SharedPreferences> get _prefs async =>
       _preferences ??= await SharedPreferences.getInstance();
@@ -30,6 +31,21 @@ class LocalDeviceIdStore implements DeviceIdStore {
 
   @override
   Future<String> getOrCreate() async {
+    final pending = _creationInFlight;
+    if (pending != null) return pending;
+
+    final creation = _readOrCreate();
+    _creationInFlight = creation;
+    try {
+      return await creation;
+    } finally {
+      if (identical(_creationInFlight, creation)) {
+        _creationInFlight = null;
+      }
+    }
+  }
+
+  Future<String> _readOrCreate() async {
     final existing = await read();
     if (existing != null) return existing;
 
@@ -37,7 +53,10 @@ class LocalDeviceIdStore implements DeviceIdStore {
     if (generated.isEmpty) {
       throw StateError('تعذر إنشاء معرّف تثبيت الجهاز.');
     }
-    await (await _prefs).setString(storageKey, generated);
+    final saved = await (await _prefs).setString(storageKey, generated);
+    if (!saved) {
+      throw StateError('تعذر حفظ معرّف تثبيت الجهاز.');
+    }
     return generated;
   }
 

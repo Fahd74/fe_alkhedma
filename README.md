@@ -87,7 +87,7 @@ backend/.venv/Scripts/Activate.ps1
 python -m pip install -r backend/requirements-dev.txt
 ```
 
-Copy `.env.example` to `.env` for local overrides. Do not put real credentials in `.env.example` or commit `.env`.
+Copy `backend/.env.example` to `backend/.env` for local overrides. Do not put real credentials in `.env.example` or commit `.env`.
 
 From `backend/`, start the local development server:
 
