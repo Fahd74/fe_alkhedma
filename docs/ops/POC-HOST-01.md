@@ -88,13 +88,13 @@ Warm sample:
 ./backend/tools/hosting_smoke.ps1 -BaseUrl https://<username>.pythonanywhere.com -Mode warm -Samples 5 -OutputCsv (Join-Path $env:TEMP "hosting-warm.csv")
 ```
 
-For each first-request-after-reload sample, reload the web app manually in the Web tab, then run:
+For each first-external-request-after-reload sample, reload the web app manually in the Web tab, then run:
 
 ```powershell
 ./backend/tools/hosting_smoke.ps1 -BaseUrl https://<username>.pythonanywhere.com -Mode first-after-reload -Samples 1 -OutputCsv (Join-Path $env:TEMP "hosting-reload-1.csv")
 ```
 
-Repeat the reload and command three times, using a separate CSV path per run. This measures the first request after an operator-triggered WSGI reload; it is not a claim about an idle timeout or an automatically induced cold start. Record deployment commit, first-live timestamp, each health response and duration, reload timestamps, startup/runtime logs, outbound probe output, and any 502/504/errors.
+Repeat the reload and command three times, using a separate CSV path per run. These are first external health requests after an operator-triggered WSGI reload. PythonAnywhere documents that its reload process starts new workers and then sends a ping to confirm the app is loaded; therefore, the external requests below follow that provider-side warm-up and their durations are not end-user cold-request latency. Record deployment commit, first-live timestamp, each health response and duration, reload timestamps, startup/runtime logs, outbound probe output, and any 502/504/errors.
 
 ### Observed results — 2026-12-15
 
@@ -115,7 +115,14 @@ All requests below returned HTTP 200 with `{"status":"ok"}`. Timestamps are UTC;
 
 Warm mean was 462.90 ms (range 425.00–512.28 ms); first-after-reload mean was 656.90 ms (range 622.40–699.39 ms). These are small-sample PoC results, not an SLA or production performance claim. CSVs were written under the workstation's temporary directory and are not committed.
 
-The PythonAnywhere access log recorded `/health` responses as HTTP 200 (16-byte body) with server-side response times around 0.001–0.002 seconds. The server log showed uWSGI 2.0.28, Python 3.13.1, single-process mode, one WSGI worker, and the WSGI app ready in one second after reload. The error log had no entries at inspection. The only non-health 404s observed were `/` and `/favicon.ico`; neither route is part of this PoC.
+The PythonAnywhere access log recorded `/health` responses as HTTP 200 (16-byte body) with server-side response times around 0.001–0.002 seconds. The server log showed uWSGI 2.0.28, Python 3.13.1, single-process mode, one WSGI worker, and the WSGI app ready in one second after reload. This is the observed process-startup time; it does not include an externally observed request to an unwarmed worker because PythonAnywhere performs its own post-reload ping. The error log had no entries at inspection. The only non-health 404s observed were `/` and `/favicon.ico`; neither route is part of this PoC.
+
+### Cold-start interpretation and evidence boundary
+
+- The roughly one-second `WSGI app ready` log entry is evidence of process startup after a manual reload. It is a useful cold-process initialization observation.
+- The 622.40–699.39 ms external samples labeled “First after reload” are post-reload health timings, not cold-request timings: PythonAnywhere says it pings the app after reloading to ensure it has loaded, which can warm the app before the measured request.
+- No test waited through an idle period and then measured an automatically triggered worker wake-up. The available account and server evidence does not establish that PythonAnywhere Free suspends this WSGI app on inactivity, so no idle-wake latency is claimed.
+- Against the task's broad “cold-start measurements” criterion, evidence is **partial**: process initialization is observed, while an end-to-end cold first request and any idle-triggered wake behavior remain **Not Verified**. Do not present the post-reload external samples as satisfying either of those measurements.
 
 ## Observed Free-tier constraints — 2026-12-15
 
@@ -134,6 +141,6 @@ On 2026-12-10, Render's Dashboard showed the Hobby workspace and no card on file
 
 ## Result and recommendation
 
-**Status: Verified — Evidence Available for the hosting PoC.** PythonAnywhere Free is a usable no-charge host for this health-check PoC, and the prior Render Dashboard route remains blocked because it requested card details. Keep PythonAnywhere Free as a test/demo option only: it expires monthly, permits one web worker, and restricts outbound internet to an allowlist. The probe establishes network reachability only; Firebase, Brevo, and Supabase authentication and end-to-end provider operations remain untested. This evidence does not establish production readiness or an SLA. No paid plan, payment method, or Firebase billing was enabled.
+**Status: Verified — Evidence Available for the live deployment, health check, outbound reachability, and free-tier constraints; cold-start evidence is partial.** PythonAnywhere Free is a usable no-charge host for this health-check PoC, and the prior Render Dashboard route remains blocked because it requested card details. Keep PythonAnywhere Free as a test/demo option only: it expires monthly, permits one web worker, and restricts outbound internet to an allowlist. The probe establishes network reachability only; Firebase, Brevo, and Supabase authentication and end-to-end provider operations remain untested. This evidence does not establish production readiness or an SLA. No paid plan, payment method, or Firebase billing was enabled.
 
-Official references reviewed on 2026-12-15: [supported Python versions](https://help.pythonanywhere.com/pages/PythonVersions/), [Free account features](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/), [CPU-second scope](https://help.pythonanywhere.com/pages/WhatAreCPUSeconds), [Flask and WSGI setup](https://help.pythonanywhere.com/pages/Flask/), [free-account outbound proxy restrictions](https://help.pythonanywhere.com/pages/403ForbiddenError), [allowlisted hosts](https://www.pythonanywhere.com/whitelist/), [worker and request handling](https://help.pythonanywhere.com/pages/HowManyHitsCanMySiteHandle), [HTTPS on PythonAnywhere subdomains](https://help.pythonanywhere.com/pages/HTTPSCustomCerts), and [Render troubleshooting](https://render.com/docs/troubleshooting-deploys).
+Official references reviewed on 2026-12-15: [supported Python versions](https://help.pythonanywhere.com/pages/PythonVersions/), [Free account features](https://help.pythonanywhere.com/pages/FreeAccountsFeatures/), [CPU-second scope](https://help.pythonanywhere.com/pages/WhatAreCPUSeconds), [Flask and WSGI setup](https://help.pythonanywhere.com/pages/Flask/), [web app reload behavior](https://help.pythonanywhere.com/pages/ReloadWebApp), [post-reload app ping](https://help.pythonanywhere.com/pages/ErrorReloadingWebApp), [free-account outbound proxy restrictions](https://help.pythonanywhere.com/pages/403ForbiddenError), [allowlisted hosts](https://www.pythonanywhere.com/whitelist/), [worker and request handling](https://help.pythonanywhere.com/pages/HowManyHitsCanMySiteHandle), [HTTPS on PythonAnywhere subdomains](https://help.pythonanywhere.com/pages/HTTPSCustomCerts), and [Render troubleshooting](https://render.com/docs/troubleshooting-deploys).
