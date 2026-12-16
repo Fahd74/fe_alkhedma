@@ -2,7 +2,7 @@
 
 Run from ``backend`` with:
 
-    firebase emulators:exec --project demo-alkhedma --only auth,firestore "python -m pytest -q tests/test_firebase_auth_emulator.py"
+    firebase emulators:exec --config ../firebase.json --project demo-alkhedma --only auth,firestore "python -m pytest -q tests/test_firebase_auth_emulator.py"
 """
 
 from __future__ import annotations
@@ -140,7 +140,7 @@ def test_registration_and_password_reset_run_against_firebase_emulators():
         )
         user_uid = client_auth["localId"]
         id_token = client_auth["idToken"]
-        assert client_auth["emailVerified"] is False
+        assert auth.get_user(user_uid, app=admin_app).email_verified is False
         assert identity.verify_registration_identity(id_token) == (user_uid, email)
 
         otp_service = AuthenticationOtpService(challenges, email_sender)
