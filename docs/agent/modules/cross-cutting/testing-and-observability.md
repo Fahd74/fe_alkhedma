@@ -56,7 +56,7 @@ The following are verification targets, not new product requirements. Apply the 
 - Registration remains blocked from protected app resources until email verification succeeds.
 - Customer and Provider roles are fixed; an account cannot mutate its role or access the other role's profile.
 - Password-reset OTP is distinct from registration email-verification OTP.
-- Password length, password confirmation and sign-in failure-delay behavior follow SRS/approved OTP policy.
+- Password length and password confirmation follow SRS. Email/password sign-in uses Firebase Auth client-SDK protections; tests must not assert a fixed local threshold or progressive delay.
 - Protected API requests reject missing, invalid or expired credentials and do not trust a client-supplied role.
 - Optional phone number remains private and is not accepted as a phone sign-in/OTP route.
 
@@ -201,7 +201,7 @@ Sanitize errors before recording them. Keep secrets in the approved environment/
 | Log category | Approved retention |
 |---|---:|
 | General Backend operational logs | 7 days |
-| Notification send-attempt technical logs | 30 days |
+| Notification send-attempt technical logs | No automatic expiry/deletion period is defined; minimize fields and monitor usage within Firebase Spark. |
 
 Notification send-attempt logs are technical diagnostics, not an in-app notification history or notification center.
 
@@ -258,3 +258,4 @@ Do not create new WBS identifiers or duplicate Owner/status information in this 
 - **SRS v2.1:** Non-functional performance, compatibility, privacy and security requirements; Appendix E traceability catalogue.
 - **Task Board v1.2:** SH-BE-01, SH-FL-01, SH-SEC-01, SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-E2E-01, TEST-PERF-01, TEST-REG-01 and relevant integration/PoC tasks.
 - **Implementation Handoff v1.0.1:** Sections 5, 7, 9–10 and release acceptance evidence.
+
