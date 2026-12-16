@@ -42,6 +42,12 @@ class FirestoreAccountProfileStore:
         return _account_response(data, account_id)
 
     def patch_account(self, account_id: str, fields: dict) -> dict:
+        return self._patch_account(account_id, fields, media_validator=None)
+
+    def patch_account_with_picture_validator(self, account_id: str, fields: dict, media_validator) -> dict:
+        return self._patch_account(account_id, fields, media_validator=media_validator)
+
+    def _patch_account(self, account_id: str, fields: dict, media_validator=None) -> dict:
         account_ref = self._db.collection(USER_ACCOUNTS).document(account_id)
         transaction = self._db.transaction()
 
@@ -59,6 +65,9 @@ class FirestoreAccountProfileStore:
                 raise ProfileInvariantViolation()
             if not profile_snapshot.exists:
                 raise ProfileNotFound()
+            picture_id = fields.get("profilePictureMediaAssetId")
+            if picture_id is not None and media_validator is not None:
+                media_validator(tx, account_id, picture_id)
             changes = dict(fields)
             for field in ("phoneNumber", "profilePictureMediaAssetId"):
                 if changes.get(field, object()) is None:

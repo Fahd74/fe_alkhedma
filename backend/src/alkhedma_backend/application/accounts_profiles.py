@@ -65,6 +65,15 @@ class AccountProfileService:
                 raise
             except Exception:
                 raise ProfilePictureUnavailable() from None
+            transactional_validator = getattr(validator, "assert_usable_in_transaction", None)
+            transactional_update = getattr(self._store, "patch_account_with_picture_validator", None)
+            if callable(transactional_validator) and callable(transactional_update):
+                try:
+                    return transactional_update(account_id, fields, transactional_validator)
+                except ProfilePictureNotUsable:
+                    raise
+                except Exception:
+                    raise ProfilePictureUnavailable() from None
         return self._store.patch_account(account_id, fields)
 
     def get_profile(self, account_id: str, role: str) -> dict:

@@ -150,6 +150,8 @@ def build_client(db, *, validator=None):
         ACCOUNT_PROFILE_SERVICE = AccountProfileService(
             FirestoreAccountProfileStore(db), profile_picture_validator=validator
         )
+        PROVIDER_MANAGEMENT_SERVICE = object()
+        NOTIFICATION_SERVICE = object()
 
     return create_app(TestConfig).test_client()
 
