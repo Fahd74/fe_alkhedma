@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 20822)
-Total output lines: 1485
-
 # Home Services Marketplace — Agent Task Register
 
 **Status:** Active Agent execution register  
@@ -489,7 +486,396 @@ High: Codex can run domain/API tests and test boundary cases.
 **Human Owner:** Amir  
 **Size / Complexity:** M / 3 points  
 **Planning target date:** 2026-12-16  
-**Dependen…4822 tokens truncated…login; request is not automatically repeated after denial; Flutter registers/updates the device token and routes received notifications.
+**Dependencies:** BE-PROV-01, SH-DB-01, SH-API-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Provider Management API and DB indexes
+
+**Deliverable**
+
+Provider search, category/governorate filtering, sorting, provider details and paginated results.
+
+**Acceptance criteria**
+
+Search matches provider name/service type; governorate is the only geographic filter; rating sort puts no-review providers last; price sort uses starting price; cursor is opaque.
+
+**Definition of Done**
+
+Query tests cover combined AND filters, sorting ties, no-review providers and pagination without duplicates.
+
+**Codex support**
+
+High: Codex can run query/API tests and detect pagination errors.
+
+### `BE-BOOK-01` — Booking creation, initial offer and booking read APIs
+
+**Workstream:** Backend Capability  
+**Human Owner:** Fares  
+**Size / Complexity:** L / 5 points  
+**Planning target date:** 2026-12-14  
+**Dependencies:** SH-BE-01, SH-DB-01, SH-API-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After DB and API contract
+
+**Deliverable**
+
+Atomic Booking creation with Customer request details, BookingAddressSnapshot, ProviderServiceSnapshot, initial offer and requested appointment; participant reads/lists.
+
+**Acceptance criteria**
+
+A booking cannot be created without its initial offer and requested appointment; snapshots are immutable; images and description obey SRS limits; server owns state and price checks.
+
+**Definition of Done**
+
+Tests prove transaction atomicity, authorization, minimum-price validation, immutable snapshots and duplicate-request idempotency.
+
+**Codex support**
+
+High: Codex can write transaction/API tests and inspect Firestore emulator evidence.
+
+### `BE-BOOK-02` — Booking negotiation and acceptance APIs
+
+**Workstream:** Backend Capability  
+**Human Owner:** Fares  
+**Size / Complexity:** L / 5 points  
+**Planning target date:** 2026-12-15  
+**Dependencies:** BE-BOOK-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Booking core
+
+**Deliverable**
+
+PriceOffer and AppointmentProposal creation/response plus atomic acceptance when both price and appointment are agreed.
+
+**Acceptance criteria**
+
+Accepted is reached only when both price and appointment are agreed; proposal history is retained; current appointment remains until a reschedule proposal is accepted.
+
+**Definition of Done**
+
+Tests cover both-party actions, invalid transitions, proposal history, expectedVersion conflicts and idempotent retries.
+
+**Codex support**
+
+High: Codex can generate state-machine and concurrency tests.
+
+### `BE-BOOK-03` — Booking clarification, cancellation and lifecycle transitions
+
+**Workstream:** Backend Capability  
+**Human Owner:** Fares  
+**Size / Complexity:** L / 5 points  
+**Planning target date:** 2026-12-16  
+**Dependencies:** BE-BOOK-02  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After negotiation/acceptance core
+
+**Deliverable**
+
+Clarification flow, rejection, cancellation, post-acceptance rescheduling and provider execution status commands.
+
+**Acceptance criteria**
+
+Only one Clarification is open; one Customer response is accepted; cancellation follows allowed stages; no cancellation after On The Way; On The Way is optional; only Provider completes; no expiry/deadline logic.
+
+**Definition of Done**
+
+Tests cover each allowed/denied transition and clarify no Expired status, no time-based reminders and no automatic overlap prevention.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for Booking clarification and status-history documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Codex support**
+
+High: Codex can automate state-transition matrix and API tests.
+
+### `BE-CHAT-01` — Chat message send and authorized realtime read path
+
+**Workstream:** Backend Capability  
+**Human Owner:** Ramez  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-16  
+**Dependencies:** BE-BOOK-02, SH-SEC-01, SH-API-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (15 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-CHAT-01-chat-message-send` — `POST` and `GET /api/v1/bookings/{bookingId}/chat/messages` are implemented against the frozen `MessageCreate`/`Message`/`listChatMessagesResponse` contracts with participant-only access, Booking-status revalidation inside the transaction, message creation plus `latestActivityAt` atomicity, Idempotency-Key replay, and signed cursor pagination. The `bookingChats` catalogue section is complete. Agent-executable evidence: 21 Chat API tests, 15 Chat Emulator tests, 274 passed in the Emulator-backed Backend suite, and a Security Rules suite of 11 passed / 0 failed. The authorized Security Rules change splits the `bookingChats/{bookingId}/messages` rule into `allow get` (keeping the `isSafeMessage` projection guard) plus `allow list` authorized by participant identity and Booking state, so the approved participant realtime listener path works; the message shape stays enforced on `get` and by the Backend writer. Deployed-index confirmation and physical-device listener behavior are Not Verified. Evidence: `docs/evidence/chat/BE-CHAT-01-verification-2026-12-15.md`. Owner acceptance is pending.
+**Start gate:** After Booking acceptance and Security Rules gate
+
+**Deliverable**
+
+Text-only message command through Flask plus approved participant-only Firestore realtime read path.
+
+**Acceptance criteria**
+
+Chat is writable only after Accepted and read-only after booking closure; only participants can read; no chat attachments or chat-message push; client cannot write directly.
+
+**Definition of Done**
+
+Positive/negative rules and API tests cover non-participant, pre-acceptance, closed booking and message-length limit.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for the BookingChat aggregate and messages implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Evidence:** [15 Dec verification](../evidence/chat/BE-CHAT-01-verification-2026-12-15.md); Chat catalogue section in [SH-DB-01 field catalogue](../database/SH-DB-01-field-catalogue.md#be-chat-01--chat-fields-implemented); query row in [SH-DB-01 query/index mapping](../database/SH-DB-01-query-index-mapping.md).
+
+**Codex support**
+
+High: Codex can run emulator rules/API tests; protected direct-read integration waits for security gate.
+
+### `BE-REV-01` — Reviews and Provider replies APIs
+
+**Workstream:** Backend Capability  
+**Human Owner:** Fares  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-17  
+**Dependencies:** BE-BOOK-03, SH-API-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Booking completion transitions
+
+**Deliverable**
+
+Review publication and one immutable Provider reply; RatingSummary update.
+
+**Acceptance criteria**
+
+Review is allowed only after Completed; one review per booking; no edit/delete after publication; one Provider reply; publication and rating update are atomic.
+
+**Definition of Done**
+
+Tests cover eligibility, duplicate attempts, immutable records and transaction rollback.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for Review and Provider Rating Summary documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Codex support**
+
+High: Codex can run API and transaction tests.
+
+### `BE-NOTIF-01` — Device registration and business-event push delivery
+
+**Workstream:** Backend Capability  
+**Human Owner:** Ramez  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-16  
+**Dependencies:** BE-AUTH-01, POC-FCM-01, SH-API-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (14 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-NOTIF-01-device-registration-push` — Device registration endpoints (`PUT`/`DELETE /api/v1/devices/{deviceId}`), direct post-commit `NotificationService.notify_business_event` capability, `FcmPushSender` adapter, technical send-outcome logging (`Attempted`/`Sent`/`Failed`) and immediate invalid-token deactivation are implemented. Agent-executable tests passed (35 Notifications tests; 163 passed in the Backend suite with 2 pre-existing unrelated `test_booking_api.py` failures). Evidence: `docs/evidence/notifications/BE-NOTIF-01-verification-2026-12-14.md`. At that snapshot, GitHub preflight was partial and physical FCM delivery was unverified. **Decision update (16 Dec 2026):** the Project Owner approved `notificationSendLogs/{sendLogId}` and canceled automatic 30-day deletion/TTL. The current code still writes a legacy `retentionExpiresAt` field; remove it before completing the implementation handoff. Owner acceptance remains pending.
+
+**Start gate:** After Auth and FCM PoC
+
+**Deliverable**
+
+Device registration endpoints and direct post-commit best-effort FCM send adapter for approved business events; technical send outcome logging and immediate invalid-token deactivation.
+
+**Acceptance criteria**
+
+FCM is attempted only after business Commit; failure never rolls back business state; no notification Queue, Outbox, Worker or scheduled retry exists; invalid/unregistered tokens are deactivated and outcomes logged.
+
+**Definition of Done**
+
+Positive/negative device-registration and FCM-send tests pass; failed-send log and invalid-token deactivation are evidenced; no queue/worker/retry code is introduced.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for device-registration and notification-send-log documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved physical paths or schema details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Codex support**
+
+High: Codex can run adapter/unit tests; live delivery is verified in PoC.
+
+### `BE-MEDIA-01` — Shared Media signed-URL and metadata lifecycle
+
+**Workstream:** Backend Capability  
+**Human Owner:** Amir  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-17  
+**Dependencies:** SH-BE-01, SH-API-01, POC-MEDIA-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After storage PoC and API contract
+
+**Deliverable**
+
+Authenticated media metadata validation and signed upload/download URL endpoints; ownership and cleanup eligibility checks.
+
+**Acceptance criteria**
+
+Private objects are not public; upload/download URLs expire according to the approved TTL; only eligible owner/participant can obtain access; file count/type/size limits are enforced.
+
+**Definition of Done**
+
+API tests cover ownership, expiry, metadata and unauthorized access; live upload/download proof is attached.
+
+Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for MediaAsset documents implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Codex support**
+
+High: Codex can run API/contract tests; provider limits require live PoC.
+
+### `FL-AUTH-01` — Authentication, onboarding and OTP screens
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Bilal  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-15  
+**Dependencies:** SH-FL-01, SH-API-02, SH-DS-01, BE-AUTH-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Flutter base, API client, Design System and Auth API
+
+**Deliverable**
+
+Arabic RTL registration, OTP verification, sign-in and password-reset user journeys.
+
+**Acceptance criteria**
+
+Required fields/role constraints are represented; email OTP is mandatory before app access; sign-in uses email/password; no phone OTP/sign-in is introduced.
+
+**Definition of Done**
+
+Widget tests cover field validation, loading, API errors, OTP retry and navigation; Android flow passes.
+
+**Codex support**
+
+High: Codex can run widget tests and analyzer; email delivery must be live-verified separately.
+
+### `FL-PROV-01` — Provider setup and profile management UI
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Alaa  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-15  
+**Dependencies:** SH-FL-01, SH-API-02, SH-DS-01, BE-PROV-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Provider APIs and shared Flutter layer
+
+**Deliverable**
+
+Provider profile, one service, coverage and recurring weekly schedule screens.
+
+**Acceptance criteria**
+
+User can complete setup only with one valid service, at least one governorate and one valid working period; edits do not rewrite existing bookings.
+
+**Definition of Done**
+
+Widget/repository tests cover setup validation, replacement behavior and API errors; RTL screens are reviewed against Figma.
+
+**Codex support**
+
+High: Codex can run widget/repository tests and inspect available renders against Figma; unavailable visual comparison is optional/non-blocking.
+
+### `FL-DISC-01` — Discovery, search, filters and Provider Details UI
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Doaa  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-17  
+**Dependencies:** SH-FL-01, SH-API-02, SH-DS-01, BE-DISC-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Discovery API and shared UI
+
+**Deliverable**
+
+Search list, provider cards/details, category and governorate filters, sorting and pagination UI.
+
+**Acceptance criteria**
+
+Only approved filters are exposed; no city/distance/GPS filters; rating/price sorting and empty/loading/error states behave as specified.
+
+**Definition of Done**
+
+Widget tests cover filter combinations, sort controls, pagination and stale-cache display. The Agent performs available visual comparison; unavailable visual comparison is recorded as Not Run/Not Verified and is non-blocking.
+
+**Codex support**
+
+High: Codex can run widget tests and inspect available renders; any unavailable visual review is optional/non-blocking.
+
+### `FL-BOOK-01` — Customer booking request and initial offer UI
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Aya  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-15  
+**Dependencies:** SH-FL-01, SH-API-02, SH-DS-01, BE-BOOK-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Booking API and shared Flutter layer
+
+**Deliverable**
+
+Customer booking form with required problem description, optional single image and initial price offer.
+
+**Acceptance criteria**
+
+Booking draft includes required fields; image limit is one in MVP; user sees server validation; local save does not imply a submitted booking.
+
+**Definition of Done**
+
+Widget/repository tests cover form validation, draft save, image count and submission outcomes.
+
+**Codex support**
+
+High: Codex can run widget/repository tests and simulate API failures.
+
+### `FL-BOOK-02` — Provider response, negotiation and booking lifecycle UI
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Omnia  
+**Size / Complexity:** L / 5 points  
+**Planning target date:** 2026-12-17  
+**Dependencies:** FL-BOOK-01, BE-BOOK-02, BE-BOOK-03  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Booking core APIs and initial booking UI
+
+**Deliverable**
+
+Provider booking inbox/details, offer and appointment proposals, clarification request/reply, cancellation, rescheduling and execution status screens.
+
+**Acceptance criteria**
+
+UI actions match allowed statuses/actors; it does not add expiry, deadlines, automatic reminders or unsupported cancellation actions; server remains authoritative.
+
+**Definition of Done**
+
+Widget tests cover role-specific actions and all principal status branches; API 409 and validation states are visible.
+
+**Codex support**
+
+High: Codex can run state/widget tests and inspect available interaction behavior; any review the Agent cannot perform is optional/non-blocking.
+
+### `FL-CHAT-01` — Text-only chat UI and local message draft
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Bilal  
+**Size / Complexity:** M / 3 points  
+**Planning target date:** 2026-12-17  
+**Dependencies:** FL-AUTH-01, BE-CHAT-01, SH-API-02, FL-OFF-01  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After Auth, Chat API and local Draft store
+
+**Deliverable**
+
+Chat screen for Accepted bookings, realtime message display and locally retained unsent text draft.
+
+**Acceptance criteria**
+
+Chat opens only for eligible participants after Accepted; it becomes read-only after closure; no file attachments; failed send retains the text draft.
+
+**Definition of Done**
+
+Widget tests cover empty/loading/new message/read-only and failed-send states; message length limit is enforced client-side and server-side.
+
+**Codex support**
+
+High: Codex can run widget and repository tests.
+
+### `FL-NOTIF-01` — Notification permission, device token and notification routing
+
+**Workstream:** Flutter Capability  
+**Human Owner:** Alaa  
+**Size / Complexity:** S / 2 points  
+**Planning target date:** 2026-12-17  
+**Dependencies:** POC-FCM-01, BE-NOTIF-01, SH-API-02  
+**Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Start gate:** After FCM PoC and backend notification endpoint
+
+**Deliverable**
+
+Contextual Android notification permission prompt, device registration and notification tap routing.
+
+**Acceptance criteria**
+
+Contextual Android notification permission explanation appears after login; request is not automatically repeated after denial; Flutter registers/updates the device token and routes received notifications.
 
 **Definition of Done**
 
@@ -1096,4 +1482,3 @@ This policy is the approved team-wide interpretation for Agent execution, human 
 - Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
 - A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
 - Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
-

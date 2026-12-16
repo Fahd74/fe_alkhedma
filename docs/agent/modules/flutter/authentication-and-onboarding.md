@@ -249,4 +249,3 @@ Do not mark authentication complete from screen generation, mocked tests alone, 
 - **Architecture v1.0.1 EN:** Sections 5, 12, 19.3–19.6, 20 and 21.
 - **Task Board v1.2:** SH-FL-01, SH-API-02, SH-DS-01, POC-EMAIL-01, BE-AUTH-01, BE-ACCOUNT-01, FL-AUTH-01, SH-SEC-01, INT-AUTH-01, TEST-SEC-01 and TEST-E2E-01.
 - **Related contexts:** Backend Authentication & OTP; Backend Identity & Access; Backend Accounts & Profiles; cross-cutting API Client & Contracts; cross-cutting Firebase & Security; cross-cutting Design System & Localization.
-

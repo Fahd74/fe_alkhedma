@@ -590,4 +590,3 @@ The original DOCX repeats the following header and footer on its pages. They are
 - **Running footer:** `Home Services Marketplace | MVP Scope Baseline | {PAGE}`
 
 `{PAGE}` represents Word's dynamic PAGE field; its displayed value depends on pagination and is not fixed document content.
-

@@ -258,4 +258,3 @@ Do not create new WBS identifiers or duplicate Owner/status information in this 
 - **SRS v2.1:** Non-functional performance, compatibility, privacy and security requirements; Appendix E traceability catalogue.
 - **Task Board v1.2:** SH-BE-01, SH-FL-01, SH-SEC-01, SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-E2E-01, TEST-PERF-01, TEST-REG-01 and relevant integration/PoC tasks.
 - **Implementation Handoff v1.0.1:** Sections 5, 7, 9–10 and release acceptance evidence.
-

@@ -234,4 +234,3 @@ This document does not prove physical FCM delivery, token lifecycle or permissio
 - **Architecture v1.0.1 EN:** Sections 5, 7–12, 14–15, 17, 18.6, 19, 20 and 21.
 - **Task Board v1.2:** POC-FCM-01, BE-NOTIF-01, FL-NOTIF-01, INT-CHAT-01, TEST-REG-01, TEST-E2E-01 and SH-API-01/SH-SEC-01 gates.
 - **Related contexts:** Backend Notifications; Backend Booking; Backend Chat; Backend Identity & Access; cross-cutting API Client & Contracts; Firebase & Security; Testing & Observability; Design System & Localization.
-

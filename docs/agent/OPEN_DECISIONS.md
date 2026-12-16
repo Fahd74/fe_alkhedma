@@ -354,4 +354,3 @@ Last reconciled against the above source snapshot: 08 December 2026. Recheck liv
 - Task Owner final handoff is a delivery declaration, not a peer-review gate. The Team Leader PR review remains the only required peer review for non-Team-Leader-authored PRs.
 - This decision changes Agent workflow approval and handoff policy only. It does not amend SRS, product requirements, or technical behavior, and it does not permit claims of external integration or release readiness without evidence.
 
-

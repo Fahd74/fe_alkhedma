@@ -81,4 +81,3 @@ Do not treat this inventory as approval to implement undocumented fields. The ow
 - Deployed-index comparison evidence is recorded in [13 Dec verification](../evidence/database/SH-DB-01-verification-2026-12-13.md); repeat-seed and representative query evidence is recorded in the [14 Dec follow-up](../evidence/database/SH-DB-01-followup-2026-12-14.md).
 - Complete the assigned rows through BE-BOOK-03, BE-CHAT-01, BE-REV-01, BE-NOTIF-01, and BE-MEDIA-01 handoffs, using implementation evidence and approved contracts; do not invent fields or constraints.
 - Record SH-DB-01 complete when these assigned sections and its other acceptance evidence are present, consistent with the approved decision linked above.
-

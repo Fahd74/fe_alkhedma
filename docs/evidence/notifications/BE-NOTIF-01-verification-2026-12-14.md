@@ -57,4 +57,3 @@ Note on the environment: the full suite hangs on unrelated tests when Google App
 ## Acceptance
 
 This file records Agent-executable evidence only. Ramez remains the task Owner and retains final handoff/acceptance authority. Fahd74 is the only required reviewer for non-Fahd-authored PRs.
-

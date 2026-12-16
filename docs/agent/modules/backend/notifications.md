@@ -244,4 +244,3 @@ The Task Board assigns `POC-FCM-01` as an independent technical spike and `BE-NO
 - **MVP Scope Baseline v1.1:** Sections 13–15 (no in-app center, chat push, or reminder scope).
 - **Task Board v1.2:** `POC-FCM-01`, `BE-NOTIF-01`, `FL-NOTIF-01`, `INT-CHAT-01`.
 - **Handoff v1.0.1:** FCM delivery/token lifecycle, send-failure, invalid-token and physical-device verification requirements.
-

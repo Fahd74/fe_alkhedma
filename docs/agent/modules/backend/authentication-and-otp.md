@@ -155,4 +155,3 @@ Minimum Auth test coverage includes valid, expired, reused, incorrect, wrong-pur
 - MVP Scope Baseline v1.1: Section 3.
 - Task Board v1.2: SH-BE-01, SH-API-01, POC-EMAIL-01, BE-AUTH-01, FL-AUTH-01, INT-AUTH-01, TEST-SEC-01.
 - Handoff v1.0.1: Open Items Register and acceptance/evidence requirements.
-
