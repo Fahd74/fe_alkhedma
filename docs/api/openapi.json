@@ -4911,6 +4911,9 @@
           "404": {
             "$ref": "#/components/responses/Http404Error"
           },
+          "422": {
+            "$ref": "#/components/responses/Http422Error"
+          },
           "429": {
             "$ref": "#/components/responses/Http429Error"
           },
