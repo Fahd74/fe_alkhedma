@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fcm_permission_policy.dart';
+import 'notification_registration_coordinator.dart';
 
 class FcmPocState {
   const FcmPocState({
@@ -73,9 +74,14 @@ class FcmPocState {
 }
 
 class FcmPocCubit extends Cubit<FcmPocState> {
-  FcmPocCubit({FirebaseMessaging? messaging, SharedPreferences? preferences})
+  FcmPocCubit({
+    FirebaseMessaging? messaging,
+    SharedPreferences? preferences,
+    NotificationRegistrationCoordinator? registrationCoordinator,
+  })
     : _messaging = messaging,
       _preferences = preferences,
+      _registrationCoordinator = registrationCoordinator,
       super(const FcmPocState());
 
   static const _permissionRequestedKey = 'fcm_permission_prompt_requested';
@@ -90,6 +96,7 @@ class FcmPocCubit extends Cubit<FcmPocState> {
 
   FirebaseMessaging? _messaging;
   SharedPreferences? _preferences;
+  final NotificationRegistrationCoordinator? _registrationCoordinator;
   StreamSubscription<RemoteMessage>? _messageSubscription;
   StreamSubscription<String>? _tokenSubscription;
 
@@ -190,6 +197,10 @@ class FcmPocCubit extends Cubit<FcmPocState> {
     });
     _tokenSubscription ??= _messaging!.onTokenRefresh.listen((token) {
       emit(state.copyWith(token: token));
+      final registration = _registrationCoordinator;
+      if (registration != null) {
+        unawaited(registration.registerTokenIfAuthenticated(token));
+      }
     });
   }
 

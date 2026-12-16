@@ -45,6 +45,28 @@ void main() {
 
     expect(remote.deactivatedDeviceIds, ['install-1']);
   });
+
+  test('ignores token refresh before login and after logout', () async {
+    final remote = _FakeRemote();
+    final coordinator = NotificationRegistrationCoordinator(
+      deviceIdStore: _FakeStore(),
+      repository: DeviceRegistrationRepository(remote),
+      tokenSource: _FakeTokenSource(null),
+    );
+
+    expect(
+      await coordinator.registerTokenIfAuthenticated('before-login'),
+      isNull,
+    );
+    await coordinator.registerAfterLogin();
+    await coordinator.registerTokenIfAuthenticated('during-session');
+    await coordinator.deactivateOnLogout();
+    expect(
+      await coordinator.registerTokenIfAuthenticated('after-logout'),
+      isNull,
+    );
+    expect(remote.registeredTokens, ['during-session']);
+  });
 }
 
 class _FakeStore implements DeviceIdStore {
