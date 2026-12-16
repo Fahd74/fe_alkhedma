@@ -95,16 +95,17 @@ Push sending and send-log persistence must not be performed as irreversible work
 
 ### 4.1 DeviceRegistration
 
-Architecture v1.0.1 defines a DeviceRegistration per installation/device with account association and active/inactive lifecycle behavior.
+Architecture v1.0.1 defines a DeviceRegistration per app installation with account association and active/inactive lifecycle behavior. `deviceId` is a random UUID v4 generated once and persisted locally by Flutter, independently of account identity. The same ID is used in the existing `PUT`/`DELETE /api/v1/devices/{deviceId}` contract and remains stable across token refresh and logout/login; logout deactivates the registration.
 
-The exact final field catalogue, installation identity strategy, token update semantics, endpoint paths, and cleanup of stale registrations must follow the finalized database/API contract. Do not invent field names or a schema in this context document.
+The random UUID v4 installation identity and existing endpoint paths are approved. Remaining field-catalogue and token-update details must follow the finalized database/API contract. Do not invent unapproved field names or a schema in this context document.
 
 ### 4.2 Send outcome logging
 
 - Record technical attempt status as `Attempted`, `Sent`, or `Failed`.
 - This is a technical send-attempt log, not a NotificationEvent Domain entity or an in-app notification history.
-- Retain Notification Send Logs for **30 days**, subject to privacy and applicable free-tier constraints.
-- General Backend operational logs have a separate 7-day retention rule; do not apply that general retention to the 30-day notification send log.
+- Store send logs in Firestore at `notificationSendLogs/{sendLogId}`. No automatic expiry, 30-day deletion, TTL policy, or fixed retention duration is defined.
+- General Backend operational logs have a separate 7-day retention rule; it does not impose a retention period on Notification Send Logs.
+- Keep logged fields minimal and monitor Firestore usage within the Firebase Spark constraint.
 - Record enough safe diagnostics to distinguish provider rejection, invalid/unregistered token, and other send failures without logging credentials or unnecessary personal data.
 
 If FCM identifies an invalid/unregistered token, deactivate that DeviceRegistration immediately. Do not keep sending repeatedly to a known invalid token.
@@ -230,10 +231,10 @@ The Task Board assigns `POC-FCM-01` as an independent technical spike and `BE-NO
 
 - FCM physical delivery, token receipt and invalid-token handling: **Not Verified** until `POC-FCM-01` and `BE-NOTIF-01` evidence is reviewed.
 - Exact device registration API paths and DTOs: **Open** under `SH-API-01`.
-- Final DeviceRegistration fields, installation identity, token update/rotation details, and query/index design: **Open** where not settled by the accepted database mapping.
+- Final DeviceRegistration fields, token update/rotation details, and query/index design: **Open** where not settled by the accepted database mapping. Installation identity and send-log path are approved.
 - Final event enum and exhaustive event-to-recipient matrix: align with SRS and complete contract; do not infer from UI navigation.
 - FCM provider-specific error classification and safe diagnostic fields: implementation/testing detail.
-- 30-day technical send-log retention is the Architecture baseline; practical storage/quota/privacy fit needs validation.
+- The send-log path and absence of automatic deletion are approved; implementation must remove the legacy `retentionExpiresAt` field. Continue to minimize diagnostic fields and monitor Spark usage.
 - No queue/outbox/worker/scheduled retry is a locked MVP constraint, not an open design option.
 
 ## 12. Change traceability
