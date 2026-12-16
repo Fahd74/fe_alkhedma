@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/device_registration_repository.dart';
+import 'notification_permission_login_adapter.dart';
 import 'notification_registration_coordinator.dart';
 
 /// Adapter for the Auth feature to call after a session becomes active or ends.
@@ -13,14 +14,31 @@ class NotificationAuthLifecycleAdapter {
   NotificationAuthLifecycleAdapter(
     this._coordinator, {
     NotificationRegistrationErrorHandler? onRegistrationError,
-  }) : _onRegistrationError = onRegistrationError ?? _reportRegistrationError;
+    NotificationPermissionLoginAdapter? permissionAdapter,
+    ShowNotificationPermissionExplanation? showPermissionExplanation,
+  }) : _onRegistrationError = onRegistrationError ?? _reportRegistrationError,
+       _permissionAdapter = permissionAdapter,
+       _showPermissionExplanation = showPermissionExplanation;
 
   final NotificationRegistrationCoordinator _coordinator;
   final NotificationRegistrationErrorHandler _onRegistrationError;
+  final NotificationPermissionLoginAdapter? _permissionAdapter;
+  final ShowNotificationPermissionExplanation? _showPermissionExplanation;
   StreamSubscription<String>? _tokenRefreshSubscription;
   Future<void> _registrationQueue = Future<void>.value();
 
   Future<DeviceRegistrationStatus?> onLoginCompleted() async {
+    final permissionAdapter = _permissionAdapter;
+    final showExplanation = _showPermissionExplanation;
+    if (permissionAdapter != null && showExplanation != null) {
+      try {
+        await permissionAdapter.onLoginCompleted(
+          showExplanation: showExplanation,
+        );
+      } catch (_, stackTrace) {
+        _onRegistrationError(stackTrace);
+      }
+    }
     _tokenRefreshSubscription ??= _coordinator.onTokenRefresh.listen(
       _registerRefreshedToken,
       onError: (Object _, StackTrace stackTrace) =>
