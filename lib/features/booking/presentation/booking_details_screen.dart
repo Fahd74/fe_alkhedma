@@ -1,0 +1,540 @@
+﻿import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../core/tokens/app_colors.dart';
+import '../../../core/tokens/app_spacing.dart';
+import '../../../core/tokens/app_typography.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_card.dart';
+import '../application/booking_cubit.dart';
+import '../application/booking_state.dart';
+import '../domain/booking_models.dart';
+import 'booking_status_badge.dart';
+
+class BookingDetailsScreen extends StatefulWidget {
+  const BookingDetailsScreen({required this.bookingId, super.key});
+
+  final String bookingId;
+
+  @override
+  State<BookingDetailsScreen> createState() => _BookingDetailsScreenState();
+}
+
+class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
+  final TextEditingController _counterOfferController = TextEditingController();
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _clarificationController = TextEditingController();
+  final TextEditingController _reasonDetailsController = TextEditingController();
+
+  BookingRejectionReason _selectedRejectionReason =
+      BookingRejectionReason.serviceUnavailable;
+  BookingCancellationReason _selectedCancellationReason =
+      BookingCancellationReason.providerSchedulingConflict;
+  DateTime? _proposedAppointment;
+
+  @override
+  void dispose() {
+    _counterOfferController.dispose();
+    _noteController.dispose();
+    _clarificationController.dispose();
+    _reasonDetailsController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('تفاصيل الحجز والتفاوض')),
+      body: BlocBuilder<BookingCubit, BookingState>(
+        builder: (context, state) {
+          final booking = state.selectedBooking;
+          if (booking == null) {
+            return const Center(child: Text('لا توجد بيانات حجز محددة.'));
+          }
+
+          final priceLabel = booking.isPriceAgreed
+              ? 'السعر المتفق عليه: ${booking.currentPricePiastres} قرش'
+              : 'السعر المقترح الحالي: ${booking.currentPricePiastres} قرش';
+
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(AppSpacing.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (state.conflictKind != BookingConflictKind.none &&
+                    state.errorMessage != null)
+                  _AlertBanner(
+                    message: state.errorMessage!,
+                    backgroundColor: AppColors.tintWarning,
+                  ),
+                if (state.validationMessage != null)
+                  _AlertBanner(
+                    message: state.validationMessage!,
+                    backgroundColor: AppColors.tintDanger,
+                  ),
+                if (state.conflictKind == BookingConflictKind.none &&
+                    state.errorMessage != null)
+                  _AlertBanner(
+                    message: state.errorMessage!,
+                    backgroundColor: AppColors.tintDanger,
+                  ),
+                AppCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.md),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                booking.serviceCategory,
+                                style: AppTypography.headingSection,
+                              ),
+                            ),
+                            const SizedBox(width: AppSpacing.xs),
+                            BookingStatusBadge(status: booking.status),
+                          ],
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'العميل: ${booking.customerName} • النسخة: v${booking.version}',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(booking.problemSummary, style: AppTypography.bodySmall),
+                        const SizedBox(height: AppSpacing.sm),
+                        Text(
+                          priceLabel,
+                          style: AppTypography.bodySmall.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.brandPrimary,
+                          ),
+                        ),
+                        if (booking.status == BookingStatus.pending &&
+                            booking.isPriceAgreed &&
+                            !booking.isAppointmentAgreed)
+                          Padding(
+                            padding: const EdgeInsets.only(top: AppSpacing.xs),
+                            child: Text(
+                              'تم قبول السعر فقط — يلزم الاتفاق على الموعد لاعتماد الحجز.',
+                              style: AppTypography.captionRegular.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                if (booking.offers.isNotEmpty) ...[
+                  Text('سجل العروض', style: AppTypography.headingSection),
+                  const SizedBox(height: AppSpacing.xs),
+                  for (final offer in booking.offers)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppSpacing.xs),
+                      child: AppCard(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.md),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      '${offer.amountPiastres} قرش',
+                                      style: AppTypography.bodySmallStrong,
+                                    ),
+                                    const SizedBox(height: AppSpacing.xs),
+                                    Text(
+                                      offer.note == null || offer.note!.isEmpty
+                                          ? 'المرسل: ${offer.senderRole}'
+                                          : 'المرسل: ${offer.senderRole} — ${offer.note}',
+                                      style: AppTypography.bodySmall.copyWith(
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (!booking.status.isTerminal &&
+                                  offer.status.toUpperCase() != 'ACCEPTED') ...[
+                                const SizedBox(width: AppSpacing.sm),
+                                AppButton(
+                                  label: 'قبول العرض',
+                                  expand: false,
+                                  onPressed: state.isSubmitting
+                                      ? null
+                                      : () => context
+                                          .read<BookingCubit>()
+                                          .acceptOffer(
+                                            booking: booking,
+                                            offerId: offer.id,
+                                          ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (!booking.status.isTerminal) ...[
+                  _buildNegotiationSection(context, state, booking),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildAppointmentSection(context, state, booking),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildClarificationSection(context, state, booking),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildExecutionSection(context, state, booking),
+                  const SizedBox(height: AppSpacing.md),
+                  _buildRejectOrCancelSection(context, state, booking),
+                ],
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildNegotiationSection(
+    BuildContext context,
+    BookingState state,
+    Booking booking,
+  ) {
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('تقديم عرض مضاد (بالقروش)', style: AppTypography.headingSection),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: _counterOfferController,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'قيمة العرض المضاد (قرش)',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: _noteController,
+              decoration: const InputDecoration(
+                labelText: 'ملاحظة اختيارية',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'إرسال عرض مضاد',
+              onPressed: state.isSubmitting
+                  ? null
+                  : () {
+                      final parsed = int.tryParse(_counterOfferController.text.trim());
+                      if (parsed == null) {
+                        context.read<BookingCubit>().submitCounterOffer(
+                          booking: booking,
+                          amountPiastres: -1,
+                          note: _noteController.text,
+                        );
+                        return;
+                      }
+                      context.read<BookingCubit>().submitCounterOffer(
+                        booking: booking,
+                        amountPiastres: parsed,
+                        note: _noteController.text,
+                      );
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAppointmentSection(
+    BuildContext context,
+    BookingState state,
+    Booking booking,
+  ) {
+    final canPropose = booking.status != BookingStatus.onTheWay &&
+        booking.status != BookingStatus.inProgress &&
+        !booking.status.isTerminal;
+
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('المواعيد واقتراح موعد بديل', style: AppTypography.headingSection),
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              'الموعد المطلوب: ${booking.requestedAppointment.toLocal()}',
+              style: AppTypography.bodySmall,
+            ),
+            if (booking.confirmedAppointment != null)
+              Text(
+                'الموعد المؤكد: ${booking.confirmedAppointment!.toLocal()}',
+                style: AppTypography.bodySmall,
+              ),
+            const SizedBox(height: AppSpacing.xs),
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: canPropose
+                        ? () async {
+                            final pickedDate = await showDatePicker(
+                              context: context,
+                              initialDate:
+                                  DateTime.now().add(const Duration(days: 1)),
+                              firstDate: DateTime.now(),
+                              lastDate:
+                                  DateTime.now().add(const Duration(days: 365)),
+                            );
+                            if (pickedDate == null || !context.mounted) return;
+                            final pickedTime = await showTimePicker(
+                              context: context,
+                              initialTime: const TimeOfDay(hour: 10, minute: 0),
+                            );
+                            if (pickedTime == null) return;
+                            setState(() {
+                              _proposedAppointment = DateTime(
+                                pickedDate.year,
+                                pickedDate.month,
+                                pickedDate.day,
+                                pickedTime.hour,
+                                pickedTime.minute,
+                              );
+                            });
+                          }
+                        : null,
+                    child: Text(
+                      _proposedAppointment == null
+                          ? 'اختيار موعد بديل'
+                          : 'المختار: ${_proposedAppointment!.toLocal()}',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpacing.xs),
+                AppButton(
+                  label: 'اقتراح الموعد',
+                  expand: false,
+                  onPressed: (!canPropose ||
+                          state.isSubmitting ||
+                          _proposedAppointment == null)
+                      ? null
+                      : () => context.read<BookingCubit>().proposeAppointment(
+                            booking: booking,
+                            proposedAt: _proposedAppointment!,
+                          ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildClarificationSection(
+    BuildContext context,
+    BookingState state,
+    Booking booking,
+  ) {
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('طلب استفسار من العميل', style: AppTypography.headingSection),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: _clarificationController,
+              decoration: const InputDecoration(
+                labelText: 'نص الاستفسار',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'إرسال طلب استفسار',
+              onPressed: state.isSubmitting
+                  ? null
+                  : () => context.read<BookingCubit>().requestClarification(
+                        booking: booking,
+                        text: _clarificationController.text,
+                      ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExecutionSection(
+    BuildContext context,
+    BookingState state,
+    Booking booking,
+  ) {
+    final targets = <BookingStatus>[
+      if (booking.status == BookingStatus.accepted) ...[
+        BookingStatus.onTheWay,
+        BookingStatus.inProgress,
+      ] else if (booking.status == BookingStatus.onTheWay) ...[
+        BookingStatus.inProgress,
+      ] else if (booking.status == BookingStatus.inProgress) ...[
+        BookingStatus.completed,
+      ],
+    ];
+
+    if (targets.isEmpty) return const SizedBox.shrink();
+
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('حالات التنفيذ (المزود)', style: AppTypography.headingSection),
+            const SizedBox(height: AppSpacing.sm),
+            Wrap(
+              spacing: AppSpacing.xs,
+              runSpacing: AppSpacing.xs,
+              children: [
+                for (final target in targets)
+                  AppButton(
+                    label:
+                        'تحويل إلى ${BookingStatusBadge(status: target).labelAr}',
+                    expand: false,
+                    onPressed: state.isSubmitting
+                        ? null
+                        : () => context.read<BookingCubit>().transitionStatus(
+                              booking: booking,
+                              targetStatus: target,
+                            ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRejectOrCancelSection(
+    BuildContext context,
+    BookingState state,
+    Booking booking,
+  ) {
+    final canReject = booking.status.isProviderRequestInbox;
+    final canCancel = booking.status == BookingStatus.accepted;
+
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('الرفض أو الإلغاء', style: AppTypography.headingSection),
+            const SizedBox(height: AppSpacing.xs),
+            TextField(
+              controller: _reasonDetailsController,
+              decoration: const InputDecoration(
+                labelText: 'تفاصيل إضافية (اختياري)',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            if (canReject) ...[
+              DropdownButtonFormField<BookingRejectionReason>(
+                initialValue: _selectedRejectionReason,
+                items: [
+                  for (final r in BookingRejectionReason.values)
+                    DropdownMenuItem(value: r, child: Text(r.labelAr)),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedRejectionReason = value);
+                  }
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(
+                label: 'رفض الطلب',
+                onPressed: state.isSubmitting
+                    ? null
+                    : () => context.read<BookingCubit>().rejectBooking(
+                          booking: booking,
+                          reason: _selectedRejectionReason,
+                          details: _reasonDetailsController.text,
+                        ),
+              ),
+            ],
+            if (canCancel) ...[
+              DropdownButtonFormField<BookingCancellationReason>(
+                initialValue: _selectedCancellationReason,
+                items: [
+                  for (final r in BookingCancellationReason.values)
+                    DropdownMenuItem(value: r, child: Text(r.labelAr)),
+                ],
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedCancellationReason = value);
+                  }
+                },
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              AppButton(
+                label: 'إلغاء الحجز قبل التنقل',
+                onPressed: state.isSubmitting
+                    ? null
+                    : () => context.read<BookingCubit>().cancelBooking(
+                          booking: booking,
+                          reason: _selectedCancellationReason,
+                          details: _reasonDetailsController.text,
+                        ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AlertBanner extends StatelessWidget {
+  const _AlertBanner({
+    required this.message,
+    required this.backgroundColor,
+  });
+
+  final String message;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+      padding: const EdgeInsets.all(AppSpacing.sm),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Text(
+        message,
+        style: AppTypography.bodySmall.copyWith(
+          color: AppColors.textPrimary,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+}
