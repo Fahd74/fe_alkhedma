@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
 import '../../features/notifications/domain/booking_details_route.dart';
 import '../../features/notifications/presentation/booking_details_route_screen.dart';
+import '../../features/provider_setup/presentation/provider_setup_screen.dart';
 
 import '../widgets/app_state_view.dart';
 
@@ -10,6 +11,7 @@ class AppRoutes {
   static const String home = '/';
   static const String fcmPoc = '/fcm-poc';
   static const String bookingDetails = BookingDetailsRoute.pattern;
+  static const String providerSetup = '/provider-setup';
 }
 
 final GoRouter appRouter = GoRouter(
@@ -27,6 +29,11 @@ final GoRouter appRouter = GoRouter(
       path: AppRoutes.fcmPoc,
       name: 'fcm-poc',
       builder: (context, state) => const FcmPocScreen(),
+    ),
+    GoRoute(
+      path: AppRoutes.providerSetup,
+      name: 'provider-setup',
+      builder: (context, state) => const ProviderSetupRoute(),
     ),
     GoRoute(
       path: AppRoutes.bookingDetails,
@@ -64,6 +71,12 @@ class _FoundationShellScreen extends StatelessWidget {
               onPressed: () => context.pushNamed('fcm-poc'),
               icon: const Icon(Icons.notifications_active_outlined),
               label: const Text('اختبار إشعارات FCM'),
+            ),
+            const SizedBox(height: 12),
+            FilledButton.icon(
+              onPressed: () => context.pushNamed('provider-setup'),
+              icon: const Icon(Icons.person_outline),
+              label: const Text('إعداد ملف مقدم الخدمة'),
             ),
           ],
         ),

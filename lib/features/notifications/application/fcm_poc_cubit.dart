@@ -162,6 +162,8 @@ class FcmPocCubit extends Cubit<FcmPocState> {
     String? token;
     if (settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional) {
+      // Keep the PoC aligned with the Backend's current `fcmToken` contract.
+      // ignore: deprecated_member_use
       token = await messaging.getToken();
     }
 
@@ -188,6 +190,7 @@ class FcmPocCubit extends Cubit<FcmPocState> {
         ),
       );
     });
+    // ignore: deprecated_member_use
     _tokenSubscription ??= _messaging!.onTokenRefresh.listen((token) {
       emit(state.copyWith(token: token));
     });
@@ -213,5 +216,4 @@ class FcmPocCubit extends Cubit<FcmPocState> {
     await _messageSubscription?.cancel();
     await _tokenSubscription?.cancel();
     await super.close();
-  }
-}
+  }vó[h‘éì¶»§q«^v—5G'VRÀÐ¢“°Ð¢W‡V7B€Ð¢&VfW&Væ6W2ævWE7G&–ær„Æö6ÄFWf–6T–E7F÷&Rç7F÷&vT¶W’’ÀÐ¢–ç7FÆÆF–öä–BÀÐ¢“°Ð¢W‡V7B†v—B&VÆöFVE7F÷&RævWD÷$7&VFR‚’Â–ç7FÆÆF–öä–B“°Ð¢ÒÀÐ¢“°Ð Ð¢FW7B€Ð¢v6öÆW66W26öæ7W'&VçB&WVW7G2FòöæRW'6—7FVB–ç7FÆÆF–öâ”BrÀÐ¢‚’7–æ2°Ð¢f–æÂ&VfW&Væ6W2Òv—B6†&VE&VfW&Væ6W2ævWD–ç7Fæ6R‚“°Ð¢6öç7B–ç7FÆÆF–öä–BÒsFfCƒFCBÓsC#ÓFCc‚Óƒ#rÓCC“†FCƒSFC3s°Ð¢f"vVæW&F–öä6÷VçBÒ°Ð¢f–æÂ7F÷&RÒÆö6ÄFWf–6T–E7F÷&R€Ð¢&VfW&Væ6W3¢&VfW&Væ6W2ÀÐ¢vVæW&FT–C¢‚’°Ð¢vVæW&F–öä6÷VçB²³°Ð¢&WGW&â–ç7FÆÆF–öä–C°Ð¢ÒÀÐ¢“°Ð Ð¢f–æÂ–G2Òv—BgWGW&Rçv—B…°Ð¢7F÷&RævWD÷$7&VFR‚’ÀÐ¢7F÷&RævWD÷$7&VFR‚’ÀÐ¢7F÷&RævWD÷$7&VFR‚’ÀÐ¢Ò“°Ð Ð¢W‡V7B†–G2ÂWfW'”VÆVÖVçB†–ç7FÆÆF–öä–B’“°Ð¢W‡V7B†vVæW&F–öä6÷VçBÂ“°Ð¢W‡V7B€Ð¢&VfW&Væ6W2ævWE7G&–ær„Æö6ÄFWf–6T–E7F÷&Rç7F÷&vT¶W’’ÀÐ¢–ç7FÆÆF–öä–BÀÐ¢“°Ð¢ÒÀÐ¢“°Ð§ÐÐ

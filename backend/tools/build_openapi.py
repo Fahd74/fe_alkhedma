@@ -292,7 +292,10 @@ SCHEMAS = {
             "description": "Must equal providerId in the MVP. Backend verifies this mapping and the service's providerAccountId.",
         },
         "problemDescription": string(minimum=1, maximum=1000),
-        "mediaAssetIds": array(ID, maximum=1, unique=True),
+        "mediaAssetIds": {
+            **array(ID, maximum=1, unique=True),
+            "description": "At most one optional image. The ID must refer to a ready MediaAsset owned by the authenticated Customer and created for purpose bookingRequest.",
+        },
         "serviceAddress": REF("Address"), "initialOffer": REF("OfferInput"),
         "requestedAppointmentAt": DATE_TIME,
     }, ["providerId", "providerServiceId", "problemDescription", "initialOffer", "requestedAppointmentAt"], description="For the MVP's one-service-per-provider model, providerServiceId equals providerId. The Backend verifies that mapping and the service's providerAccountId. If serviceAddress is omitted, the current Customer default address is snapshotted. If no usable default exists, the request is rejected."),

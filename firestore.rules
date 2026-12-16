@@ -137,9 +137,14 @@ service cloud.firestore {
     }
 
     match /bookingChats/{bookingId}/messages/{messageId} {
-      allow get, list: if activeApplicationAccount()
+      // Single-document reads keep the exact projection guard. Firestore cannot
+      // prove a per-document projection guard for a collection query, so `list`
+      // is authorized by participant identity and Booking state only; the
+      // message shape is enforced by the writer and by the `get` guard.
+      allow get: if activeApplicationAccount()
         && chatIsReadable(bookingId)
         && isSafeMessage(messageId);
+      allow list: if activeApplicationAccount() && chatIsReadable(bookingId);
       allow create, update, delete: if false;
     }
 

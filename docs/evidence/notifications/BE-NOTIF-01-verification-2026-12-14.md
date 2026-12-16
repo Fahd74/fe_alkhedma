@@ -45,9 +45,11 @@ Note on the environment: the full suite hangs on unrelated tests when Google App
 
 ## Open items / not verified
 
+**Project Owner decision update — 16 December 2026:** The send-log collection path is approved as `notificationSendLogs/{sendLogId}`. Automatic 30-day deletion/TTL is canceled. The code at the time of this verification still writes `retentionExpiresAt = attemptedAt + 30 days`, but no Firestore TTL policy or cleanup worker was configured; remove the legacy field in the implementation follow-up. This decision update is not new test evidence.
+
 - **Physical FCM delivery**: not exercised by the Agent (no server credentials, no device); mocked adapter success is not physical-delivery evidence. The `POC-FCM-01` record documents Android token/permission behavior.
 - **Physical send-log collection name**: Architecture v1.0.1 §18.2 marks the physical names for technical send-log storage and OTP challenge storage as "to confirm". `notificationSendLogs` is the working collection name used here; the `deviceRegistrations` collection matches the approved catalogue. Confirm the final name before any Firestore TTL/explicit index policy is attached.
-- **30-day retention enforcement**: records carry `retentionExpiresAt = attemptedAt + 30 days`, but no cleanup worker or Firestore TTL policy is applied (a scheduled cleanup would conflict with the no-worker constraint; a Google-managed TTL policy is a deployment configuration decision to confirm).
+- **Historical 30-day field**: at this verification, records carried `retentionExpiresAt = attemptedAt + 30 days`, with no cleanup worker or Firestore TTL policy applied. The Project Owner decision update above cancels automatic expiry; removal of this legacy field remains an implementation follow-up.
 - **Event-name catalogue**: the event type strings are derived from SRS v2.1 event families and are internal capability input. Flutter routing (`FL-NOTIF-01`) and business-domain integration (`INT-CHAT-01`, `BE-BOOK-02/03`) must align on these identifiers when they consume the payload.
 - **Domain integration**: Booking/Chat/Review modules do not yet invoke `NotificationService.notify_business_event`; wiring each originating domain's post-commit call is the scope of the respective integration tasks.
 - **Firestore Emulator transaction tests**: skipped in this environment because `FIRESTORE_EMULATOR_HOST` was not set.

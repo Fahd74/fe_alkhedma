@@ -30,11 +30,22 @@ class BookingService:
         self.proposal_booking_id = booking_id
         return [], {"nextCursor": None, "hasMore": False}
 
+    def list_clarifications(self, *, token, booking_id, limit, cursor):
+        self.clarification_booking_id = booking_id
+        return [], {"nextCursor": None, "hasMore": False}
+
     def negotiate(self, *, token, operation, booking_id, record_id, key, payload):
         command = (operation, booking_id, record_id, key, payload)
         self.commands = getattr(self, "commands", []) + [command]
         if operation.endswith("create"):
             return {"offerId": "offer-1", "status": "pending"}
+        return {"bookingId": booking_id, "status": "pending", "version": payload["expectedVersion"] + 1}
+
+    def mutate(self, *, token, operation, booking_id, clarification_id, key, payload):
+        command = (operation, booking_id, clarification_id, key, payload)
+        self.lifecycle_commands = getattr(self, "lifecycle_commands", []) + [command]
+        if operation == "clarification_create":
+            return {"clarificationId": "clarification-1", "status": "open"}
         return {"bookingId": booking_id, "status": "pending", "version": payload["expectedVersion"] + 1}
 
 
@@ -166,3 +177,59 @@ def test_create_booking_rejects_provider_service_id_mismatch_before_repository_c
         "must_match_provider_id"
     ]
     assert not hasattr(service, "created")
+
+
+def test_booking_lifecycle_routes_use_contract_envelopes_and_forward_commands():
+    service = BookingService()
+    client = build_client(service)
+    headers = {
+        "Authorization": "Bearer token",
+        "Idempotency-Key": "3b4c5315-21cf-4e53-ae48-e5f65c6b2280",
+    }
+
+    listed = client.get("/api/v1/bookings/booking-1/clarifications", headers=headers)
+    clarification = client.post(
+        "/api/v1/bookings/booking-1/clarifications",
+        json={"expectedVersion": 1, "text": "Please describe the issue."}, headers=headers,
+    )
+    response = client.post(
+        "/api/v1/bookings/booking-1/clarifications/clarification-1/response",
+        json={"expectedVersion": 2, "text": "It leaks under the sink."}, headers=headers,
+    )
+    rejected = client.post(
+        "/api/v1/bookings/booking-1/reject",
+        json={"expectedVersion": 3, "reasonCode": "outsideCoverage"}, headers=headers,
+    )
+    cancelled = client.post(
+        "/api/v1/bookings/booking-1/cancel",
+        json={"expectedVersion": 4, "reasonCode": "noLongerNeedService"}, headers=headers,
+    )
+    status = client.post(
+        "/api/v1/bookings/booking-1/status-transitions",
+        json={"expectedVersion": 5, "status": "inProgress"}, headers=headers,
+    )
+
+    assert listed.status_code == 200 and service.clarification_booking_id == "booking-1"
+    assert clarification.status_code == 201
+    assert response.status_code == rejected.status_code == cancelled.status_code == status.status_code == 200
+    assert [item[0] for item in service.lifecycle_commands] == [
+        "clarification_create", "clarification_respond", "reject", "cancel", "status_transition"
+    ]
+    assert service.lifecycle_commands[1][2] == "clarification-1"
+    assert clarification.get_json()["meta"]["requestId"]
+
+
+def test_booking_lifecycle_routes_reject_invalid_payloads_before_service_call():
+    service = BookingService()
+    response = build_client(service).post(
+        "/api/v1/bookings/booking-1/clarifications",
+        json={"expectedVersion": 1},
+        headers={
+            "Authorization": "Bearer token",
+            "Idempotency-Key": "3b4c5315-21cf-4e53-ae48-e5f65c6b2280",
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.get_json()["error"]["details"]["fieldErrors"]["body"] == ["text_or_media_required"]
+    assert not hasattr(service, "lifecycle_commands")

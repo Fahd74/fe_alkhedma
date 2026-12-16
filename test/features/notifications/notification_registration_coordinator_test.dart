@@ -61,6 +61,9 @@ class _FakeTokenSource implements FcmTokenSource {
 
   @override
   Future<String?> getToken() async => token;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream.empty();
 }
 
 class _FakeRemote implements DeviceRegistrationRemoteDataSource {

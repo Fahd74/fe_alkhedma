@@ -3,12 +3,34 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
+import logging
 import re
 
 
 _RFC3339 = re.compile(
     r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?(?:[Zz]|[+-][0-9]{2}:[0-9]{2})$"
 )
+
+_REJECTION_REASONS = {
+    "serviceUnavailable",
+    "outsideCoverage",
+    "outsideServiceScope",
+    "scheduleUnavailable",
+    "other",
+}
+_CANCELLATION_REASONS = {
+    "noLongerNeedService",
+    "foundAnotherProvider",
+    "priceUnsuitable",
+    "appointmentUnsuitable",
+    "customerUnableToReceiveProvider",
+    "providerUnableToAttendOrSchedulingConflict",
+    "serviceOutsideOfferedScope",
+    "unableToCompleteService",
+    "emergencyOrPersonalCircumstances",
+    "other",
+}
+_EXECUTION_STATUSES = {"onTheWay", "inProgress", "completed"}
 
 
 class BookingError(Exception):
@@ -43,12 +65,22 @@ class BookingDependenciesUnavailable(BookingError):
     pass
 
 
+class BookingMutationResult(dict):
+    """API result plus an internal, post-commit notification hint."""
+
+    def __init__(self, response: dict, notification_context: dict | None = None) -> None:
+        super().__init__(response)
+        self.notification_context = notification_context
+
+
 class BookingService:
     """Authenticate protected Booking requests and delegate to the module port."""
 
-    def __init__(self, identity_provider, repository) -> None:
+    def __init__(self, identity_provider, repository, notification_service=None, logger=None) -> None:
         self._identity = identity_provider
         self._repository = repository
+        self._notification_service = notification_service
+        self._logger = logger or logging.getLogger(__name__)
 
     def _principal(self, token: str) -> tuple[str, dict]:
         claims = self._identity.verify_id_token(token)
@@ -110,6 +142,124 @@ class BookingService:
             firebase_uid=uid, principal=principal, operation=operation, booking_id=booking_id,
             record_id=record_id, key=key, payload=payload,
         )
+
+    def list_clarifications(self, *, token: str, booking_id: str, limit: int, cursor: str | None):
+        _, principal = self._principal(token)
+        return self._repository.list_clarifications(
+            account_id=principal["accountId"], booking_id=booking_id, limit=limit, cursor=cursor
+        )
+
+    def mutate(self, *, token: str, operation: str, booking_id: str,
+               clarification_id: str | None, key: str, payload: dict) -> dict:
+        uid, principal = self._principal(token)
+        result = self._repository.mutate_booking(
+            firebase_uid=uid,
+            principal=principal,
+            operation=operation,
+            booking_id=booking_id,
+            clarification_id=clarification_id,
+            key=key,
+            payload=payload,
+        )
+        notification_context = getattr(result, "notification_context", None)
+        if notification_context:
+            try:
+                notification_service = self._notification_service
+                if callable(notification_service):
+                    notification_service = notification_service()
+                if notification_service is not None:
+                    notification_service.notify_business_event(
+                        notification_context["eventType"],
+                        booking_id,
+                        notification_context["recipientAccountId"],
+                    )
+            except Exception:
+                # The Booking transaction has already committed. Push delivery
+                # is best effort and must not turn that success into an API error.
+                self._logger.warning("booking_notification_dispatch_failed")
+        return dict(result)
+
+
+def validate_booking_lifecycle_command(kind: str, body: object) -> dict:
+    """Validate the frozen lifecycle command DTOs without trusting client identity."""
+    if not isinstance(body, dict):
+        raise BookingValidationError({"body": ["invalid_object"]})
+
+    allowed_by_kind = {
+        "clarification_create": {"expectedVersion", "text", "mediaAssetIds"},
+        "clarification_response": {"expectedVersion", "text", "mediaAssetIds"},
+        "reject": {"expectedVersion", "reasonCode", "details"},
+        "cancel": {"expectedVersion", "reasonCode", "details"},
+        "status": {"expectedVersion", "status"},
+    }
+    if kind not in allowed_by_kind:
+        raise ValueError(f"Unknown Booking lifecycle command: {kind}")
+
+    errors: dict[str, list[str]] = {}
+    if set(body) - allowed_by_kind[kind]:
+        errors["body"] = ["unexpected_field"]
+    if "expectedVersion" not in body:
+        errors["expectedVersion"] = ["required"]
+    version = body.get("expectedVersion")
+    if isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        errors["expectedVersion"] = ["minimum_1"]
+
+    if kind in {"clarification_create", "clarification_response"}:
+        max_assets = 3 if kind == "clarification_create" else 1
+        text = body.get("text")
+        asset_ids = body.get("mediaAssetIds", [])
+        if not isinstance(asset_ids, list):
+            errors["mediaAssetIds"] = ["invalid_array"]
+        elif len(asset_ids) > max_assets:
+            errors["mediaAssetIds"] = ["too_many_items"]
+        elif any(not isinstance(value, str) or not 1 <= len(value) <= 128 for value in asset_ids):
+            errors["mediaAssetIds"] = ["invalid_item"]
+        elif len(set(asset_ids)) != len(asset_ids):
+            errors["mediaAssetIds"] = ["duplicate_item"]
+
+        if "text" in body and (
+            not isinstance(text, str)
+            or len(text) > 1000
+        ):
+            errors["text"] = ["invalid_length"]
+        valid_text = isinstance(text, str) and bool(text.strip())
+        valid_media = isinstance(asset_ids, list) and bool(asset_ids)
+        if not valid_text and not valid_media:
+            errors["body"] = ["text_or_media_required"]
+
+        command = {"expectedVersion": version}
+        if valid_text:
+            command["text"] = text
+        if isinstance(asset_ids, list):
+            command["mediaAssetIds"] = asset_ids
+
+    elif kind in {"reject", "cancel"}:
+        reasons = _REJECTION_REASONS if kind == "reject" else _CANCELLATION_REASONS
+        reason = body.get("reasonCode")
+        if "reasonCode" not in body:
+            errors["reasonCode"] = ["required"]
+        elif not isinstance(reason, str) or reason not in reasons:
+            errors["reasonCode"] = ["invalid_choice"]
+        details = body.get("details")
+        if "details" in body and (not isinstance(details, str) or len(details) > 500):
+            errors["details"] = ["invalid_length"]
+        if kind == "reject" and reason != "other" and "details" in body:
+            errors["details"] = ["only_allowed_for_other"]
+        command = {"expectedVersion": version, "reasonCode": reason}
+        if "details" in body:
+            command["details"] = details
+
+    else:
+        status = body.get("status")
+        if "status" not in body:
+            errors["status"] = ["required"]
+        elif not isinstance(status, str) or status not in _EXECUTION_STATUSES:
+            errors["status"] = ["invalid_choice"]
+        command = {"expectedVersion": version, "status": status}
+
+    if errors:
+        raise BookingValidationError(errors)
+    return command
 
 
 def validate_negotiation_command(kind: str, body: object, *, now: datetime | None = None) -> dict:

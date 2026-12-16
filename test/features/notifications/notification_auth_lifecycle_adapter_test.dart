@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_auth_lifecycle_adapter.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_registration_coordinator.dart';
@@ -35,6 +37,45 @@ void main() {
 
     expect(remote.deactivated, ['install-1']);
   });
+
+  test(
+    'registers refreshed FCM tokens against the same installation ID',
+    () async {
+      final remote = _FakeRemote();
+      final tokenSource = _FakeTokenSource('fcm-token-1');
+      addTearDown(tokenSource.dispose);
+      final adapter = NotificationAuthLifecycleAdapter(
+        NotificationRegistrationCoordinator(
+          deviceIdStore: _FakeStore(),
+          repository: DeviceRegistrationRepository(remote),
+          tokenSource: tokenSource,
+        ),
+      );
+
+      await adapter.onLoginCompleted();
+      remote.registrationGate = Completer<void>();
+      remote.registrationStarted = Completer<void>();
+      tokenSource.refreshes.add('fcm-token-2');
+      await remote.registrationStarted!.future;
+
+      expect(remote.registered, [
+        'install-1:fcm-token-1',
+        'install-1:fcm-token-2',
+      ]);
+
+      final logout = adapter.onLogoutCompleted();
+      await Future<void>.delayed(Duration.zero);
+      expect(remote.deactivated, isEmpty);
+
+      remote.registrationGate!.complete();
+      await logout;
+      expect(remote.deactivated, ['install-1']);
+
+      tokenSource.refreshes.add('fcm-token-3');
+      await Future<void>.delayed(Duration.zero);
+      expect(remote.registered, hasLength(2));
+    },
+  );
 }
 
 class _FakeStore implements DeviceIdStore {
@@ -46,16 +87,25 @@ class _FakeStore implements DeviceIdStore {
 }
 
 class _FakeTokenSource implements FcmTokenSource {
-  const _FakeTokenSource(this.token);
+  _FakeTokenSource(this.token);
   final String? token;
+  final StreamController<String> refreshes =
+      StreamController<String>.broadcast();
 
   @override
   Future<String?> getToken() async => token;
+
+  @override
+  Stream<String> get onTokenRefresh => refreshes.stream;
+
+  Future<void> dispose() => refreshes.close();
 }
 
 class _FakeRemote implements DeviceRegistrationRemoteDataSource {
   final registered = <String>[];
   final deactivated = <String>[];
+  Completer<void>? registrationGate;
+  Completer<void>? registrationStarted;
 
   @override
   Future<Map<String, dynamic>> register(
@@ -64,6 +114,11 @@ class _FakeRemote implements DeviceRegistrationRemoteDataSource {
     required RequestOptions options,
   }) async {
     registered.add('${path.split('/').last}:${body['fcmToken']}');
+    final gate = registrationGate;
+    if (gate != null) {
+      registrationStarted?.complete();
+      await gate.future;
+    }
     return const {'deviceId': 'install-1', 'active': true};
   }
 
