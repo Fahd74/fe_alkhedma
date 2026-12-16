@@ -1,6 +1,6 @@
 # FL-NOTIF-01 verification — 16 December 2026
 
-**Human Owner:** Alaa  
+**Human Owner:** Alaa
 **Branch / commit:** `task/FL-NOTIF-01-notifications-codex` / `153958c3cae014d0516ea54bd40f6cc4804f4698`
 
 ## Automated checks
