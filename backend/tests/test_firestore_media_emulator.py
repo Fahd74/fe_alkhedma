@@ -215,9 +215,11 @@ def test_pending_asset_cannot_be_deleted_until_its_upload_capability_expires():
             repo.begin_delete(customer, asset["mediaAssetId"], now=now)
         expired = now + timedelta(hours=1)
         ref.update({"uploadExpiresAt": now - timedelta(seconds=1)})
-        assert repo.begin_delete(customer, asset["mediaAssetId"], now=expired)["status"] == "pending"
-        repo.cancel_delete(asset["mediaAssetId"], now=expired)
-        assert ref.get().to_dict()["status"] == "pending"
+        deleting = repo.begin_delete(customer, asset["mediaAssetId"], now=expired)
+        assert deleting["status"] == "pending"
+        assert ref.get().to_dict()["status"] == "deleting"
+        repo.finish_delete(asset["mediaAssetId"])
+        assert not ref.get().exists
     finally:
         ref.delete()
         db.collection("bookings").document(booking_id).delete()
