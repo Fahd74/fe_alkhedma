@@ -34,10 +34,28 @@ def test_booking_create_accepts_contract_request_and_normalizes_appointment_to_u
     assert command["mediaAssetIds"] == []
 
 
+def test_booking_create_accepts_problem_description_at_srs_limit():
+    command = validate_booking_create(valid_request(problemDescription="x" * 1000), now=NOW)
+
+    assert len(command["problemDescription"]) == 1000
+
+
+@pytest.mark.parametrize("field", ["initialOffer", "requestedAppointmentAt"])
+def test_booking_create_requires_initial_offer_and_requested_appointment(field):
+    request = valid_request()
+    request.pop(field)
+
+    with pytest.raises(BookingValidationError) as error:
+        validate_booking_create(request, now=NOW)
+
+    assert error.value.field_errors["body"] == ["missing_required_field"]
+
+
 @pytest.mark.parametrize(
     ("changes", "field"),
     [
         ({"problemDescription": " "}, "problemDescription"),
+        ({"problemDescription": "x" * 1001}, "problemDescription"),
         ({"mediaAssetIds": ["asset-1", "asset-2"]}, "mediaAssetIds"),
         ({"mediaAssetIds": ["asset-1", "asset-1"]}, "mediaAssetIds"),
         ({"initialOffer": {"amountPiastres": 29999}}, "initialOffer.amountPiastres"),

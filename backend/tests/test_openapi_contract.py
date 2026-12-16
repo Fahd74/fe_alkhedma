@@ -246,14 +246,15 @@ class OpenApiContractTests(unittest.TestCase):
         self.assertEqual(booking_example["providerServiceId"], booking_example["providerId"])
 
     def test_booking_create_media_asset_is_limited_and_request_scoped(self):
-        media_ids = self.contract["components"]["schemas"]["BookingCreate"]["properties"][
-            "mediaAssetIds"
-        ]
+        booking_create = self.contract["components"]["schemas"]["BookingCreate"]
+        media_ids = booking_create["properties"]["mediaAssetIds"]
         self.assertEqual(media_ids["maxItems"], 1)
         self.assertTrue(media_ids["uniqueItems"])
         self.assertIn("ready MediaAsset", media_ids["description"])
         self.assertIn("authenticated Customer", media_ids["description"])
         self.assertIn("bookingRequest", media_ids["description"])
+        self.assertIn("initialOffer", booking_create["required"])
+        self.assertIn("requestedAppointmentAt", booking_create["required"])
 
 
 if __name__ == "__main__":
