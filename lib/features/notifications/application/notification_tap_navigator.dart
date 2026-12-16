@@ -4,7 +4,11 @@ import '../domain/booking_details_route.dart';
 import '../domain/booking_notification_tap_intent.dart';
 import '../presentation/booking_details_route_screen.dart';
 
-class NotificationTapNavigator {
+abstract interface class NotificationTapDestination {
+  void openBooking(BookingNotificationTapIntent intent);
+}
+
+class NotificationTapNavigator implements NotificationTapDestination {
   const NotificationTapNavigator({
     required GoRouter router,
     required RestoreSession restoreSession,
@@ -17,6 +21,7 @@ class NotificationTapNavigator {
   final RestoreSession _restoreSession;
   final LoadBookingPage _loadBookingPage;
 
+  @override
   void openBooking(BookingNotificationTapIntent intent) {
     _router.goNamed(
       BookingDetailsRoute.name,
