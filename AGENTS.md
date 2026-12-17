@@ -200,7 +200,7 @@ Use precise statuses:
 - **Implemented — Not Verified**
 - **Verified — Evidence Available**
 - **Blocked**
-- **Accepted by Human Owner (final handoff) / Team Leader PR review (when applicable)**
+- **Accepted by Human Owner (final handoff) / Fahd-or-Ramez PR review (when applicable)**
 
 Rules:
 

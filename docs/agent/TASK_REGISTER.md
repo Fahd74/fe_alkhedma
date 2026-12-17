@@ -12,7 +12,7 @@
 
 - One exact WBS ID and exactly one named human Owner per task. No shared ownership or buddy assignment.
 - The human Owner remains accountable for requirements, implementation, applicable Agent-executable tests, fixes, evidence and final handoff. Codex/AI Agents assist but do not own tasks; Owner handoff/PR submission is not a peer-review gate.
-- Fahd is the only required PR reviewer for PRs authored by other team members; Fahd-authored PRs require no reviewer. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
+- Fahd or Ramez (`RamezKhaled77`) is the required PR reviewer for PRs authored by other team members (either one final); Fahd-authored PRs require no reviewer and Ramez-authored PRs are reviewed by Fahd. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
 - Task dependencies and start gates must be verified using actual deliverables and evidence. A due date passing, a status label, or an informal statement is not proof of completion.
 - Do not change WBS IDs, Owner allocations, dependencies, deliverables, acceptance criteria, or scope without an approved project change.
 - Status values below are copied from the dated planning snapshot. Update this register when task status changes and record evidence; do not infer live progress.
@@ -1375,7 +1375,7 @@ When deployment is authorized and available to the Agent, the Release Candidate 
 
 **Definition of Done**
 
-Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Team Leader's PR review applies only when another member authored the PR.
+Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Fahd-or-Ramez PR review (either one final) applies only when another member authored the PR.
 
 **Codex support**
 
@@ -1397,7 +1397,7 @@ Final defect register, readiness checklist, known limitations and Go/No-Go decis
 
 **Acceptance criteria**
 
-The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Team Leader's review of a non-Leader-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
+The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Fahd-or-Ramez review (either one final) of a non-Fahd-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
 
 **Definition of Done**
 
@@ -1454,31 +1454,12 @@ These shared milestones are planning targets, not evidence of completion. The de
 - The current canonical product behavior remains the SRS v2.1; MVP inclusion/exclusion remains the MVP Scope Baseline v1.1; technical ownership and design remain System Architecture v1.0.1.
 - A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary. The approved 14 Dec 2026 decision distributing SH-DB-01 catalogue completion across five Backend capability Owners is recorded and linked in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 
-- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Team Leader's PR review is the only required peer review for non-Team-Leader-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
+- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Fahd-or-Ramez PR review (either one final) is the only required peer review for non-Fahd-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
 
-## Agent Workflow Governance Decision — 14 December 2026
+## Agent Workflow Governance Decisions — 14 and 17 December 2026
 
-This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+The approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence is recorded canonically in [GOVERNANCE.md](GOVERNANCE.md) (14 December 2026 decision, with its reviewer rules superseded by the 17 December 2026 decision). It is not copied here, so the copies cannot drift. In summary:
 
-### 1. The only required human PR review
-
-- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
-- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
-- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
-- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
-- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
-
-### 2. Agent-executable verification only
-
-- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
-- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
-- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
-- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
-- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
-
-### 3. No additional team-member approvals
-
-- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
-- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
-- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
-- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
+- The human PR reviewers are Fahd (Team Leader, `Fahd74`) or Ramez (`RamezKhaled77`); either one reviewing and accepting a PR authored by another team member is final, and no other team-member approval is required. A Fahd-authored PR requires no reviewer; a Ramez-authored PR is reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. Procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- A task may have multiple PRs only because its dependencies are incomplete; if all dependencies are fully complete, the task is finished entirely and submitted as one PR. Procedure: [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md).
+- Section 2 of the 14 December decision (Agent-executable verification only) remains in force: run the checks the Agent can execute, record unavailable checks honestly as Not Run/Blocked/Skipped, and never claim an unrun check passed.
