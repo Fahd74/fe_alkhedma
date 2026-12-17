@@ -17,7 +17,10 @@ Future<void> main() async {
   Object? startupError;
   try {
     await FirebaseConfiguration.initialize();
-    await initDependencies(includeBookingDependencies: true);
+    await initDependencies(
+      includeBookingDependencies: true,
+      includeNotificationDependencies: true,
+    );
   } catch (error) {
     startupError = error;
   }

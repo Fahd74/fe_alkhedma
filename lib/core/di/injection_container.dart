@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../network/auth_token_interceptor.dart';
@@ -14,10 +15,11 @@ import '../../features/booking/data/booking_draft_repository.dart';
 import '../../features/booking/data/booking_request_repository.dart';
 import '../../features/booking/domain/booking_repository.dart';
 import '../../features/chat/chat_repository_factory.dart';
+import '../../features/notifications/application/notification_auth_lifecycle_adapter.dart';
+import '../../features/notifications/application/notification_auth_lifecycle_factory.dart';
 import '../../features/reviews/data/api_review_repository.dart';
 import '../../features/reviews/domain/review_repository.dart';
 import '../storage/cache_refresh_coordinator.dart';
-import '../storage/encrypted_storage_service.dart';
 
 final sl = GetIt.instance;
 
@@ -25,6 +27,7 @@ Future<void> initDependencies({
   AppConfig? config,
   TokenProvider? tokenProvider,
   bool includeBookingDependencies = false,
+  bool includeNotificationDependencies = false,
   Future<EncryptedStorageService> Function()? openStorage,
 }) async {
   if (!sl.isRegistered<AppConfig>()) {
@@ -76,8 +79,25 @@ Future<void> initDependencies({
       ),
     );
   }
+  if (includeNotificationDependencies &&
+      !sl.isRegistered<NotificationAuthLifecycleAdapter>()) {
+    final preferences = await SharedPreferences.getInstance();
+    sl.registerSingleton<NotificationAuthLifecycleAdapter>(
+      NotificationAuthLifecycleFactory.create(
+        apiClient: sl<ApiClient>(),
+        preferences: preferences,
+      ),
+    );
+  }
   if (!sl.isRegistered<AuthCubit>()) {
-    sl.registerLazySingleton<AuthCubit>(() => AuthCubit(sl<AuthRepository>()));
+    sl.registerLazySingleton<AuthCubit>(
+      () => AuthCubit(
+        sl<AuthRepository>(),
+        notificationLifecycle: sl.isRegistered<NotificationAuthLifecycleAdapter>()
+            ? sl<NotificationAuthLifecycleAdapter>()
+            : null,
+      ),
+    );
   }
   if (includeBookingDependencies) {
     if (!sl.isRegistered<EncryptedStorageService>()) {
