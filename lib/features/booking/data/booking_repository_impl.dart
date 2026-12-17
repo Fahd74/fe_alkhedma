@@ -9,7 +9,7 @@ class BookingRepositoryImpl implements BookingRepository {
 
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) {
-    return _remoteDataSource.fetchProviderBookingRequests(cursor: cursor);
+    return _remoteDataSource.getProviderBookingRequests(cursor: cursor);
   }
 
   @override
@@ -18,7 +18,7 @@ class BookingRepositoryImpl implements BookingRepository {
     required int month,
     String? cursor,
   }) {
-    return _remoteDataSource.fetchProviderScheduleForMonth(
+    return _remoteDataSource.getProviderScheduleForMonth(
       year: year,
       month: month,
       cursor: cursor,
@@ -30,7 +30,7 @@ class BookingRepositoryImpl implements BookingRepository {
     BookingStatus? statusFilter,
     String? cursor,
   }) {
-    return _remoteDataSource.fetchBookingHistory(
+    return _remoteDataSource.getBookingHistory(
       statusFilter: statusFilter,
       cursor: cursor,
     );
@@ -38,7 +38,7 @@ class BookingRepositoryImpl implements BookingRepository {
 
   @override
   Future<Booking> getBookingDetails(String bookingId) {
-    return _remoteDataSource.fetchBookingDetails(bookingId);
+    return _remoteDataSource.getBookingDetails(bookingId);
   }
 
   @override

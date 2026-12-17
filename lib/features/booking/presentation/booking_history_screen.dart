@@ -94,7 +94,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     return ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: state.historyBookings.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final booking = state.historyBookings[index];
         return AppCard(

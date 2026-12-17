@@ -88,7 +88,7 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
                   itemCount: daysInMonth,
-                  separatorBuilder: (_, __) =>
+                  separatorBuilder: (_, _) =>
                       const SizedBox(width: AppSpacing.xs),
                   itemBuilder: (context, index) {
                     final dayNum = index + 1;
@@ -145,7 +145,7 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
     return ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: dayBookings.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final booking = dayBookings[index];
         return AppCard(

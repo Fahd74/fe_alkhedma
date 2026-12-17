@@ -1,7 +1,5 @@
-﻿import 'package:dio/dio.dart';
-
-import '../../../core/network/api_client.dart';
-import '../../../core/network/api_exceptions.dart';
+﻿import '../../../core/network/api_client.dart';
+import '../../../core/network/api_models.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
 
@@ -44,7 +42,7 @@ class BookingRemoteDataSource implements BookingRepository {
     String? cursor,
   }) async {
     final statuses = statusFilter != null
-        ? statusFilter.apiValue
+        ? statusFilter.wireValue
         : 'COMPLETED,CANCELLED,REJECTED';
     return _fetchBookingList(
       path: '/api/v1/bookings/history',
@@ -57,14 +55,10 @@ class BookingRemoteDataSource implements BookingRepository {
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
-    try {
-      final response = await _apiClient.get>(
-        '/api/v1/bookings/$bookingId',
-      );
-      return Booking.fromJson(_extractBookingMap(response.data));
-    } on DioException catch (e) {
-      throw _mapDioException(e);
-    }
+    final response = await _apiClient.get(
+      '/api/v1/bookings/$bookingId',
+    );
+    return _bookingFromMap(_extractBookingMap(_asMap(response)));
   }
 
   @override
@@ -95,7 +89,7 @@ class BookingRemoteDataSource implements BookingRepository {
       idempotencyKey: idempotencyKey,
       body: {
         'amountPiastres': amountPiastres,
-        if (note != null) 'note': note,
+        '?note': note,
       },
     );
   }
@@ -114,7 +108,7 @@ class BookingRemoteDataSource implements BookingRepository {
       idempotencyKey: idempotencyKey,
       body: {
         'proposedAt': proposedAt.toUtc().toIso8601String(),
-        if (note != null) 'note': note,
+        '?note': note,
       },
     );
   }
@@ -148,7 +142,7 @@ class BookingRemoteDataSource implements BookingRepository {
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
-        if (text != null) 'text': text,
+        '?text': text,
         if (mediaIds.isNotEmpty) 'mediaIds': mediaIds,
       },
     );
@@ -167,8 +161,8 @@ class BookingRemoteDataSource implements BookingRepository {
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
-        'reasonCode': reason.apiCode,
-        if (details != null) 'details': details,
+        'reasonCode': reason.code,
+        '?details': details,
       },
     );
   }
@@ -186,8 +180,8 @@ class BookingRemoteDataSource implements BookingRepository {
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
-        'reasonCode': reason.apiCode,
-        if (details != null) 'details': details,
+        'reasonCode': reason.code,
+        '?details': details,
       },
     );
   }
@@ -203,7 +197,7 @@ class BookingRemoteDataSource implements BookingRepository {
       path: '/api/v1/bookings/$bookingId/status',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
-      body: {'targetStatus': targetStatus.apiValue},
+      body: {'targetStatus': targetStatus.wireValue},
     );
   }
 
@@ -213,76 +207,160 @@ class BookingRemoteDataSource implements BookingRepository {
     required String idempotencyKey,
     Map<String, dynamic>? body,
   }) async {
-    try {
-      final response = await _apiClient.post>(
-        path,
-        data: body ?? const <String, dynamic>{},
-        options: Options(
-          headers: {
-            'If-Match': '"$expectedVersion"',
-            'X-Expected-Version': expectedVersion.toString(),
-            'Idempotency-Key': idempotencyKey,
-          },
-        ),
-      );
-      return Booking.fromJson(_extractBookingMap(response.data));
-    } on DioException catch (e) {
-      throw _mapDioException(e);
-    }
+    final response = await _apiClient.post(
+      path,
+      body: body ?? const <String, dynamic>{},
+      options: RequestOptions(
+        expectedVersion: expectedVersion,
+        idempotencyKey: idempotencyKey,
+        headers: {
+          'If-Match': '"$expectedVersion"',
+          'X-Expected-Version': expectedVersion.toString(),
+        },
+      ),
+    );
+    return _bookingFromMap(_extractBookingMap(_asMap(response)));
   }
 
   Future<List<Booking>> _fetchBookingList({
     required String path,
     required Map<String, dynamic> queryParameters,
   }) async {
-    try {
-      final response = await _apiClient.get>(
-        path,
-        queryParameters: queryParameters,
-      );
-      final rawList = _extractList(response.data);
-      return rawList
-          .whereType>()
-          .map(Booking.fromJson)
-          .toList();
-    } on DioException catch (e) {
-      throw _mapDioException(e);
+    final response = await _apiClient.get(
+      path,
+      options: RequestOptions(queryParameters: queryParameters),
+    );
+    final rawList = _extractList(response);
+    return _mapBookingList(rawList);
+  }
+
+  Map<String, dynamic>? _asMap(dynamic data) {
+    if (data is Map<String, dynamic>) return data;
+    if (data is Map) {
+      return {
+        for (final entry in data.entries) entry.key.toString(): entry.value,
+      };
     }
+    return null;
   }
 
   Map<String, dynamic> _extractBookingMap(Map<String, dynamic>? data) {
     if (data == null) return const <String, dynamic>{};
-    final nested = data['data'] ?? data['booking'];
-    if (nested is Map<String, dynamic>) return nested;
-    return data;
+    final nested = _asMap(data['data'] ?? data['booking']);
+    return nested ?? data;
   }
 
-  List<dynamic> _extractList(Map<String, dynamic>? data) {
-    if (data == null) return const <dynamic>[];
-    final candidate = data['items'] ?? data['data'] ?? data['bookings'];
+  List<dynamic> _extractList(dynamic data) {
+    final map = _asMap(data);
+    if (data is List<dynamic>) return data;
+    if (map == null) return const <dynamic>[];
+    final candidate = map['items'] ?? map['data'] ?? map['bookings'];
     if (candidate is List<dynamic>) return candidate;
-    if (candidate is Map<String, dynamic>) {
-      final inner = candidate['items'] ?? candidate['bookings'];
+    final candidateMap = _asMap(candidate);
+    if (candidateMap != null) {
+      final inner = candidateMap['items'] ?? candidateMap['bookings'];
       if (inner is List<dynamic>) return inner;
     }
     return const <dynamic>[];
   }
 
-  ApiException _mapDioException(DioException e) {
-    final responseData = e.response?.data;
-    String? code;
-    String message = e.message ?? 'تعذر الاتصال بالخادم.';
-    if (responseData is Map<String, dynamic>) {
-      code = (responseData['code'] ?? responseData['errorCode'])?.toString();
-      final serverMessage = responseData['message'] ?? responseData['error'];
-      if (serverMessage != null && serverMessage.toString().isNotEmpty) {
-        message = serverMessage.toString();
+  Booking _bookingFromMap(Map<String, dynamic> json) {
+    final now = DateTime.now().toUtc();
+    DateTime parseDate(dynamic raw, DateTime fallback) {
+      if (raw is DateTime) return raw;
+      if (raw is String && raw.isNotEmpty) {
+        return DateTime.tryParse(raw) ?? fallback;
       }
+      return fallback;
     }
-    return ApiException(
-      message: message,
-      statusCode: e.response?.statusCode,
-      code: code,
+
+    DateTime? parseNullableDate(dynamic raw) {
+      if (raw is DateTime) return raw;
+      if (raw is String && raw.isNotEmpty) {
+        return DateTime.tryParse(raw);
+      }
+      return null;
+    }
+
+    int parseInt(dynamic raw, int fallback) {
+      if (raw is int) return raw;
+      if (raw is num) return raw.toInt();
+      if (raw is String) return int.tryParse(raw) ?? fallback;
+      return fallback;
+    }
+
+    bool parseBool(dynamic raw, bool fallback) {
+      if (raw is bool) return raw;
+      if (raw is String) {
+        if (raw.toLowerCase() == 'true') return true;
+        if (raw.toLowerCase() == 'false') return false;
+      }
+      return fallback;
+    }
+
+    final startingPrice = parseInt(
+      json['startingPricePiastres'] ?? json['starting_price_piastres'],
+      0,
+    );
+    final currentPrice = parseInt(
+      json['currentPricePiastres'] ?? json['current_price_piastres'],
+      startingPrice,
+    );
+
+    return Booking(
+      id: (json['id'] ?? json['bookingId'] ?? json['booking_id'] ?? '').toString(),
+      version: parseInt(json['version'], 1),
+      status: BookingStatus.fromWire(json['status']?.toString()),
+      serviceCategory: (json['serviceCategory'] ?? json['service_category'] ?? '').toString(),
+      customerName: (json['customerName'] ?? json['customer_name'] ?? '').toString(),
+      providerName: (json['providerName'] ?? json['provider_name'] ?? '').toString(),
+      problemSummary: (json['problemSummary'] ?? json['problem_summary'] ?? '').toString(),
+      startingPricePiastres: startingPrice,
+      currentPricePiastres: currentPrice,
+      isPriceAgreed: parseBool(
+        json['isPriceAgreed'] ?? json['is_price_agreed'],
+        false,
+      ),
+      isAppointmentAgreed: parseBool(
+        json['isAppointmentAgreed'] ?? json['is_appointment_agreed'],
+        false,
+      ),
+      requestedAppointment: parseDate(
+        json['requestedAppointment'] ?? json['requested_appointment'],
+        now,
+      ),
+      confirmedAppointment: parseNullableDate(
+        json['confirmedAppointment'] ?? json['confirmed_appointment'],
+      ),
+      updatedAt: parseDate(
+        json['updatedAt'] ?? json['updated_at'],
+        now,
+      ),
+      serviceAddress: (json['serviceAddress'] ?? json['service_address'])?.toString(),
+      hasProviderResponded: parseBool(
+        json['hasProviderResponded'] ?? json['has_provider_responded'],
+        false,
+      ),
+      cancellationReasonCode:
+          (json['cancellationReasonCode'] ?? json['cancellation_reason_code'])?.toString(),
+      cancellationDetails:
+          (json['cancellationDetails'] ?? json['cancellation_details'])?.toString(),
+      rejectionReasonCode:
+          (json['rejectionReasonCode'] ?? json['rejection_reason_code'])?.toString(),
+      rejectionDetails:
+          (json['rejectionDetails'] ?? json['rejection_details'])?.toString(),
     );
   }
+  List<Booking> _mapBookingList(List<dynamic> rawList) {
+    final result = <Booking>[];
+    for (final item in rawList) {
+      final map = _asMap(item);
+      if (map != null) {
+        result.add(_bookingFromMap(map));
+      }
+    }
+    return result;
+  }
 }
+
+

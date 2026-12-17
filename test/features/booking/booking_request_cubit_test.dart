@@ -1,4 +1,4 @@
-import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+﻿import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/booking/application/booking_request_cubit.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
@@ -7,8 +7,7 @@ import 'package:fe_alkhedma/features/booking/domain/booking_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  final now = DateTime(2026, 12, 15, 10);
-
+  
   test('saves a local draft without submitting a booking', () async {
     final remote = _FakeRemote();
     final drafts = _FakeDraftPersistence();
