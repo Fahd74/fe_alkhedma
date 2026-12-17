@@ -90,6 +90,50 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> _resolveHeaders({
+    required Map<String, String> baseHeaders,
+    required String? idempotencyKey,
+    required bool requiresAuth,
+    required bool forceRefresh,
+  }) async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...baseHeaders,
+    };
+
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
+
+    final Map<String, String> authedHeaders;
+    try {
+      authedHeaders = await authInterceptor.attachAuthHeader(
+        headers: headers,
+        requiresAuth: requiresAuth,
+        forceRefresh: forceRefresh,
+      );
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        message: 'تعذر التحقق من رمز المصادقة أو تجديد الجلسة',
+        statusCode: 401,
+        code: 'TOKEN_ERROR',
+      );
+    }
+
+    if (requiresAuth && !authedHeaders.containsKey('Authorization')) {
+      throw const ApiException(
+        message: 'يلزم تسجيل الدخول أو تجديد الجلسة',
+        statusCode: 401,
+        code: 'UNAUTHENTICATED',
+      );
+    }
+
+    return authedHeaders;
+  }
+
   Future<dynamic> _send(
     String method,
     String path, {
@@ -102,30 +146,18 @@ class ApiClient {
     final requestBody = _bodyWithExpectedVersion(body, options.expectedVersion);
 
     int attempt = 0;
+    bool refreshedAfter401 = false;
+    bool forceRefreshNextToken = false;
+
     while (true) {
       try {
-        final headers = <String, String>{
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          ...options.headers,
-        };
-
-        if (stableIdempotencyKey != null && stableIdempotencyKey.isNotEmpty) {
-          headers['Idempotency-Key'] = stableIdempotencyKey;
-        }
-
-        final authedHeaders = await authInterceptor.attachAuthHeader(
-          headers: headers,
+        final authedHeaders = await _resolveHeaders(
+          baseHeaders: options.headers,
+          idempotencyKey: stableIdempotencyKey,
           requiresAuth: options.requiresAuth,
+          forceRefresh: forceRefreshNextToken,
         );
-        if (options.requiresAuth &&
-            !authedHeaders.containsKey('Authorization')) {
-          throw const ApiException(
-            message: 'يلزم تسجيل الدخول أو تجديد الجلسة',
-            statusCode: 401,
-            code: 'UNAUTHENTICATED',
-          );
-        }
+        forceRefreshNextToken = false;
 
         final response = await _executeRequestAndReadBody(
           method,
@@ -140,6 +172,12 @@ class ApiClient {
         if (statusCode >= 200 && statusCode < 300) {
           if (rawBody.trim().isEmpty) return null;
           return jsonDecode(rawBody);
+        }
+
+        if (statusCode == 401 && options.requiresAuth && !refreshedAfter401) {
+          refreshedAfter401 = true;
+          forceRefreshNextToken = true;
+          continue;
         }
 
         throw _mapHttpError(statusCode, rawBody);
@@ -166,7 +204,7 @@ class ApiClient {
       } on ApiException {
         rethrow;
       } catch (e) {
-        throw ApiException(
+        throw const ApiException(
           message: 'حدث خطأ غير متوقع أثناء الاتصال بالخادم',
           code: 'UNKNOWN_ERROR',
         );
