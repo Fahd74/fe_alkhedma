@@ -5,6 +5,10 @@ import '../network/auth_token_interceptor.dart';
 import '../network/firebase_auth_token_provider.dart';
 import '../../features/authentication/application/auth_cubit.dart';
 import '../../features/authentication/data/auth_repository.dart';
+import '../../features/booking/application/booking_cubit.dart';
+import '../../features/booking/data/booking_remote_data_source.dart';
+import '../../features/booking/data/booking_repository_impl.dart';
+import '../../features/booking/domain/booking_repository.dart';
 
 final sl = GetIt.instance;
 
@@ -47,5 +51,18 @@ Future<void> initDependencies({
   }
   if (!sl.isRegistered<AuthCubit>()) {
     sl.registerLazySingleton<AuthCubit>(() => AuthCubit(sl<AuthRepository>()));
+  }
+  if (!sl.isRegistered<BookingRemoteDataSource>()) {
+    sl.registerLazySingleton<BookingRemoteDataSource>(
+      () => BookingRemoteDataSource(sl<ApiClient>()),
+    );
+  }
+  if (!sl.isRegistered<BookingRepository>()) {
+    sl.registerLazySingleton<BookingRepository>(
+      () => BookingRepositoryImpl(sl<BookingRemoteDataSource>()),
+    );
+  }
+  if (!sl.isRegistered<BookingCubit>()) {
+    sl.registerFactory<BookingCubit>(() => BookingCubit(sl<BookingRepository>()));
   }
 }

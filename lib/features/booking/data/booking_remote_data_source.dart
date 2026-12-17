@@ -1,4 +1,4 @@
-﻿import '../../../core/network/api_client.dart';
+import '../../../core/network/api_client.dart';
 import '../../../core/network/api_models.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
@@ -11,9 +11,8 @@ class BookingRemoteDataSource implements BookingRepository {
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
     return _fetchBookingList(
-      path: '/api/v1/provider/bookings/requests',
+      path: '/bookings/me/active',
       queryParameters: {
-        'statuses': 'PENDING,CLARIFICATION',
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
     );
@@ -25,12 +24,12 @@ class BookingRemoteDataSource implements BookingRepository {
     required int month,
     String? cursor,
   }) async {
+    final formattedMonth =
+        '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
     return _fetchBookingList(
-      path: '/api/v1/provider/bookings/schedule',
+      path: '/bookings/me/schedule',
       queryParameters: {
-        'year': year,
-        'month': month,
-        'statuses': 'ACCEPTED,ON_THE_WAY,IN_PROGRESS',
+        'month': formattedMonth,
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
     );
@@ -41,13 +40,10 @@ class BookingRemoteDataSource implements BookingRepository {
     BookingStatus? statusFilter,
     String? cursor,
   }) async {
-    final statuses = statusFilter != null
-        ? statusFilter.wireValue
-        : 'COMPLETED,CANCELLED,REJECTED';
     return _fetchBookingList(
-      path: '/api/v1/bookings/history',
+      path: '/bookings/me/history',
       queryParameters: {
-        'statuses': statuses,
+        if (statusFilter != null) 'status': statusFilter.wireValue,
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
     );
@@ -56,7 +52,7 @@ class BookingRemoteDataSource implements BookingRepository {
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
     final response = await _apiClient.get(
-      '/api/v1/bookings/$bookingId',
+      '/bookings/$bookingId',
     );
     return _bookingFromMap(_extractBookingMap(_asMap(response)));
   }
@@ -69,9 +65,10 @@ class BookingRemoteDataSource implements BookingRepository {
     required String idempotencyKey,
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/offers/$offerId/accept',
+      path: '/bookings/$bookingId/offers/$offerId/accept',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
+      body: {'expectedVersion': expectedVersion},
     );
   }
 
@@ -84,12 +81,13 @@ class BookingRemoteDataSource implements BookingRepository {
     String? note,
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/counter-offers',
+      path: '/bookings/$bookingId/offers',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
+        'expectedVersion': expectedVersion,
         'amountPiastres': amountPiastres,
-        '?note': note,
+        if (note != null && note.isNotEmpty) 'note': note,
       },
     );
   }
@@ -103,12 +101,13 @@ class BookingRemoteDataSource implements BookingRepository {
     String? note,
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/appointments/propose',
+      path: '/bookings/$bookingId/appointment-proposals',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
-        'proposedAt': proposedAt.toUtc().toIso8601String(),
-        '?note': note,
+        'expectedVersion': expectedVersion,
+        'appointmentAt': proposedAt.toUtc().toIso8601String(),
+        if (note != null && note.isNotEmpty) 'note': note,
       },
     );
   }
@@ -121,11 +120,12 @@ class BookingRemoteDataSource implements BookingRepository {
     required int expectedVersion,
     required String idempotencyKey,
   }) async {
+    final action = accept ? 'accept' : 'decline';
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/appointments/$proposalId/respond',
+      path: '/bookings/$bookingId/appointment-proposals/$proposalId/$action',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
-      body: {'accept': accept},
+      body: {'expectedVersion': expectedVersion},
     );
   }
 
@@ -138,11 +138,12 @@ class BookingRemoteDataSource implements BookingRepository {
     List<String> mediaIds = const [],
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/clarifications',
+      path: '/bookings/$bookingId/clarifications',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
-        '?text': text,
+        'expectedVersion': expectedVersion,
+        if (text != null && text.isNotEmpty) 'text': text,
         if (mediaIds.isNotEmpty) 'mediaIds': mediaIds,
       },
     );
@@ -157,12 +158,13 @@ class BookingRemoteDataSource implements BookingRepository {
     String? details,
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/reject',
+      path: '/bookings/$bookingId/reject',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
+        'expectedVersion': expectedVersion,
         'reasonCode': reason.code,
-        '?details': details,
+        if (details != null && details.isNotEmpty) 'details': details,
       },
     );
   }
@@ -176,12 +178,13 @@ class BookingRemoteDataSource implements BookingRepository {
     String? details,
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/cancel',
+      path: '/bookings/$bookingId/cancel',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
+        'expectedVersion': expectedVersion,
         'reasonCode': reason.code,
-        '?details': details,
+        if (details != null && details.isNotEmpty) 'details': details,
       },
     );
   }
@@ -194,10 +197,13 @@ class BookingRemoteDataSource implements BookingRepository {
     required String idempotencyKey,
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/status',
+      path: '/bookings/$bookingId/status-transitions',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
-      body: {'targetStatus': targetStatus.wireValue},
+      body: {
+        'expectedVersion': expectedVersion,
+        'status': targetStatus.wireValue,
+      },
     );
   }
 
@@ -351,6 +357,7 @@ class BookingRemoteDataSource implements BookingRepository {
           (json['rejectionDetails'] ?? json['rejection_details'])?.toString(),
     );
   }
+
   List<Booking> _mapBookingList(List<dynamic> rawList) {
     final result = <Booking>[];
     for (final item in rawList) {
@@ -362,5 +369,3 @@ class BookingRemoteDataSource implements BookingRepository {
     return result;
   }
 }
-
-

@@ -81,21 +81,25 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) {
         final args = state.extra;
         if (args is! BookingRequestRouteArgs) {
-          return const Scaffold(
-            body: AppErrorState(message: 'بيانات طلب الحجز غير متاحة.'),
+          return const AuthenticatedAppRoute(
+            child: Scaffold(
+              body: AppErrorState(message: 'بيانات طلب الحجز غير متاحة.'),
+            ),
           );
         }
-        return BookingRequestScreen(
-          providerId: args.providerId,
-          providerServiceId: args.providerServiceId,
-          providerName: args.providerName,
-          serviceName: args.serviceName,
-          ownerUid: args.ownerUid,
-          repository: args.repository,
-          draftPersistence: args.draftPersistence,
-          defaultAddress: args.defaultAddress,
-          pickImage: args.pickImage,
-          onSubmitted: args.onSubmitted,
+        return AuthenticatedAppRoute(
+          child: BookingRequestScreen(
+            providerId: args.providerId,
+            providerServiceId: args.providerServiceId,
+            providerName: args.providerName,
+            serviceName: args.serviceName,
+            ownerUid: args.ownerUid,
+            repository: args.repository,
+            draftPersistence: args.draftPersistence,
+            defaultAddress: args.defaultAddress,
+            pickImage: args.pickImage,
+            onSubmitted: args.onSubmitted,
+          ),
         );
       },
     ),
@@ -108,11 +112,15 @@ final GoRouter appRouter = GoRouter(
         if (bookingId == null ||
             args is! BookingDetailsRouteArgs ||
             args.bookingId != bookingId) {
-          return const Scaffold(
-            body: Center(child: Text('بيانات الحجز غير متاحة.')),
+          return const AuthenticatedAppRoute(
+            child: Scaffold(
+              body: Center(child: Text('بيانات الحجز غير متاحة.')),
+            ),
           );
         }
-        return BookingDetailsRouteScreen(args: args);
+        return AuthenticatedAppRoute(
+          child: BookingDetailsRouteScreen(args: args),
+        );
       },
     ),
   ],
