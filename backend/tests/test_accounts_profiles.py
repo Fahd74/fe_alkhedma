@@ -9,7 +9,6 @@ from jsonschema import Draft202012Validator, FormatChecker
 from alkhedma_backend import create_app
 from alkhedma_backend.application.accounts_profiles import AccountProfileService, ProfilePictureNotUsable
 from alkhedma_backend.modules.accounts_profiles.firestore_profiles import (
-    DiscoveryProjectionLimitExceeded,
     FirestoreAccountProfileStore,
     ProfileInvariantViolation,
 )
