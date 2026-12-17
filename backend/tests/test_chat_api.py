@@ -67,8 +67,9 @@ def build_client(service, notifications=None):
         SECRET_KEY = "test-only"
         IDENTITY_ACCESS_SERVICE = TestIdentityAccess()
         ACCOUNT_PROFILE_SERVICE = TestAccountProfiles()
+        PROVIDER_MANAGEMENT_SERVICE = object()
         CHAT_SERVICE = service
-        NOTIFICATION_SERVICE = notifications
+        NOTIFICATION_SERVICE = notifications if notifications is not None else object()
 
     return create_app(TestConfig).test_client()
 

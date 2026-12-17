@@ -1,0 +1,1 @@
+"""Shared Media persistence adapters."""

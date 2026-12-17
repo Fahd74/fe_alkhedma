@@ -1,0 +1,434 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../core/tokens/app_spacing.dart';
+import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_text_field.dart';
+import '../application/booking_request_cubit.dart';
+import '../data/booking_draft_repository.dart';
+import '../data/booking_request_repository.dart';
+import '../domain/booking_request.dart';
+
+typedef BookingImagePicker = Future<String?> Function();
+
+class BookingRequestRouteArgs {
+  const BookingRequestRouteArgs({
+    required this.providerId,
+    required this.providerServiceId,
+    required this.providerName,
+    required this.serviceName,
+    required this.ownerUid,
+    required this.repository,
+    required this.draftPersistence,
+    this.defaultAddress,
+    this.pickImage,
+    this.onSubmitted,
+  });
+
+  final String providerId;
+  final String providerServiceId;
+  final String providerName;
+  final String serviceName;
+  final String ownerUid;
+  final BookingRequestRepository repository;
+  final BookingDraftPersistence draftPersistence;
+  final BookingAddress? defaultAddress;
+  final BookingImagePicker? pickImage;
+  final ValueChanged<BookingCreationResult>? onSubmitted;
+}
+
+class BookingRequestScreen extends StatefulWidget {
+  const BookingRequestScreen({
+    required this.providerId,
+    required this.providerServiceId,
+    required this.providerName,
+    required this.serviceName,
+    required this.ownerUid,
+    required this.repository,
+    required this.draftPersistence,
+    this.defaultAddress,
+    this.pickImage,
+    this.onSubmitted,
+    super.key,
+  });
+
+  final String providerId;
+  final String providerServiceId;
+  final String providerName;
+  final String serviceName;
+  final String ownerUid;
+  final BookingRequestRepository repository;
+  final BookingDraftPersistence draftPersistence;
+  final BookingAddress? defaultAddress;
+  final BookingImagePicker? pickImage;
+  final ValueChanged<BookingCreationResult>? onSubmitted;
+
+  @override
+  State<BookingRequestScreen> createState() => _BookingRequestScreenState();
+}
+
+class _BookingRequestScreenState extends State<BookingRequestScreen> {
+  late final BookingRequestCubit _cubit;
+  late final TextEditingController _descriptionController;
+  late final TextEditingController _offerController;
+  late final TextEditingController _noteController;
+  late final TextEditingController _governorateController;
+  late final TextEditingController _cityController;
+  late final TextEditingController _streetController;
+  late final TextEditingController _buildingController;
+  late final TextEditingController _floorController;
+  late final TextEditingController _landmarkController;
+  DateTime? _appointment;
+  bool _useCustomAddress = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _descriptionController = TextEditingController();
+    _offerController = TextEditingController();
+    _noteController = TextEditingController();
+    _governorateController = TextEditingController(
+      text: widget.defaultAddress?.governorateId ?? '',
+    );
+    _cityController = TextEditingController();
+    _streetController = TextEditingController();
+    _buildingController = TextEditingController();
+    _floorController = TextEditingController();
+    _landmarkController = TextEditingController();
+    _cubit = BookingRequestCubit(
+      initialDraft: BookingRequestDraft(
+        providerId: widget.providerId,
+        providerServiceId: widget.providerServiceId,
+        serviceAddress: widget.defaultAddress,
+      ),
+      repository: widget.repository,
+      draftPersistence: widget.draftPersistence,
+      ownerUid: widget.ownerUid,
+    );
+  }
+
+  @override
+  void dispose() {
+    _cubit.close();
+    _descriptionController.dispose();
+    _offerController.dispose();
+    _noteController.dispose();
+    _governorateController.dispose();
+    _cityController.dispose();
+    _streetController.dispose();
+    _buildingController.dispose();
+    _floorController.dispose();
+    _landmarkController.dispose();
+    super.dispose();
+  }
+
+  void _updateDraft(BookingRequestDraft draft) => _cubit.updateDraft(draft);
+
+  void _updateCustomAddress() {
+    final current = _cubit.state.draft.serviceAddress ??
+        const BookingAddress(
+          governorateId: '',
+          cityArea: '',
+          street: '',
+          buildingNumber: '',
+        );
+    _updateDraft(
+      _cubit.state.draft.copyWith(
+        serviceAddress: current.copyWith(
+          governorateId: _governorateController.text,
+          cityArea: _cityController.text,
+          street: _streetController.text,
+          buildingNumber: _buildingController.text,
+          floorApartment: _floorController.text,
+          landmark: _landmarkController.text,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _selectAppointment() async {
+    final date = await showDatePicker(
+      context: context,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      initialDate: _appointment ?? DateTime.now().add(const Duration(days: 1)),
+      locale: const Locale('ar'),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(
+      context: context,
+      initialTime: _appointment == null
+          ? const TimeOfDay(hour: 10, minute: 0)
+          : TimeOfDay.fromDateTime(_appointment!),
+    );
+    if (time == null) return;
+    final selected = DateTime(
+      date.year,
+      date.month,
+      date.day,
+      time.hour,
+      time.minute,
+    );
+    setState(() => _appointment = selected);
+    _updateDraft(
+      _cubit.state.draft.copyWith(requestedAppointmentAt: selected),
+    );
+  }
+
+  Future<void> _pickImage() async {
+    final picker = widget.pickImage;
+    if (picker == null || _cubit.state.draft.mediaAssetIds.isNotEmpty) return;
+    final mediaId = await picker();
+    if (!mounted || mediaId == null || mediaId.trim().isEmpty) return;
+    _updateDraft(
+      _cubit.state.draft.copyWith(mediaAssetIds: [mediaId.trim()]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider.value(
+      value: _cubit,
+      child: BlocConsumer<BookingRequestCubit, BookingRequestState>(
+        listener: (context, state) {
+          final result = state.result;
+          if (result != null) widget.onSubmitted?.call(result);
+        },
+        builder: (context, state) => Scaffold(
+          appBar: AppBar(title: const Text('طلب خدمة')),
+          body: ListView(
+            padding: const EdgeInsets.all(AppSpacing.lg),
+            children: [
+              Text(widget.providerName, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: AppSpacing.xs),
+              Text(widget.serviceName),
+              const SizedBox(height: AppSpacing.lg),
+              if (state.errorMessage != null) _ErrorBanner(state.errorMessage!),
+              AppTextField(
+                label: 'وصف المشكلة',
+                controller: _descriptionController,
+                minLines: 4,
+                maxLines: 6,
+                errorText: state.validationErrors['problemDescription'],
+                onChanged: (value) => _updateDraft(
+                  state.draft.copyWith(problemDescription: value),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              AppTextField(
+                label: 'العرض المبدئي بالجنيه',
+                controller: _offerController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                errorText: state.validationErrors['initialOffer'],
+                onChanged: (value) => _updateDraft(
+                  state.draft.copyWith(initialOfferEgp: value),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              AppTextField(
+                label: 'ملاحظة العرض (اختياري)',
+                controller: _noteController,
+                minLines: 2,
+                maxLines: 4,
+                errorText: state.validationErrors['initialOfferNote'],
+                onChanged: (value) => _updateDraft(
+                  state.draft.copyWith(initialOfferNote: value),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              _AppointmentButton(
+                appointment: _appointment,
+                errorText: state.validationErrors['requestedAppointmentAt'],
+                onPressed: state.isBusy ? null : _selectAppointment,
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              _AddressSummary(address: widget.defaultAddress),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _useCustomAddress,
+                onChanged: state.isBusy
+                    ? null
+                    : (value) {
+                        setState(() => _useCustomAddress = value ?? false);
+                        if (_useCustomAddress) {
+                          _updateDraft(
+                            state.draft.copyWith(
+                              serviceAddress: const BookingAddress(
+                                governorateId: '',
+                                cityArea: '',
+                                street: '',
+                                buildingNumber: '',
+                              ),
+                            ),
+                          );
+                        } else {
+                          _updateDraft(
+                            widget.defaultAddress == null
+                                ? state.draft.copyWith(
+                                    clearServiceAddress: true,
+                                  )
+                                : state.draft.copyWith(
+                                    serviceAddress: widget.defaultAddress,
+                                  ),
+                          );
+                        }
+                      },
+                title: const Text('استخدام عنوان مختلف لهذا الطلب'),
+              ),
+              if (_useCustomAddress) ...[
+                AppTextField(
+                  label: 'المحافظة أو معرّف المحافظة',
+                  controller: _governorateController,
+                  errorText: state.validationErrors['serviceAddress.governorateId'],
+                  onChanged: (_) => _updateCustomAddress(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  label: 'المنطقة',
+                  controller: _cityController,
+                  errorText: state.validationErrors['serviceAddress.cityArea'],
+                  onChanged: (_) => _updateCustomAddress(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  label: 'الشارع',
+                  controller: _streetController,
+                  errorText: state.validationErrors['serviceAddress.street'],
+                  onChanged: (_) => _updateCustomAddress(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  label: 'رقم المبنى',
+                  controller: _buildingController,
+                  errorText: state.validationErrors['serviceAddress.buildingNumber'],
+                  onChanged: (_) => _updateCustomAddress(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  label: 'الطابق/الشقة (اختياري)',
+                  controller: _floorController,
+                  errorText: state.validationErrors['serviceAddress.floorApartment'],
+                  onChanged: (_) => _updateCustomAddress(),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppTextField(
+                  label: 'علامة مميزة (اختياري)',
+                  controller: _landmarkController,
+                  errorText: state.validationErrors['serviceAddress.landmark'],
+                  onChanged: (_) => _updateCustomAddress(),
+                ),
+              ],
+              if (widget.pickImage != null) ...[
+                const SizedBox(height: AppSpacing.lg),
+                OutlinedButton.icon(
+                  onPressed: state.isBusy ? null : _pickImage,
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(
+                    state.draft.mediaAssetIds.isEmpty
+                        ? 'إضافة صورة واحدة اختيارية'
+                        : 'تمت إضافة صورة واحدة',
+                  ),
+                ),
+                if (state.validationErrors['mediaAssetIds'] != null)
+                  _InlineError(state.validationErrors['mediaAssetIds']!),
+              ],
+              const SizedBox(height: AppSpacing.xl),
+              AppButton(
+                label: 'حفظ كمسودة',
+                variant: AppButtonVariant.secondary,
+                isLoading: state.isSavingDraft,
+                onPressed: state.isBusy ? null : _cubit.saveDraft,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'إرسال طلب الحجز',
+                isLoading: state.isSubmitting,
+                onPressed: state.isBusy ? null : _cubit.submit,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const Text(
+                'الحفظ كمسودة لا يرسل طلب حجز. الإرسال يحتاج اتصالًا بالخادم.',
+                textAlign: TextAlign.right,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AppointmentButton extends StatelessWidget {
+  const _AppointmentButton({this.appointment, this.errorText, this.onPressed});
+
+  final DateTime? appointment;
+  final String? errorText;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      OutlinedButton.icon(
+        onPressed: onPressed,
+        icon: const Icon(Icons.calendar_month_outlined),
+        label: Text(
+          appointment == null
+              ? 'اختيار الموعد المطلوب'
+              : 'الموعد: ${appointment!.day}/${appointment!.month}/${appointment!.year} ${appointment!.hour.toString().padLeft(2, '0')}:${appointment!.minute.toString().padLeft(2, '0')}',
+        ),
+      ),
+      if (errorText != null) _InlineError(errorText!),
+    ],
+  );
+}
+
+class _AddressSummary extends StatelessWidget {
+  const _AddressSummary({required this.address});
+
+  final BookingAddress? address;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Text(
+        address == null
+            ? 'سيستخدم الخادم عنوانك الافتراضي عند الإرسال.'
+            : 'العنوان الافتراضي: ${address!.cityArea}، ${address!.street}، مبنى ${address!.buildingNumber}',
+        textAlign: TextAlign.right,
+      ),
+    ),
+  );
+}
+
+class _ErrorBanner extends StatelessWidget {
+  const _ErrorBanner(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Card(
+    color: Theme.of(context).colorScheme.errorContainer,
+    child: Padding(
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Text(message, textAlign: TextAlign.right),
+    ),
+  );
+}
+
+class _InlineError extends StatelessWidget {
+  const _InlineError(this.message);
+
+  final String message;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.xs),
+    child: Text(
+      message,
+      textAlign: TextAlign.right,
+      style: TextStyle(color: Theme.of(context).colorScheme.error),
+    ),
+  );
+}

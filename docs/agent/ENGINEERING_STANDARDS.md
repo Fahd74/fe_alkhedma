@@ -153,7 +153,7 @@ The complete error catalogue, DTOs, pagination and per-capability request/respon
   - Regular chat and reviews: no attachments.
 - The consuming Domain enforces count, eligibility and edit-lock rules; Shared Media owns physical asset/file lifecycle.
 - Do not make private storage objects public. Follow approved owner/participant checks and signed URL behavior.
-- Exact compression output parameters, storage quotas/policies, and signed URL lifetime require the approved Media design and PoC evidence; do not hardcode guessed values as authoritative.
+- Use the approved Media defaults in `OPEN_DECISIONS.md` EXT-01: 1600 px / quality 80 compression, 600-second download URLs, and Supabase's provider-native two-hour upload URLs. Verify the live bucket, policies, current quotas, and actual URL behavior through the PoC before claiming them operationally proven.
 
 ## 8. Notifications
 

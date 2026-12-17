@@ -3,6 +3,16 @@
 import os
 
 
+def _optional_positive_int(value: str | None) -> int | None:
+    if value is None or not value.strip():
+        return None
+    try:
+        parsed = int(value)
+    except ValueError:
+        return None
+    return parsed if parsed > 0 else None
+
+
 class Config:
     """Configuration shared by local and hosted Backend environments."""
 
@@ -16,6 +26,13 @@ class Config:
     BREVO_API_KEY = os.environ.get("BREVO_API_KEY")
     BREVO_SENDER_EMAIL = os.environ.get("BREVO_SENDER_EMAIL")
     BREVO_SENDER_NAME = os.environ.get("BREVO_SENDER_NAME", "Home Services Marketplace")
+    SUPABASE_URL = os.environ.get("SUPABASE_URL")
+    SUPABASE_SECRET_KEY = os.environ.get("SUPABASE_SECRET_KEY")
+    SUPABASE_MEDIA_BUCKET = os.environ.get("SUPABASE_MEDIA_BUCKET")
+    SUPABASE_MEDIA_OBJECT_PREFIX = os.environ.get("SUPABASE_MEDIA_OBJECT_PREFIX")
+    SUPABASE_MEDIA_DOWNLOAD_TTL_SECONDS = _optional_positive_int(
+        os.environ.get("SUPABASE_MEDIA_DOWNLOAD_TTL_SECONDS")
+    )
     AUTH_OTP_SERVICE = None
     AUTH_ACCOUNT_LOOKUP = None
     FIREBASE_IDENTITY_PROVIDER = None
@@ -24,3 +41,5 @@ class Config:
     ACCOUNT_PROFILE_SERVICE = None
     DISCOVERY_SERVICE = None
     NOTIFICATION_SERVICE = None
+    MEDIA_SERVICE = None
+    MEDIA_REPOSITORY = None

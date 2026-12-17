@@ -239,7 +239,7 @@ def test_committed_business_state_survives_a_total_push_failure(monkeypatch):
     assert len(logs) == 1
     assert logs[0]["status"] == "Failed"
     assert logs[0]["failureCategory"] == "invalidToken"
-    assert logs[0]["retentionExpiresAt"] == datetime(2027, 1, 13, 12, 0, tzinfo=timezone.utc)
+    assert "retentionExpiresAt" not in logs[0]
 
 
 def test_device_store_records_attempt_status_and_deactivation_in_firestore(monkeypatch):

@@ -115,6 +115,31 @@ def test_idempotency_expiry_allows_a_new_reservation_after_24_hours():
     assert store.begin(**args, now=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc))[0] is IdempotencyState.STARTED
 
 
+def test_idempotency_lookup_classifies_in_progress_replay_mismatch_and_expiry():
+    store = FirestoreIdempotencyStore(FakeFirestore(), "test-pepper")
+    args = {
+        "scope": "media.uploadSession",
+        "principal": "uid-1",
+        "key": "media-key",
+        "payload": {"purpose": "bookingRequest"},
+    }
+
+    assert store.lookup(**args, now=NOW) == (IdempotencyState.STARTED, None)
+    store.begin(**args, now=NOW)
+    assert store.lookup(**args, now=NOW) == (IdempotencyState.IN_PROGRESS, None)
+    assert store.lookup(
+        **{**args, "payload": {"purpose": "providerProfilePicture"}}, now=NOW
+    ) == (IdempotencyState.PAYLOAD_MISMATCH, None)
+    store.complete(**args, response={"mediaAssetId": "asset-1"}, now=NOW)
+    assert store.lookup(**args, now=NOW) == (
+        IdempotencyState.REPLAY,
+        {"mediaAssetId": "asset-1"},
+    )
+    assert store.lookup(
+        **args, now=datetime(2026, 12, 11, 12, 0, tzinfo=timezone.utc)
+    ) == (IdempotencyState.STARTED, None)
+
+
 def test_atomic_operation_and_idempotency_response_commit_together_and_replay_once():
     db = FakeFirestore()
     store = FirestoreIdempotencyStore(db, "test-pepper")

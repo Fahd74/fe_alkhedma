@@ -1,7 +1,7 @@
 # Backend Module Context — Shared Media
 
-**Version:** 0.1  
-**Baseline date:** 08 December 2026  
+**Version:** 0.2  
+**Baseline date:** 17 December 2026  
 **Status:** Derived implementation guidance — ownership and high-level flow approved; storage PoC and operational details not yet verified.  
 **Canonical sources:** Architecture v1.0.1 EN; SRS v2.1; MVP Scope Baseline v1.1; Task Board v1.2; Handoff v1.0.1.
 
@@ -50,7 +50,7 @@ Do not invent a final MediaAsset field catalogue, upload state enum, object-key 
 - Objects must remain private; no public-bucket shortcut is allowed for user/Booking media.
 - Flutter performs client-side compression before upload.
 - Flask validates the request and mediates signed upload/download access.
-- Exact Supabase bucket names, path policies, quotas, signed-URL TTLs, compression dimensions/quality/output settings, and free-tier suitability remain subject to the Storage PoC and technical validation.
+- Approved runtime defaults (17 Dec 2026): private `media-private` bucket; versioning disabled; 5 MiB and JPEG/PNG/WEBP bucket constraints; `media/v1/<opaque MediaAssetId>.<validated extension>` object keys; 600-second download URLs and Supabase-native two-hour upload URLs. See [EXT-01](../../OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof). These defaults do not prove the live bucket is configured or the integration works.
 
 ## 3. Supported files and shared constraints
 
@@ -59,7 +59,7 @@ The Architecture records these common file constraints:
 - Supported formats: JPG/JPEG, PNG, and WEBP.
 - Maximum input size: **5 MB before automatic compression**.
 - Profile pictures follow the same format and size constraints.
-- Flutter compression is required, but exact compression parameters remain open for practical testing.
+- Approved Flutter compression defaults (17 Dec 2026): preserve aspect ratio, longest edge at most 1600 px, quality 80 for JPEG/WebP, and preserve PNG when transparency is needed. Validate image quality and output size before claiming this behavior verified.
 - Backend validation remains authoritative even when Flutter has already validated/compressed a file.
 
 A file exceeding the allowed format or source-size rule must be rejected through the agreed validation response; do not silently accept it because the client claims it was compressed.
@@ -99,7 +99,7 @@ Do not apply the Customer clarification-response limit to Provider clarification
 5. Flutter uploads the compressed object directly to the private Supabase Storage location using the signed URL.
 6. Flutter calls the Backend completion operation. The Backend verifies the stored object and relevant metadata before the consuming Domain accepts/uses the MediaAsset reference.
 
-The route above is a representative design inventory entry. The completion route, exact DTOs, field names, storage key structure, error catalogue, and URL TTL are not frozen unless confirmed by the current OpenAPI contract. Do not invent them.
+The route above is a representative design inventory entry. The completion route, exact DTOs, field names, and error catalogue must be confirmed by the current OpenAPI contract. Runtime object-key and URL-lifetime defaults are recorded in `docs/agent/OPEN_DECISIONS.md`, EXT-01; do not invent other fields.
 
 ### 5.2 Download/access flow
 
@@ -109,7 +109,7 @@ The route above is a representative design inventory entry. The completion route
 - Expired URLs must not be treated as permanent access. Renewal must repeat authorization.
 - Direct public object URLs and unrestricted bucket listing are prohibited.
 
-The exact access endpoint shape and signed-URL duration remain open implementation details.
+The exact access endpoint shape remains an OpenAPI implementation detail. Signed-URL lifetimes are decided in `docs/agent/OPEN_DECISIONS.md`, EXT-01; runtime expiry and renewal still require verification.
 
 ## 6. Authorization and privacy
 
@@ -184,11 +184,11 @@ Do not treat the media direction as operationally proven until the PoC evidence 
 ## 10. Open and unverified implementation details
 
 - Supabase free-tier quota, privacy, reliability, and no-billing fit: **Not Verified** until `POC-MEDIA-01` evidence is accepted.
-- Exact bucket and object path policies: **Open**.
-- Signed upload/download URL lifetime and refresh policy: **Open**.
+- Runtime bucket/path and URL lifetimes: **Decided 17 Dec 2026; provider configuration and runtime expiry/access-denial evidence remain Not Verified.**
+- Upload URL replay: current idempotency response persists the signed URL for 24 hours, while the provider URL expires after 2 hours. **Behavior after expiry requires a targeted test and client/API handling evidence.**
 - Final media metadata fields, object-key generation, and completion validation contract: **Open** where not frozen by the approved schema/API artifacts.
-- Compression algorithm, dimensions, quality and output parameters: **Open / PoC required**.
-- Concrete immediate and scheduled orphan-cleanup mechanism and schedule: **Open / operational validation required**.
+- Compression defaults: **Decided 17 Dec 2026; Flutter implementation and image-quality/output validation remain Not Verified.**
+- Cleanup cadence: immediate eligible deletion plus daily idempotent orphan cleanup; scheduler mechanism and Free-hosting compatibility remain **Not Verified**.
 - Full storage error classification, retries and cleanup observability: **Implementation detail requiring contract and testing**.
 
 ## 11. Change traceability
@@ -198,3 +198,4 @@ Do not treat the media direction as operationally proven until the PoC evidence 
 - **MVP Scope Baseline v1.1:** Sections 13–14 and latest clarification-image scope alignment.
 - **Task Board v1.2:** `POC-MEDIA-01`, `BE-MEDIA-01`, `FL-MEDIA-01`, `INT-MEDIA-01`, `INT-PROV-01`.
 - **Handoff v1.0.1:** Media PoC, storage-policy, security and integration gate requirements.
+- **Project Owner decision (17 Dec 2026):** `docs/agent/OPEN_DECISIONS.md`, EXT-01 — runtime bucket, object path, URL lifetime, compression, cleanup cadence and quota evidence.
