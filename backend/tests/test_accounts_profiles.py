@@ -58,8 +58,8 @@ class ProfilePictureValidator:
         self.allowed = allowed
         self.calls = []
 
-    def assert_usable(self, account_id, asset_id):
-        self.calls.append((account_id, asset_id))
+    def assert_usable(self, account_id, asset_id, role):
+        self.calls.append((account_id, asset_id, role))
         if not self.allowed:
             raise ProfilePictureNotUsable()
 
@@ -369,7 +369,7 @@ def test_profile_photo_requires_authorized_media_reference_and_does_not_store_un
     )
     assert allowed.status_code == 200
     assert db.documents[("userAccounts", "customer-1")]["profilePictureMediaAssetId"] == "media-1"
-    assert validator.calls == [("customer-1", "media-1")]
+    assert validator.calls == [("customer-1", "media-1", "customer")]
 
 
 @pytest.mark.parametrize(
@@ -412,7 +412,7 @@ def test_provider_account_patch_refreshes_all_discovery_cards_in_same_transactio
     assert source["fullName"] == expected_name
     if "profilePictureMediaAssetId" in fields:
         assert source["profilePictureMediaAssetId"] == expected_picture
-        assert validator.calls == [("customer-1", "media-new")]
+        assert validator.calls == [("customer-1", "media-new", "provider")]
 
     for governorate_id in ("gov-cairo", "gov-giza"):
         projection = db.documents[("providerDiscoveryEntries", f"customer-1_{governorate_id}")]

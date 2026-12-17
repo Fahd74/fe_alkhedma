@@ -125,9 +125,10 @@ Rules:
 - Do not accept arbitrary object paths from the client as a download authorization mechanism.
 - Signed URLs are short-lived capabilities. A new/renewed URL requires fresh authorization.
 - Runtime decisions dated 17 Dec 2026: download TTL **600 seconds**; signed-upload URL uses Supabase's documented **2-hour** provider lifetime; object prefix `media/v1` plus an opaque server-generated `MediaAssetId`. See [EXT-01](../../OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof).
-- A signed URL is a bearer capability until expiry. Do not persist it in the app cache or log it. Issue the upload token just before upload, use a unique path, and verify the stored object before attaching it. The current 24-hour idempotency response can outlive the upload URL's 2-hour expiry; replay after expiry remains a verification item in [EXT-01](../../OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof).
+- A signed URL is a bearer capability until expiry. Do not persist it in the app cache or log it. The approved server-side idempotency record retains the upload response for 24 hours to preserve same-key replay; its provider URL expires after 2 hours, so an expired replay is not a fresh upload capability. The API replay behavior is covered by a clock-controlled test; provider acceptance and client handling remain live verification items in [EXT-01](../../OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof).
 - Do not log signed URL query strings, storage credentials, or private media content.
 - Download URLs must not be used to expose private data to an unrelated recipient.
+- Profile-picture upload purpose is role-scoped: `providerProfilePicture` is Provider-only and `customerProfilePicture` is Customer-only. A user's picture remains in the shared UserAccount field; its download access follows that owner's role and the approved display relationship.
 
 ## 7. Deletion, orphan cleanup, and draft media
 
@@ -213,7 +214,7 @@ Do not start a capability integration as though Storage were operationally prove
 
 - Supabase Storage Free quota/privacy/reliability/no-billing suitability: **Not Verified** until PoC evidence is accepted.
 - Runtime bucket: `media-private`, private, versioning disabled, maximum 5 MiB, MIME allowlist `image/jpeg,image/png,image/webp`; PoC-only bucket remains `media-poc`. Object prefix is `media/v1` with an opaque server-generated MediaAsset ID. **Provider-side configuration and access-denial verification remain Not Verified.**
-- Download TTL: **600 seconds**. Upload URL lifetime: **2 hours** under the current Supabase upload-sign flow; issue just in time. **Runtime expiry, reauthorization, and 24-hour idempotency replay after upload-URL expiry remain Not Verified.**
+- Download TTL: **600 seconds**. Upload URL lifetime: **2 hours** under the current Supabase upload-sign flow; issue just in time. API-level TTL and replay semantics have automated coverage; live runtime expiry, reauthorization, and provider acceptance remain **Not Verified**.
 - Compression defaults: longest edge 1600 px, quality 80 for JPEG/WebP, preserve PNG where transparency is needed. **Flutter implementation and visual/output validation remain Not Verified.**
 - Complete MediaAsset field catalogue, completion DTO, metadata verification and per-endpoint error contract: **Open where not frozen**.
 - Cleanup cadence: immediate eligible deletion plus daily idempotent orphan cleanup. **Scheduler mechanism/Free-hosting compatibility remains Not Verified; do not claim scheduled cleanup until proven.**

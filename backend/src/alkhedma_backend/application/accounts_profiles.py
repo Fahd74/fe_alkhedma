@@ -33,7 +33,7 @@ class AccountProfileService:
             raise AccountNotFound()
         return account
 
-    def patch_account(self, account_id: str, body: object) -> dict:
+    def patch_account(self, account_id: str, role: str, body: object) -> dict:
         fields = _object(body)
         errors = {}
         unexpected = set(fields) - self.ACCOUNT_FIELDS
@@ -60,7 +60,7 @@ class AccountProfileService:
             if validator is None:
                 raise ProfilePictureUnavailable()
             try:
-                validator.assert_usable(account_id, fields["profilePictureMediaAssetId"])
+                validator.assert_usable(account_id, fields["profilePictureMediaAssetId"], role)
             except ProfilePictureNotUsable:
                 raise
             except Exception:

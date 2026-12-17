@@ -15,6 +15,7 @@ from alkhedma_backend.application.media import (
     MediaForbidden,
     MediaNotFound,
     SUPPORTED_PURPOSES,
+    profile_picture_purpose,
 )
 from alkhedma_backend.modules.authentication.firestore_idempotency import (
     FirestoreIdempotencyStore,
@@ -145,12 +146,12 @@ class FirestoreMediaRepository:
         if asset.get("ownerAccountId") == caller.account_id:
             return True
         purpose = asset.get("purpose")
-        if purpose == "providerProfilePicture":
+        if purpose in {"providerProfilePicture", "customerProfilePicture"}:
             owner = self._db.collection("userAccounts").document(asset["ownerAccountId"]).get()
             role = (owner.to_dict() or {}).get("role")
-            if role == "provider":
+            if purpose == "providerProfilePicture" and role == "provider":
                 return caller.role == "customer"
-            if role == "customer" and caller.role == "provider":
+            if purpose == "customerProfilePicture" and role == "customer" and caller.role == "provider":
                 query = (
                     self._db.collection("bookings")
                     .where(filter=FieldFilter("customerAccountId", "==", asset["ownerAccountId"]))
@@ -207,9 +208,14 @@ class FirestoreMediaRepository:
             and asset.get("status") == "ready"
         )
 
-    def assert_usable_in_transaction(self, tx, owner_account_id: str, media_asset_id: str) -> None:
+    def assert_usable_in_transaction(
+        self, tx, owner_account_id: str, media_asset_id: str, role: str
+    ) -> None:
+        purpose = profile_picture_purpose(role)
+        if purpose is None:
+            raise MediaAssetNotUsable()
         if not self.is_usable_in_transaction(
-            tx, media_asset_id, owner_account_id, purpose="providerProfilePicture"
+            tx, media_asset_id, owner_account_id, purpose=purpose
         ):
             raise MediaAssetNotUsable()
 

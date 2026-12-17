@@ -26,6 +26,24 @@ Environment: Windows worktree, Python 3.15.3 virtual environment at `backend/.ve
 
 The API and adapter tests use fakes; they verify authorization, validation, metadata mismatch, idempotency/replay, URL host/expiry handling, bucket restrictions, bounded reads, deletion eligibility, and retry after a failed delete. The Firestore Media emulator tests ran and passed, including owner/participant scoping, idempotency, reference-aware deletion, and pending-upload expiry. Their pending-upload test now verifies the implemented `pending → deleting → document removed` lifecycle instead of calling a nonexistent rollback method. The first full Emulator run exposed that test defect and a Booking concurrency timeout; the Booking test passed in isolation and the subsequent complete run passed.
 
+## Review follow-up (2026-12-17)
+
+The original BE-MEDIA-01 PR #66 was already merged, so these review fixes are prepared on the follow-up branch `task/BE-MEDIA-01-review-followup`.
+
+- Profile-picture upload purposes are role-scoped: `providerProfilePicture` requires a Provider, and `customerProfilePicture` requires a Customer. Both map to the shared UserAccount picture field; customer-picture access is limited to its owner and a Provider participating in a Booking with that Customer.
+- Download-url requests now return the same 404 error for missing, not-ready, and inaccessible MediaAssets. The OpenAPI contract no longer advertises 403 for this operation.
+- The approved 24-hour idempotency record continues to store the original upload response, including its bearer upload URL, so same-key retries preserve the frozen replay contract. The URL is absent from `mediaAssets` and logs; the provider URL expires after two hours. Clock-controlled API and Firestore Emulator tests verify that a replay after expiry returns the original expired `expiresAt`; a new idempotency key creates a fresh session. A replayed URL must not be treated as live after expiry.
+
+Follow-up verification environment: Windows, Python 3.15.3, Firestore/Auth Emulators with Temurin JDK 25.0.5.1+2.
+
+| Command | Result |
+|---|---|
+| `python tools/build_openapi.py` (from `backend`) | Passed; regenerated `docs/api/openapi.json`. |
+| `python -m pytest -q tests/test_media_api.py tests/test_supabase_storage.py tests/test_openapi_contract.py tests/test_firestore_idempotency.py tests/test_accounts_profiles.py tests/test_chat_api.py tests/test_reviews_api.py` (from `backend`) | 74 passed; 3 deprecation warnings. |
+| `firebase emulators:exec --only auth,firestore --project demo-alkhedma --non-interactive "python -m pytest -q -o faulthandler_timeout=20"` (from `backend`) | **330 passed, 0 skipped, 14 warnings, 8 subtests passed**. Both Auth- and Firestore-emulator tests ran on the latest `origin/main` base. |
+| `python -m compileall -q src` (from `backend`) | Passed. |
+| `git -c core.whitespace=cr-at-eol diff --check` | Passed; treats the repository's CRLF markdown endings as line endings. |
+
 ## External evidence and limitations
 
 - `docs/testing/POC-MEDIA-01.md` records Fahd's 15 Dec 2026 live provider-level PoC: private signed upload/download, checksum match, unauthorized denials, 12-second URL expiry, and cleanup. That PoC used its test-user flow; it does not prove this new Flask adapter's server-key path.

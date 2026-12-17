@@ -73,7 +73,7 @@ class FirestoreAccountProfileStore:
                 raise ProfileNotFound()
             picture_id = fields.get("profilePictureMediaAssetId")
             if picture_id is not None and media_validator is not None:
-                media_validator(tx, account_id, picture_id)
+                media_validator(tx, account_id, picture_id, account["role"])
             changes = dict(fields)
             for field in ("phoneNumber", "profilePictureMediaAssetId"):
                 if changes.get(field, object()) is None:

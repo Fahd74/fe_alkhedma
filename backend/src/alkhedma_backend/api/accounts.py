@@ -63,7 +63,7 @@ def patch_my_account():
     if error:
         return error
     try:
-        account = service.patch_account(caller.account_id, body)
+        account = service.patch_account(caller.account_id, caller.role, body)
     except ProfileValidationError as exc:
         return error_response(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": exc.field_errors})
     except ProfilePictureUnavailable:
