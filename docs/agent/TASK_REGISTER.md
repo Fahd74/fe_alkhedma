@@ -12,7 +12,7 @@
 
 - One exact WBS ID and exactly one named human Owner per task. No shared ownership or buddy assignment.
 - The human Owner remains accountable for requirements, implementation, applicable Agent-executable tests, fixes, evidence and final handoff. Codex/AI Agents assist but do not own tasks; Owner handoff/PR submission is not a peer-review gate.
-- Fahd is the only required PR reviewer for PRs authored by other team members; Fahd-authored PRs require no reviewer. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
+- Fahd or Ramez (`RamezKhaled77`) is the required PR reviewer for PRs authored by other team members (either one final); Fahd-authored PRs require no reviewer and Ramez-authored PRs are reviewed by Fahd. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
 - Task dependencies and start gates must be verified using actual deliverables and evidence. A due date passing, a status label, or an informal statement is not proof of completion.
 - Do not change WBS IDs, Owner allocations, dependencies, deliverables, acceptance criteria, or scope without an approved project change.
 - Status values below are copied from the dated planning snapshot. Update this register when task status changes and record evidence; do not infer live progress.
@@ -42,7 +42,7 @@
 | `BE-BOOK-01` | Backend Capability | Booking creation, initial offer and booking read APIs | Fares | L | 2026-12-14 | SH-BE-01, SH-DB-01, SH-API-01 | Not Started | 5 |
 | `BE-BOOK-02` | Backend Capability | Booking negotiation and acceptance APIs | Fares | L | 2026-12-15 | BE-BOOK-01 | Not Started | 5 |
 | `BE-BOOK-03` | Backend Capability | Booking clarification, cancellation and lifecycle transitions | Fares | L | 2026-12-16 | BE-BOOK-02 | Not Started | 5 |
-| `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Not Started | 3 |
+| `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-REV-01` | Backend Capability | Reviews and Provider replies APIs | Fares | M | 2026-12-17 | BE-BOOK-03, SH-API-01 | Not Started | 3 |
 | `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
@@ -594,6 +594,7 @@ High: Codex can automate state-transition matrix and API tests.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-BOOK-02, SH-SEC-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (15 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-CHAT-01-chat-message-send` — `POST` and `GET /api/v1/bookings/{bookingId}/chat/messages` are implemented against the frozen `MessageCreate`/`Message`/`listChatMessagesResponse` contracts with participant-only access, Booking-status revalidation inside the transaction, message creation plus `latestActivityAt` atomicity, Idempotency-Key replay, and signed cursor pagination. The `bookingChats` catalogue section is complete. Agent-executable evidence: 21 Chat API tests, 15 Chat Emulator tests, 274 passed in the Emulator-backed Backend suite, and a Security Rules suite of 11 passed / 0 failed. The authorized Security Rules change splits the `bookingChats/{bookingId}/messages` rule into `allow get` (keeping the `isSafeMessage` projection guard) plus `allow list` authorized by participant identity and Booking state, so the approved participant realtime listener path works; the message shape stays enforced on `get` and by the Backend writer. Deployed-index confirmation and physical-device listener behavior are Not Verified. Evidence: `docs/evidence/chat/BE-CHAT-01-verification-2026-12-15.md`. Owner acceptance is pending.
 **Start gate:** After Booking acceptance and Security Rules gate
 
 **Deliverable**
@@ -609,6 +610,8 @@ Chat is writable only after Accepted and read-only after booking closure; only p
 Positive/negative rules and API tests cover non-participant, pre-acceptance, closed booking and message-length limit.
 
 Update the shared [Firestore field catalogue](../database/SH-DB-01-field-catalogue.md) with implementation-backed fields and approved contract constraints for the BookingChat aggregate and messages implemented by this task. Include field types, required/optional/null behavior, validation constraints, allowed values and timestamps when evidenced; flag unresolved details instead of guessing. This catalogue section is part of this task's handoff and the approved distributed SH-DB-01 closure evidence.
+
+**Evidence:** [15 Dec verification](../evidence/chat/BE-CHAT-01-verification-2026-12-15.md); Chat catalogue section in [SH-DB-01 field catalogue](../database/SH-DB-01-field-catalogue.md#be-chat-01--chat-fields-implemented); query row in [SH-DB-01 query/index mapping](../database/SH-DB-01-query-index-mapping.md).
 
 **Codex support**
 
@@ -650,7 +653,7 @@ High: Codex can run API and transaction tests.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-AUTH-01, POC-FCM-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Current status (14 Dec 2026):** `Implemented — Not Verified` on branch `task/BE-NOTIF-01-device-registration-push` — Device registration endpoints (`PUT`/`DELETE /api/v1/devices/{deviceId}`), direct post-commit `NotificationService.notify_business_event` capability, `FcmPushSender` adapter, technical send-outcome logging (`Attempted`/`Sent`/`Failed`) and immediate invalid-token deactivation are implemented. Agent-executable tests passed (35 Notifications tests; 163 passed in the Backend suite with 2 pre-existing unrelated `test_booking_api.py` failures). Evidence: `docs/evidence/notifications/BE-NOTIF-01-verification-2026-12-14.md`. GitHub preflight is partial: `gh` CLI is unavailable in the Agent environment, so push/PR handoff is pending; physical FCM delivery, final send-log collection name, and 30-day TTL configuration are Not Verified. Owner acceptance is pending.
+**Current status (16 Dec 2026):** `Implemented — Agent Checks Passed; Emulator Verified; Physical FCM Not Verified / Owner Acceptance Pending` — PR #40 is merged into `main`; PR #52 contains the verification follow-up. The implementation uses the approved `notificationSendLogs/{sendLogId}` path and no longer writes the obsolete `retentionExpiresAt` field. Focused unit/API/business tests: **39 passed**; Firestore Emulator persistence tests: **2 passed**. No automatic deletion, TTL, or fixed retention is defined. Physical FCM delivery remains Not Verified. Evidence: `docs/evidence/notifications/BE-NOTIF-01-verification-2026-12-14.md`, `docs/evidence/notifications/BE-NOTIF-01-followup-2026-12-15.md` (historical behavior), and `docs/evidence/notifications/BE-NOTIF-01-policy-fix-2026-12-16.md`. Owner acceptance remains pending.
 
 **Start gate:** After Auth and FCM PoC
 
@@ -1372,7 +1375,7 @@ When deployment is authorized and available to the Agent, the Release Candidate 
 
 **Definition of Done**
 
-Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Team Leader's PR review applies only when another member authored the PR.
+Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Fahd-or-Ramez PR review (either one final) applies only when another member authored the PR.
 
 **Codex support**
 
@@ -1394,7 +1397,7 @@ Final defect register, readiness checklist, known limitations and Go/No-Go decis
 
 **Acceptance criteria**
 
-The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Team Leader's review of a non-Leader-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
+The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Fahd-or-Ramez review (either one final) of a non-Fahd-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
 
 **Definition of Done**
 
@@ -1451,31 +1454,12 @@ These shared milestones are planning targets, not evidence of completion. The de
 - The current canonical product behavior remains the SRS v2.1; MVP inclusion/exclusion remains the MVP Scope Baseline v1.1; technical ownership and design remain System Architecture v1.0.1.
 - A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary. The approved 14 Dec 2026 decision distributing SH-DB-01 catalogue completion across five Backend capability Owners is recorded and linked in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 
-- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Team Leader's PR review is the only required peer review for non-Team-Leader-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
+- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Fahd-or-Ramez PR review (either one final) is the only required peer review for non-Fahd-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
 
-## Agent Workflow Governance Decision — 14 December 2026
+## Agent Workflow Governance Decisions — 14 and 17 December 2026
 
-This policy is the approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence. If older Agent-workflow wording in this file conflicts with this section, this section takes precedence. It does not silently amend product requirements, SRS/Architecture behavior, WBS scope, or security boundaries.
+The approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence is recorded canonically in [GOVERNANCE.md](GOVERNANCE.md) (14 December 2026 decision, with its reviewer rules superseded by the 17 December 2026 decision). It is not copied here, so the copies cannot drift. In summary:
 
-### 1. The only required human PR review
-
-- The only mandatory human review in the team delivery workflow is the Team Leader / Technical Lead review of PRs authored by other team members.
-- For a PR authored by a team member other than the Team Leader, the Agent must request the Team Leader's GitHub review (Fahd74). The PR remains pending that review before it is treated as technically reviewed/ready for merge.
-- For a PR authored by the Team Leader (Fahd74), no reviewer is requested, no second reviewer is required, and no separate human PR approval is expected. The Team Leader is the author and final reviewer of that PR.
-- Do not request review, approval, sign-off, or confirmation from any other team member for API contracts, DTOs, database design, security design, cross-module integration, UI, test results, or other technical decisions. The Agent must use the approved sources, inspect the implementation, explain its reasoning, and record material assumptions or conflicts.
-- The Team Leader remains the only person from whom a project-level decision or explicit authorization may be requested when an actual unresolved decision or privileged operation requires it. This is not a reason to seek routine approval for implementation details already covered by approved sources.
-
-### 2. Agent-executable verification only
-
-- The Agent must run the relevant tests, static checks, builds, and code/diff reviews that it can actually execute with the available repository, tools, environment, permissions, and test data.
-- A check that the Agent cannot execute itself is not a mandatory Agent-completion or handoff blocker. Examples include unavailable CI/CD pipelines, external E2E platforms, physical-device/manual checks, third-party dashboards, provider-side verification, or reviews requiring an external person/tool.
-- Record every relevant check accurately as Passed, Failed, Blocked, Skipped, or Not Run, including the command/environment and reason where applicable. Never claim a check passed unless the Agent actually ran it and observed the result.
-- Do not create a new human approval dependency merely because an external check or review is unavailable. List it as a limitation or optional follow-up when useful; it does not prevent the Agent from completing its own work and preparing the PR.
-- This rule governs the Agent workflow and its completion claims. It does not rewrite product behavior or make an unverified external integration safe to claim as working. The Agent must clearly disclose what remains unverified and must not claim production/release readiness where the authoritative release requirements are not evidenced.
-
-### 3. No additional team-member approvals
-
-- No task, dependency, technical contract, quality record, or gate may require a separate approval/review from a capability owner, database owner, security owner, Flutter consumer, or any other team member beyond the Team Leader PR review described above.
-- Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
-- A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
-- Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
+- The human PR reviewers are Fahd (Team Leader, `Fahd74`) or Ramez (`RamezKhaled77`); either one reviewing and accepting a PR authored by another team member is final, and no other team-member approval is required. A Fahd-authored PR requires no reviewer; a Ramez-authored PR is reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. Procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- A task may have multiple PRs only because its dependencies are incomplete; if all dependencies are fully complete, the task is finished entirely and submitted as one PR. Procedure: [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md).
+- Section 2 of the 14 December decision (Agent-executable verification only) remains in force: run the checks the Agent can execute, record unavailable checks honestly as Not Run/Blocked/Skipped, and never claim an unrun check passed.

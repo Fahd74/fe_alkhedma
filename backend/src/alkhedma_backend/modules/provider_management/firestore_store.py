@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 
 from firebase_admin import firestore
 
+from alkhedma_backend.modules.discovery.projection import PROJECTIONS, name_search_prefixes
 from alkhedma_backend.modules.provider_management.reference_data import governorate_order
 
 
@@ -21,7 +22,7 @@ class FirestoreProviderManagementStore:
     SERVICE_COLLECTION = "providerServices"
     COVERAGE_COLLECTION = "providerCoverages"
     SCHEDULE_COLLECTION = "providerWorkingSchedules"
-    PROJECTION_COLLECTION = "providerDiscoveryEntries"
+    PROJECTION_COLLECTION = PROJECTIONS
 
     def __init__(self, db) -> None:
         self._db = db
@@ -258,7 +259,7 @@ class FirestoreProviderManagementStore:
                 "governorateId": governorate_id,
                 "serviceCategoryId": next_service["serviceCategoryId"],
                 "providerName": account["fullName"].strip(),
-                "nameSearchPrefixes": _name_prefixes(account["fullName"]),
+                "nameSearchPrefixes": name_search_prefixes(account["fullName"]),
                 "profilePictureMediaAssetId": account.get("profilePictureMediaAssetId"),
                 "startingPricePiastres": next_service["startingPricePiastres"],
                 "averageRating": _average_rating(previous.get("averageRating")),
@@ -284,11 +285,6 @@ def _coverage_id(provider_id: str, governorate_id: str) -> str:
 
 def _projection_id(provider_id: str, governorate_id: str) -> str:
     return f"{provider_id}_{governorate_id}"
-
-
-def _name_prefixes(name: str) -> list[str]:
-    normalized = " ".join(name.strip().casefold().split())
-    return [normalized[:index] for index in range(1, len(normalized) + 1)]
 
 
 def _average_rating(value):

@@ -5,10 +5,13 @@ from flask import Flask
 from alkhedma_backend.api.accounts import accounts_blueprint
 from alkhedma_backend.api.authentication import auth_blueprint
 from alkhedma_backend.api.bookings import booking_blueprint
+from alkhedma_backend.api.chat import chat_blueprint
 from alkhedma_backend.api.discovery import discovery_blueprint
 from alkhedma_backend.api.health import health_blueprint
+from alkhedma_backend.api.media import media_blueprint
 from alkhedma_backend.api.notifications import notifications_blueprint
 from alkhedma_backend.api.provider_management import provider_management_blueprint
+from alkhedma_backend.api.reviews import reviews_blueprint
 from alkhedma_backend.application.accounts_profiles import AccountProfileService
 from alkhedma_backend.application.authentication import (
     AuthenticationOtpService,
@@ -16,26 +19,35 @@ from alkhedma_backend.application.authentication import (
     RegistrationService,
 )
 from alkhedma_backend.application.notifications import NotificationService
+from alkhedma_backend.application.media import MediaAssetNotUsable, MediaService
+from alkhedma_backend.application.booking import BookingDependenciesUnavailable
 from alkhedma_backend.application.provider_management import ProviderManagementService
+from alkhedma_backend.application.reviews import ReviewService
 from alkhedma_backend.application.booking import BookingService
+from alkhedma_backend.application.chat import ChatService
 from alkhedma_backend.application.discovery import DiscoveryService
 from alkhedma_backend.config import Config
 from alkhedma_backend.infrastructure.email import BrevoEmailProvider
 from alkhedma_backend.infrastructure.fcm import FcmPushSender
 from alkhedma_backend.infrastructure.firebase import FirebaseIdentityProvider, get_firestore_client
 from alkhedma_backend.infrastructure.logging import configure_logging, register_request_logging
+from alkhedma_backend.infrastructure.supabase_storage import SupabaseStorage
 from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreAccountProfileStore
 from alkhedma_backend.modules.authentication.firestore_accounts import FirestoreAccountLookup
 from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
 from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
 from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
+from alkhedma_backend.modules.chat.firestore_chat import FirestoreChatRepository
 from alkhedma_backend.modules.discovery.cursor import DiscoveryCursorCodec
 from alkhedma_backend.modules.discovery.firestore_store import FirestoreDiscoveryStore
 from alkhedma_backend.modules.identity_access.service import FirestoreIdentityAccessService
 from alkhedma_backend.modules.notifications.firestore_devices import FirestoreDeviceRegistrationStore
 from alkhedma_backend.modules.notifications.firestore_send_log import FirestoreNotificationSendLogStore
 from alkhedma_backend.modules.provider_management.firestore_store import FirestoreProviderManagementStore
+from alkhedma_backend.modules.reviews.cursor import ReviewCursorCodec
+from alkhedma_backend.modules.reviews.firestore_store import FirestoreReviewsStore
+from alkhedma_backend.modules.media.firestore_media import FirestoreMediaRepository
 from alkhedma_backend.reference_data import load_reference_catalogue
 
 
@@ -48,18 +60,24 @@ def create_app(config: type[Config] = Config) -> Flask:
     configure_logging(app, app.config["LOG_LEVEL"])
     register_request_logging(app)
     app.register_blueprint(health_blueprint)
+    app.register_blueprint(media_blueprint)
     app.register_blueprint(auth_blueprint)
     app.register_blueprint(booking_blueprint)
+    app.register_blueprint(chat_blueprint)
     app.register_blueprint(discovery_blueprint)
     app.register_blueprint(accounts_blueprint)
     app.register_blueprint(provider_management_blueprint)
     app.register_blueprint(notifications_blueprint)
+    app.register_blueprint(reviews_blueprint)
     _configure_authentication(app)
-    _configure_booking(app)
     _configure_accounts(app)
+    _configure_media(app)
+    _configure_booking(app)
+    _configure_chat(app)
     _configure_provider_management(app)
     _configure_discovery(app)
     _configure_notifications(app)
+    _configure_reviews(app)
 
     return app
 
@@ -135,7 +153,7 @@ def _configure_booking(app: Flask) -> None:
         repository = FirestoreBookingRepository(
             db,
             idempotency,
-            media_validator=app.config.get("BOOKING_MEDIA_VALIDATOR"),
+            media_validator=_booking_media_validator(app),
         )
         identity = FirebaseIdentityProvider(app.config.get("FIREBASE_PROJECT_ID"))
         app.extensions["booking_service"] = BookingService(
@@ -172,12 +190,125 @@ def _configure_accounts(app: Flask) -> None:
         )
         app.extensions["account_profile_service"] = AccountProfileService(
             FirestoreAccountProfileStore(db),
-            profile_picture_validator=app.config.get("PROFILE_PICTURE_VALIDATOR"),
+            profile_picture_validator=app.config.get("PROFILE_PICTURE_VALIDATOR")
+            or _ProfilePictureMediaValidator(app),
         )
     except Exception:
         app.logger.warning("account_profile_dependencies_unavailable")
         app.extensions["identity_access_service"] = None
         app.extensions["account_profile_service"] = None
+
+
+def _configure_chat(app: Flask) -> None:
+    chat_service = app.config.get("CHAT_SERVICE")
+    if chat_service is not None:
+        app.extensions["chat_service"] = chat_service
+        return
+
+    pepper = app.config.get("IDEMPOTENCY_KEY_PEPPER")
+    if app.extensions.get("identity_access_service") is None or not pepper:
+        app.extensions["chat_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
+        idempotency = FirestoreIdempotencyStore(db, pepper)
+        app.extensions["chat_service"] = ChatService(
+            FirestoreChatRepository(db, idempotency),
+            logger=app.logger,
+        )
+    except Exception:
+        app.logger.warning("chat_dependencies_unavailable")
+        app.extensions["chat_service"] = None
+
+
+def _configure_media(app: Flask) -> None:
+    injected_service = app.config.get("MEDIA_SERVICE")
+    injected_repository = app.config.get("MEDIA_REPOSITORY")
+    if injected_service is not None:
+        app.extensions["media_service"] = injected_service
+        app.extensions["media_repository"] = injected_repository
+        return
+
+    pepper = app.config.get("IDEMPOTENCY_KEY_PEPPER")
+    if app.extensions.get("identity_access_service") is None or not pepper:
+        app.extensions["media_service"] = None
+        app.extensions["media_repository"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
+        repository = injected_repository or FirestoreMediaRepository(
+            db, FirestoreIdempotencyStore(db, pepper)
+        )
+        app.extensions["media_repository"] = repository
+        required = (
+            app.config.get("SUPABASE_URL"),
+            app.config.get("SUPABASE_SECRET_KEY"),
+            app.config.get("SUPABASE_MEDIA_BUCKET"),
+            app.config.get("SUPABASE_MEDIA_OBJECT_PREFIX"),
+            app.config.get("SUPABASE_MEDIA_DOWNLOAD_TTL_SECONDS"),
+        )
+        if not all(required):
+            app.extensions["media_service"] = None
+            return
+        storage = SupabaseStorage(
+            project_url=required[0],
+            secret_key=required[1],
+            bucket=required[2],
+            object_prefix=required[3],
+            download_ttl_seconds=required[4],
+        )
+        app.extensions["media_service"] = MediaService(repository, storage)
+    except Exception:
+        app.logger.warning("media_dependencies_unavailable")
+        app.extensions["media_service"] = None
+
+
+class _ProfilePictureMediaValidator:
+    def __init__(self, app: Flask) -> None:
+        self._app = app
+
+    def assert_usable(self, account_id: str, media_asset_id: str) -> None:
+        service = self._app.extensions.get("media_service")
+        if service is None:
+            raise RuntimeError("Media service unavailable")
+        try:
+            service.assert_usable(account_id, media_asset_id)
+        except MediaAssetNotUsable:
+            from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
+
+            raise ProfilePictureNotUsable() from None
+
+    def assert_usable_in_transaction(self, tx, account_id: str, media_asset_id: str) -> None:
+        repository = self._app.extensions.get("media_repository")
+        if repository is None:
+            raise RuntimeError("Media repository unavailable")
+        try:
+            repository.assert_usable_in_transaction(tx, account_id, media_asset_id)
+        except MediaAssetNotUsable:
+            from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
+
+            raise ProfilePictureNotUsable() from None
+
+
+def _booking_media_validator(app: Flask):
+    configured = app.config.get("BOOKING_MEDIA_VALIDATOR")
+    if configured is not None:
+        return configured
+    repository = app.extensions.get("media_repository")
+    if repository is None:
+        return None
+
+    def validate(tx, media_asset_id, owner_account_id, *, purpose):
+        current_repository = app.extensions.get("media_repository")
+        if current_repository is None:
+            raise BookingDependenciesUnavailable("Media validation is unavailable")
+        return current_repository.is_usable_in_transaction(
+            tx, media_asset_id, owner_account_id, purpose=purpose
+        )
+
+    return validate
 
 
 def _configure_provider_management(app: Flask) -> None:
@@ -253,3 +384,27 @@ def _configure_notifications(app: Flask) -> None:
     except Exception:
         app.logger.warning("notification_dependencies_unavailable")
         app.extensions["notification_service"] = None
+
+
+def _configure_reviews(app: Flask) -> None:
+    service = app.config.get("REVIEWS_SERVICE")
+    if service is not None:
+        app.extensions["reviews_service"] = service
+        return
+
+    pepper = app.config.get("IDEMPOTENCY_KEY_PEPPER")
+    if app.extensions.get("identity_access_service") is None or not pepper:
+        app.extensions["reviews_service"] = None
+        return
+
+    try:
+        db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
+        idempotency = FirestoreIdempotencyStore(db, pepper)
+        cursor_codec = ReviewCursorCodec(
+            idempotency.derive_key("alkhedma.reviews.cursor.v1")
+        )
+        repository = FirestoreReviewsStore(db, idempotency, cursor_codec)
+        app.extensions["reviews_service"] = ReviewService(repository)
+    except Exception:
+        app.logger.warning("reviews_dependencies_unavailable")
+        app.extensions["reviews_service"] = None

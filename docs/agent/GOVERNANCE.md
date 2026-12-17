@@ -12,8 +12,8 @@
 - Exactly one named human Owner is assigned to each WBS ID. No shared ownership and no buddy assignment.
 - The human Owner is accountable for understanding the requirements, ensuring the assigned work is delivered within scope, resolving implementation issues, and completing the final handoff. The Agent performs the required implementation self-review and Agent-executable checks; Owner accountability does not create a separate review gate.
 - Codex / Antigravity / OpenCode / another AI Agent may scaffold, implement, inspect, test and report within the assigned task, but it is not a WBS Owner and cannot accept the work.
-- Before the first WBS implementation task through each member's distinct Agent/GitHub authentication route, complete the read-only GitHub Agent Permissions Check in [GITHUB_AGENT_PERMISSIONS_CHECK.md](GITHUB_AGENT_PERMISSIONS_CHECK.md). The first real task handoff then verifies push and PR creation, plus the Fahd74 review request when another member authors the PR; do not create a dummy PR.
-- Fahd is the only required PR reviewer, and only reviews PRs authored by other team members. Fahd-authored PRs have no reviewer requirement. No other team-member sign-off is required for technical decisions or cross-module/security work. Every WBS implementation task must be delivered through a dedicated task branch and a Pull Request targeting `main`. No reviewer request or separate PR review is required when Fahd (`Fahd74`) authors the PR. Fahd is the only human contributor authorized to approve and merge his own PRs; other authors may not approve or merge their own PRs. Contributors must not close task PRs or enable auto-merge. The implementing Agent must not approve or merge any PR, including a Fahd-authored PR. The only required human PR review is Fahd's review of other members' PRs. No additional team-member approval is required. Checks unavailable to the Agent are disclosed but do not block Agent handoff. The final release Go/No-Go is a human decision.
+- Before the first WBS implementation task through each member's distinct Agent/GitHub authentication route, complete the read-only GitHub Agent Permissions Check in [GITHUB_AGENT_PERMISSIONS_CHECK.md](GITHUB_AGENT_PERMISSIONS_CHECK.md). The first real task handoff then verifies push and PR creation, plus the Fahd74/RamezKhaled77 review request when another member authors the PR; do not create a dummy PR.
+- The human PR reviewers are Fahd (Team Leader, `Fahd74`) and Ramez (`RamezKhaled77`); either one reviewing a PR authored by another team member is final, and both reviews are not required. Ramez has no authority to change SRS, scope or architecture decisions; those remain Fahd's. Fahd-authored PRs have no reviewer requirement; Ramez-authored PRs are reviewed by Fahd. No other team-member sign-off is required for technical decisions or cross-module/security work. Every WBS implementation task must be delivered through a dedicated task branch and Pull Request(s) targeting `main`: one PR for the whole task when all dependencies are fully complete, or one PR per finished part only when dependencies are incomplete (see [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md) and [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md)). Fahd is the only human contributor authorized to approve and merge his own PRs; other authors may not approve or merge their own PRs. Contributors must not close task PRs or enable auto-merge. The implementing Agent must not approve or merge any PR, including a Fahd-authored PR. No additional team-member approval is required. Checks unavailable to the Agent are disclosed but do not block Agent handoff. The final release Go/No-Go is a human decision.
 - `TEST-E2E-01` is assigned to Fahd in the current task-register baseline; this supersedes an earlier draft allocation to Omnia.
 - Do not reassign an Owner or split/shared-own a task without an approved Project Owner change and an update to [TASK_REGISTER.md](TASK_REGISTER.md).
 
@@ -92,3 +92,22 @@ This policy is the approved team-wide interpretation for Agent execution, human 
 - Task Owners remain accountable for their assigned work and must complete their own final handoff. Owner handoff is a delivery declaration, not an additional peer-review gate.
 - A team member may contribute evidence or perform work for another task when the Owner/Team Leader has assigned or accepted that contribution; record who performed it and reuse valid evidence. Do not seek a ceremonial approval from the original Owner solely to validate that contribution.
 - Keep task status, PR review status, and gate/evidence status distinct. A PR review by the Team Leader does not automatically prove every test or release gate passed; equally, an unavailable non-Agent check does not block Agent handoff under this policy.
+
+
+## Agent Workflow Governance Decision — 17 December 2026
+
+Approved by Fahd (Team Leader) on 17 December 2026. This decision supersedes the reviewer rules in the 14 December 2026 decision above (its Sections 1 and 3) and the one-Pull-Request-per-task rule wherever stated in the Agent Workflow. Section 2 of the 14 December decision (Agent-executable verification only) remains in force.
+
+### 1. Human PR reviewers: Fahd or Ramez
+
+- The human PR reviewers are Fahd (Team Leader, GitHub `Fahd74`) and Ramez (GitHub `RamezKhaled77`). Either one reviewing and accepting a PR authored by another team member is final; both reviews are not required, and no other team-member approval is required.
+- Ramez has no authority to change SRS, scope or architecture decisions. Findings requiring such a change are escalated to Fahd.
+- A Fahd-authored PR requires no reviewer. A Ramez-authored PR is reviewed by Fahd.
+- Review procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+
+### 2. Task review stages and multiple PRs per task
+
+- Pre-task review is performed by the task Owner themself: confirming the dependencies needed to start are present. Partial dependencies are enough to start the part they unblock.
+- A task may have multiple PRs only because its dependencies are incomplete; each finished part is reviewed, accepted and merged on its own. If all dependencies are fully complete, the task is finished entirely and submitted as one PR.
+- Human review/decision steps need no written confirmation and are assumed done as the member progresses; the Agent reminds and records. This never covers Agent-executable tests, which require actual recorded results.
+- Procedure: [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md).

@@ -1,4 +1,4 @@
-"""Small transactional Firestore fake used by Provider Management tests."""
+"""Small transactional Firestore fake used by backend unit tests."""
 
 from __future__ import annotations
 
@@ -50,15 +50,26 @@ class DocumentReference:
 
 
 class Query:
-    def __init__(self, db, collection, filters=()):
+    def __init__(self, db, collection, filters=(), limit_count=None):
         self._db = db
         self._collection = collection
         self._filters = tuple(filters)
+        self._limit_count = limit_count
 
-    def where(self, field, operator, expected):
+    def where(self, field=None, operator=None, expected=None, filter=None):
+        if filter is not None:
+            field, operator, expected = filter.field_path, filter.op_string, filter.value
         if operator != "==":
             raise NotImplementedError(operator)
-        return Query(self._db, self._collection, self._filters + ((field, expected),))
+        return Query(
+            self._db,
+            self._collection,
+            self._filters + ((field, expected),),
+            self._limit_count,
+        )
+
+    def limit(self, count):
+        return Query(self._db, self._collection, self._filters, count)
 
     def get(self, transaction=None):
         matches = []
@@ -67,7 +78,12 @@ class Query:
                 continue
             if all(value.get(field) == expected for field, expected in self._filters):
                 matches.append(Snapshot(self._db, key))
+        if self._limit_count is not None:
+            matches = matches[: self._limit_count]
         return matches
+
+    def stream(self):
+        return iter(self.get())
 
 
 class Collection(Query):
@@ -111,12 +127,15 @@ class Transaction:
 class FakeFirestore:
     def __init__(self, documents=None):
         self.documents = deepcopy(documents or {})
+        self.transactions = []
 
     def collection(self, name):
         return Collection(self, name)
 
     def transaction(self):
-        return Transaction(self)
+        transaction = Transaction(self)
+        self.transactions.append(transaction)
+        return transaction
 
 
 def install_transactional_fake(monkeypatch):

@@ -7635,7 +7635,12 @@
         "properties": {
           "purpose": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "providerProfilePicture",
+              "bookingRequest",
+              "bookingClarificationRequest",
+              "bookingClarificationResponse"
+            ]
           }
         },
         "additionalProperties": false,
@@ -7653,15 +7658,25 @@
           },
           "purpose": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "providerProfilePicture",
+              "bookingRequest",
+              "bookingClarificationRequest",
+              "bookingClarificationResponse"
+            ]
           },
           "contentType": {
             "type": "string",
-            "minLength": 1
+            "enum": [
+              "image/jpeg",
+              "image/png",
+              "image/webp"
+            ]
           },
           "sizeBytes": {
             "type": "integer",
-            "minimum": 1
+            "minimum": 1,
+            "maximum": 5242880
           },
           "status": {
             "type": "string",

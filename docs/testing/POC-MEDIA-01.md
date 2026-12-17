@@ -88,6 +88,8 @@ Supabase's pricing documentation lists the Free plan's published limits; check t
 
 Private bucket policies are checked when a signed URL is created. A signed URL is a bearer capability and can be used by anyone who holds it until expiry; a private bucket does not re-check the original user on every signed-URL download. This PoC tests the short lifetime and denies direct anonymous/other-user access before minting such a URL. Do not log or share the signed URL.
 
+**Runtime decision note (17 Dec 2026):** `media-poc` and the configured 12-second download expiry above are isolated test settings only. The approved runtime bucket is `media-private`; runtime download URLs use 600 seconds, while the current Supabase signed-upload flow has a provider-native two-hour lifetime. The BE-MEDIA implementation currently retains the upload URL in its server-only idempotency response for 24 hours; replay after the URL's expiry still needs verification. See [EXT-01](../agent/OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof). This note does not extend the PoC evidence to the Flask server-key integration or a runtime bucket.
+
 ### Supabase Dashboard record
 
 Dashboard and read-only SQL inspection were performed on 15 Dec 2026 for the dedicated PoC project. Exact project, organization, region, usage, and security-policy values are retained only in the ignored local evidence copy at `backend/.env.poc-media-test/dashboard-evidence-private.md`; they are omitted from this public document pending explicit disclosure approval.

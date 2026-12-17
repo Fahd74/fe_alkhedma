@@ -1,8 +1,8 @@
 # Cross-Cutting Context — Media & Storage
 
-**Version:** 0.1  
-**Baseline date:** 08 December 2026  
-**Status:** Shared ownership and upload direction approved; Supabase policies/free-tier proof, signed-URL behavior, and compression parameters remain unverified/open.  
+**Version:** 0.2  
+**Baseline date:** 17 December 2026  
+**Status:** Shared ownership and Media runtime defaults approved on 17 Dec 2026; provider integration, quota, hosting, and quality evidence remain unverified.  
 **Canonical sources:** Architecture v1.0.1 EN Sections 7, 9.8, 11, 14, 16, 18–21; SRS v2.1; MVP Scope Baseline v1.1; Task Board v1.2; Handoff v1.0.1.
 
 > Shared Media owns the physical asset/file lifecycle. Each consuming Domain owns whether an image can be attached, how many are allowed, when the attachment becomes immutable, and the business retention rule.
@@ -59,7 +59,7 @@ Flutter may validate before compression for user feedback, but Backend validatio
 - Compression occurs on the Flutter side before upload.
 - The compressed output must remain a valid decodable supported image.
 - The Backend validates the actual stored object and its technical metadata.
-- Exact compression algorithm, dimensions, quality, output-format selection, metadata stripping, and target byte size are **not finalized** in the current Architecture baseline. Determine them through the implementation/PoC and record accepted values in the canonical technical specification; do not invent them in feature code.
+- Approved compression parameters (17 Dec 2026): preserve aspect ratio, longest edge at most **1600 px**, quality **80** for JPEG/WebP, and preserve PNG when transparency is needed. Validate output size and visual quality in Flutter/Media tests before claiming behavior verified.
 
 ## 4. Business attachment rules — owned by consumers
 
@@ -124,7 +124,8 @@ Rules:
 - An opaque MediaAsset ID is not authorization.
 - Do not accept arbitrary object paths from the client as a download authorization mechanism.
 - Signed URLs are short-lived capabilities. A new/renewed URL requires fresh authorization.
-- Exact signed URL TTL, renewal behavior, and path policy remain open until approved through the Media PoC and API/security contracts.
+- Runtime decisions dated 17 Dec 2026: download TTL **600 seconds**; signed-upload URL uses Supabase's documented **2-hour** provider lifetime; object prefix `media/v1` plus an opaque server-generated `MediaAssetId`. See [EXT-01](../../OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof).
+- A signed URL is a bearer capability until expiry. Do not persist it in the app cache or log it. Issue the upload token just before upload, use a unique path, and verify the stored object before attaching it. The current 24-hour idempotency response can outlive the upload URL's 2-hour expiry; replay after expiry remains a verification item in [EXT-01](../../OPEN_DECISIONS.md#ext-01--supabase-storage-free-privacy-policies-signed-urls-and-free-tier-proof).
 - Do not log signed URL query strings, storage credentials, or private media content.
 - Download URLs must not be used to expose private data to an unrelated recipient.
 
@@ -211,11 +212,11 @@ Do not start a capability integration as though Storage were operationally prove
 ## 11. Open implementation details
 
 - Supabase Storage Free quota/privacy/reliability/no-billing suitability: **Not Verified** until PoC evidence is accepted.
-- Exact bucket/path policies and object-key naming: **Open**.
-- Signed upload/download TTL and renewal rules: **Open**.
-- Exact compression algorithm, dimensions, quality, output format parameters: **Open / PoC required**.
+- Runtime bucket: `media-private`, private, versioning disabled, maximum 5 MiB, MIME allowlist `image/jpeg,image/png,image/webp`; PoC-only bucket remains `media-poc`. Object prefix is `media/v1` with an opaque server-generated MediaAsset ID. **Provider-side configuration and access-denial verification remain Not Verified.**
+- Download TTL: **600 seconds**. Upload URL lifetime: **2 hours** under the current Supabase upload-sign flow; issue just in time. **Runtime expiry, reauthorization, and 24-hour idempotency replay after upload-URL expiry remain Not Verified.**
+- Compression defaults: longest edge 1600 px, quality 80 for JPEG/WebP, preserve PNG where transparency is needed. **Flutter implementation and visual/output validation remain Not Verified.**
 - Complete MediaAsset field catalogue, completion DTO, metadata verification and per-endpoint error contract: **Open where not frozen**.
-- Immediate/scheduled orphan cleanup mechanism and cadence: **Open / hosting validation required**.
+- Cleanup cadence: immediate eligible deletion plus daily idempotent orphan cleanup. **Scheduler mechanism/Free-hosting compatibility remains Not Verified; do not claim scheduled cleanup until proven.**
 - Do not claim the Media capability or integration gate passed based only on a generated implementation or this context file.
 
 ## 12. Change traceability
@@ -225,3 +226,4 @@ Do not start a capability integration as though Storage were operationally prove
 - **MVP Scope Baseline v1.1:** Attachment count and deferred/Production boundaries.
 - **Task Board v1.2:** `POC-MEDIA-01`, `BE-MEDIA-01`, `FL-MEDIA-01`, `INT-MEDIA-01`, `INT-PROV-01`, `SH-DS-01`.
 - **Handoff v1.0.1:** Media PoC, storage/privacy/security and integration gate requirements.
+- **Project Owner decision (17 Dec 2026):** `docs/agent/OPEN_DECISIONS.md`, EXT-01 — runtime bucket, object path, URL lifetime, compression, cleanup cadence and quota evidence.

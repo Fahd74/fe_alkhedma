@@ -118,10 +118,12 @@ git push -u origin "$TASK_BRANCH"
 gh pr create --repo Fahd74/Fe-Alkhedma --base main --head "$TASK_BRANCH" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"
 ```
 
-3. If the PR author is not `Fahd74`, request Fahd's review. If the PR author is `Fahd74`, skip this step because no reviewer request is required:
+3. If the PR author is not `Fahd74`, request review from `Fahd74` or `RamezKhaled77` (either review is final; never request review from the PR author themself, so a Ramez-authored PR is reviewed by Fahd). If the PR author is `Fahd74`, skip this step because no reviewer request is required:
 
 ```bash
 gh pr edit "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --add-reviewer Fahd74
+# or, for a PR not authored by Ramez:
+gh pr edit "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --add-reviewer RamezKhaled77
 ```
 
 4. Verify the PR author and, when applicable, the requested reviewer:
@@ -130,11 +132,11 @@ gh pr edit "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --add-reviewer Fahd74
 gh pr view "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --json url,baseRefName,headRefName,author,reviewRequests
 ```
 
-Expected: a real PR URL, base branch `main`, and head branch equal to the task branch. If the PR author is not `Fahd74`, `Fahd74` must appear in `reviewRequests`. If Fahd authored the PR, no reviewer request is required; the human Fahd alone may approve and merge it. An implementing Agent must never approve or merge a PR, including one authored by Fahd.
+Expected: a real PR URL, base branch `main`, and head branch equal to the task branch. If the PR author is not `Fahd74`, `Fahd74` or `RamezKhaled77` (whichever was requested, never the author themself) must appear in `reviewRequests`. If Fahd authored the PR, no reviewer request is required; the human Fahd alone may approve and merge it. An implementing Agent must never approve or merge a PR, including one authored by Fahd.
 
 These are the actual WBS delivery actions, not a separate permission test. If the Agent uses a native integration, it must perform equivalent create-PR, request-review, and get-PR operations through that same integration and verify the returned PR / reviewer data.
 
-When the PR author is not Fahd, the author must have write access to request a review and Fahd must have access to the repository. If GitHub rejects a required request, preserve the open PR, report the exact non-secret API/CLI error, and ask the Project Owner to resolve the account/repository access issue. No alternate reviewer is required for a Fahd-authored PR. This exception applies only to PR review; separately required task acceptance and quality/security gates still apply.
+When the PR author is not Fahd, the author must have write access to request a review and the requested reviewer (Fahd or Ramez) must have access to the repository. If GitHub rejects a required request, preserve the open PR, report the exact non-secret API/CLI error, and ask the Project Owner to resolve the account/repository access issue. No alternate reviewer is required for a Fahd-authored PR. This exception applies only to PR review; separately required task acceptance and quality/security gates still apply.
 
 ## 6. Security and command-safety rules
 
@@ -161,7 +163,7 @@ GitHub Agent Permissions Check:
 - Preflight result: PASS / PARTIAL / BLOCKED
 - First real task push: Pending / Passed / Failed
 - First real task PR creation: Pending / Passed / Failed
-- Fahd74 review request: Pending / Passed / Failed / Not required (PR author is Fahd74)
+- Fahd74/RamezKhaled77 review request: Pending / Passed / Failed / Not required (PR author is Fahd74)
 - Non-secret errors / required human action:
 ```
 

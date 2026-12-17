@@ -46,6 +46,37 @@ class FirestoreIdempotencyStore:
         """Derive a purpose-specific key without exposing the configured pepper."""
         return hmac.new(self._pepper, purpose.encode("utf-8"), hashlib.sha256).digest()
 
+    def lookup(
+        self,
+        *,
+        scope: str,
+        principal: str,
+        key: str,
+        payload: dict,
+        now: datetime | None = None,
+    ) -> tuple[IdempotencyState, dict | None]:
+        """Read an existing outcome before a caller performs an external lookup.
+
+        This is advisory only: the final mutation must still use
+        ``run_atomically`` to handle concurrent requests safely.
+        """
+        current = _utc(now)
+        ref = self._db.collection(IDEMPOTENCY_COLLECTION).document(
+            self._record_id(scope, principal, key)
+        )
+        snapshot = ref.get()
+        if not snapshot.exists:
+            return IdempotencyState.STARTED, None
+        data = snapshot.to_dict() or {}
+        expires_at = data.get("expiresAt")
+        if not expires_at or _utc(expires_at) <= current:
+            return IdempotencyState.STARTED, None
+        if data.get("payloadHash") != self.payload_hash(payload):
+            return IdempotencyState.PAYLOAD_MISMATCH, None
+        if data.get("state") == "completed":
+            return IdempotencyState.REPLAY, data.get("response")
+        return IdempotencyState.IN_PROGRESS, None
+
     def begin(
         self,
         *,

@@ -399,8 +399,22 @@ SCHEMAS = {
         "mediaAssetId": ID, "uploadUrl": string(minimum=1, fmt="uri"),
         "expiresAt": DATE_TIME, "requiredHeaders": {"type": "object", "additionalProperties": {"type": "string"}},
     }, ["mediaAssetId", "uploadUrl", "expiresAt"]),
-    "MediaComplete": obj({"purpose": string(minimum=1)}, ["purpose"]),
-    "MediaAsset": obj({"mediaAssetId": ID, "purpose": string(minimum=1), "contentType": string(minimum=1), "sizeBytes": integer(minimum=1), "status": string(enum=["ready"])}, ["mediaAssetId", "purpose", "contentType", "sizeBytes", "status"]),
+    "MediaComplete": obj({
+        "purpose": string(enum=[
+            "providerProfilePicture", "bookingRequest",
+            "bookingClarificationRequest", "bookingClarificationResponse",
+        ])
+    }, ["purpose"]),
+    "MediaAsset": obj({
+        "mediaAssetId": ID,
+        "purpose": string(enum=[
+            "providerProfilePicture", "bookingRequest",
+            "bookingClarificationRequest", "bookingClarificationResponse",
+        ]),
+        "contentType": string(enum=["image/jpeg", "image/png", "image/webp"]),
+        "sizeBytes": integer(minimum=1, maximum=5242880),
+        "status": string(enum=["ready"]),
+    }, ["mediaAssetId", "purpose", "contentType", "sizeBytes", "status"]),
     "MediaDownload": obj({"downloadUrl": string(minimum=1, fmt="uri"), "expiresAt": DATE_TIME}, ["downloadUrl", "expiresAt"]),
     "DeviceRegistration": obj({"fcmToken": string(minimum=1, maximum=4096)}, ["fcmToken"]),
     "DeviceStatus": obj({"deviceId": ID, "active": {"type": "boolean"}}, ["deviceId", "active"]),

@@ -164,7 +164,7 @@ Booking is the Aggregate Root and the only authority allowed to change Booking l
 - Flutter performs compression; Flask validates the uploaded result/metadata and mediates signed upload/download URLs.
 - Booking image edit lock follows the Booking first-response rule; clarification attachments are fixed after submit.
 - Unreferenced assets are cleanup candidates; follow the current approved cleanup design.
-- Exact compression dimensions/quality/output parameters, bucket/path policies and signed-URL lifetime remain implementation/validation details; do not invent them as settled decisions.
+- Runtime defaults approved 17 Dec 2026 (private `media-private` bucket, `media/v1` opaque keys, 600-second download URL, provider-native two-hour upload URL, 1600 px / quality 80 compression, and daily cleanup cadence) are recorded in `OPEN_DECISIONS.md` EXT-01. Provider configuration, quality, and scheduler evidence remain outstanding.
 
 ## 5. Cross-domain consistency and transactions
 
@@ -323,7 +323,7 @@ Before proposing an architecture change:
 3. Identify affected domains, APIs, data model, Security Rules, tests, hosting/cost constraints and migration implications.
 4. Prefer the smallest solution that satisfies the approved requirement.
 5. Do not implement a cross-module, security, data-contract, or system-wide change based only on an Agent suggestion.
-6. Obtain the Project Owner / Technical Lead decision and any separately required review. Fahd is Technical Lead/final reviewer and reviews other contributors' PRs, especially cross-module/security changes; no separate PR reviewer is required when Fahd authored the PR. This exception does not waive separately defined quality/security gates, and only human Fahd may approve/merge his own PR.
+6. Obtain the Project Owner / Technical Lead decision and any separately required review. Fahd is Technical Lead; PRs authored by other contributors are reviewed by Fahd or Ramez (either one final, see [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md)), with cross-module/security changes requiring particular scrutiny and any SRS/scope/architecture decision remaining Fahd's — Ramez cannot change such decisions. No separate PR reviewer is required when Fahd authored the PR; a Ramez-authored PR is reviewed by Fahd. This exception does not waive separately defined quality/security gates, and only human Fahd may approve/merge his own PR.
 7. Record the decision in the canonical Architecture/API/requirements/task source as applicable before dependent work proceeds.
 8. Update derived Agent Context files only after the approved source changes.
 
