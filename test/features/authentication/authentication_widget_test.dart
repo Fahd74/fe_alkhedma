@@ -73,6 +73,85 @@ void main() {
     },
   );
 
+  testWidgets('customer account cannot enter the provider setup flow', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations()
+      ..restoredAccount = _customerAccount;
+    final cubit = AuthCubit(repository);
+    final router = _router('/provider-setup');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+    await cubit.restoreSession();
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+
+    expect(find.text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'), findsOneWidget);
+    expect(find.text('محتوى مقدم الخدمة المحمي'), findsNothing);
+  });
+
+  testWidgets('provider account can enter the provider setup flow', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations()
+      ..restoredAccount = _providerAccount;
+    final cubit = AuthCubit(repository);
+    final router = _router('/provider-setup');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+    await cubit.restoreSession();
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+
+    expect(find.text('محتوى مقدم الخدمة المحمي'), findsOneWidget);
+    expect(find.text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'), findsNothing);
+  });
+
+  testWidgets('password reset uses the email OTP flow and returns to sign-in', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations();
+    final cubit = AuthCubit(repository);
+    final router = _router('/auth/forgot-password');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).first,
+      'mona@example.com',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'إرسال رمز الاستعادة'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('تعيين كلمة مرور جديدة'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextFormField).at(0), '123456');
+    await tester.enterText(
+      find.byType(TextFormField).at(1),
+      'new-password-123',
+    );
+    await tester.enterText(
+      find.byType(TextFormField).at(2),
+      'new-password-123',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'تغيير كلمة المرور'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(repository.passwordResetEmails, ['mona@example.com']);
+    expect(repository.completedPasswordResets, [
+      {
+        'email': 'mona@example.com',
+        'code': '123456',
+        'newPassword': 'new-password-123',
+      },
+    ]);
+  });
+
   testWidgets('sign-in shows loading then safe API error', (tester) async {
     final completion = Completer<AuthAccount?>();
     final repository = _FakeAuthOperations()
@@ -183,6 +262,14 @@ GoRouter _router(String initialLocation) => GoRouter(
       builder: (context, state) => const RegistrationVerificationScreen(),
     ),
     GoRoute(
+      path: '/auth/forgot-password',
+      builder: (context, state) => const PasswordResetRequestScreen(),
+    ),
+    GoRoute(
+      path: '/auth/reset-password',
+      builder: (context, state) => const PasswordResetScreen(),
+    ),
+    GoRoute(
       path: '/provider-setup',
       builder: (context, state) => const AuthenticatedAppRoute(
         providerOnly: true,
@@ -195,6 +282,9 @@ GoRouter _router(String initialLocation) => GoRouter(
 class _FakeAuthOperations implements AuthOperations {
   int signInCalls = 0;
   final List<String> verificationKeys = [];
+  final List<String> passwordResetEmails = [];
+  final List<Map<String, String>> completedPasswordResets = [];
+  AuthAccount? restoredAccount;
   Future<AuthAccount?> Function(String email, String password)? signInBehavior;
   Future<AuthAccount> Function(
     RegistrationDraft draft,
@@ -207,7 +297,7 @@ class _FakeAuthOperations implements AuthOperations {
   Future<void> signOut() async {}
 
   @override
-  Future<AuthAccount?> restoreSession() async => null;
+  Future<AuthAccount?> restoreSession() async => restoredAccount;
 
   @override
   Future<AuthAccount?> signIn(String email, String password) {
@@ -232,7 +322,9 @@ class _FakeAuthOperations implements AuthOperations {
       Future.value(_providerAccount);
 
   @override
-  Future<void> requestPasswordResetOtp(String email) async {}
+  Future<void> requestPasswordResetOtp(String email) async {
+    passwordResetEmails.add(email);
+  }
 
   @override
   Future<void> resendPasswordResetOtp(String email) async {}
@@ -243,7 +335,13 @@ class _FakeAuthOperations implements AuthOperations {
     required String code,
     required String newPassword,
     required String idempotencyKey,
-  }) async {}
+  }) async {
+    completedPasswordResets.add({
+      'email': email,
+      'code': code,
+      'newPassword': newPassword,
+    });
+  }
 }
 
 const _customerAccount = AuthAccount(
