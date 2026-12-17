@@ -5,6 +5,7 @@ import '../network/auth_token_interceptor.dart';
 import '../network/firebase_auth_token_provider.dart';
 import '../../features/authentication/application/auth_cubit.dart';
 import '../../features/authentication/data/auth_repository.dart';
+import '../../features/chat/chat_repository_factory.dart';
 
 final sl = GetIt.instance;
 
@@ -47,5 +48,10 @@ Future<void> initDependencies({
   }
   if (!sl.isRegistered<AuthCubit>()) {
     sl.registerLazySingleton<AuthCubit>(() => AuthCubit(sl<AuthRepository>()));
+  }
+  if (!sl.isRegistered<ChatRepositoryFactory>()) {
+    sl.registerLazySingleton<ChatRepositoryFactory>(
+      () => ChatRepositoryFactory(apiClient: sl<ApiClient>()),
+    );
   }
 }
