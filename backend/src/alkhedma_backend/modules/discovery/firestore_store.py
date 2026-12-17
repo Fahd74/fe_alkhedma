@@ -7,9 +7,7 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
 
 from alkhedma_backend.modules.discovery.cursor import DiscoveryCursorCodec
-
-
-PROJECTIONS = "providerDiscoveryEntries"
+from alkhedma_backend.modules.discovery.projection import PROJECTIONS
 
 
 class DiscoveryQueryError(Exception):

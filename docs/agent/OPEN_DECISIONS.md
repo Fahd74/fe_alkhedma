@@ -130,7 +130,7 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 - **Boundary:** Firebase Auth stays client-SDK based; protected Flask authorization, OTP flows, post-commit best-effort FCM, invalid-token deactivation, and the no-Queue/Outbox/Worker/scheduled-retry constraint remain unchanged. This decision does not claim that implementation or external Firebase/FCM behavior is verified.
 - **Related WBS:** `BE-AUTH-01` (Owner: Ramez), `BE-NOTIF-01` (Owner: Ramez), and `FL-NOTIF-01` (Owner: Alaa).
 
-**Implementation follow-up:** The current BE-NOTIF-01 implementation writes `retentionExpiresAt = attemptedAt + 30 days`, but no TTL policy or cleanup worker is configured. Remove that obsolete expiry field in the task implementation; the decision itself defines no automatic deletion behavior.
+**Implementation follow-up (16 Dec 2026):** The BE-NOTIF-01 follow-up removes the legacy `retentionExpiresAt` field. Focused unit/API/business tests (39) and Firestore Emulator persistence tests (2) passed. No automatic deletion, TTL, or fixed retention was introduced. Physical FCM delivery remains Not Verified; see `docs/evidence/notifications/BE-NOTIF-01-policy-fix-2026-12-16.md`.
 
 ## 4. OPEN — security implementation and validation
 
@@ -343,14 +343,11 @@ When any item changes:
 Last reconciled against the above source snapshot: 08 December 2026. Recheck live evidence before treating any item as closed.
 
 
-## 12. Approved Agent Workflow Governance Decision — 14 December 2026
+## 12. Approved Agent Workflow Governance Decisions — 14 and 17 December 2026
 
-**Status: APPROVED — applies to Agent workflow and team delivery process.**
+**Status: APPROVED — applies to Agent workflow and team delivery process.** The canonical text of both decisions is recorded in [GOVERNANCE.md](GOVERNANCE.md); this section is a summary and must not drift from it.
 
-- The only mandatory human PR review is the Team Leader's review of PRs authored by other team members.
-- A PR authored by Fahd74 requires no reviewer, second approval, or separate human PR review.
-- No other team member may be made an approval dependency for API/DTO contracts, database, security, cross-module integration, UI, or test decisions. Escalate a genuinely unresolved project decision only to the Team Leader.
-- Agents must execute relevant tests/checks they can actually run. CI/CD, external E2E systems, physical/manual checks, provider dashboards, and other checks unavailable to the Agent are not mandatory Agent-handoff blockers. Record them honestly as Not Run/Blocked/Skipped and disclose limitations; never report them as passed.
-- Task Owner final handoff is a delivery declaration, not a peer-review gate. The Team Leader PR review remains the only required peer review for non-Team-Leader-authored PRs.
-- This decision changes Agent workflow approval and handoff policy only. It does not amend SRS, product requirements, or technical behavior, and it does not permit claims of external integration or release readiness without evidence.
+- **14 December 2026 (historical, partly superseded):** the only mandatory human PR review was the Team Leader's review of PRs authored by other team members; a PR authored by Fahd74 required no reviewer; no other team member could be made an approval dependency for API/DTO contracts, database, security, cross-module integration, UI, or test decisions; Agents must execute relevant tests/checks they can actually run, and checks unavailable to the Agent are not mandatory Agent-handoff blockers, recorded honestly as Not Run/Blocked/Skipped; Task Owner final handoff is a delivery declaration, not a peer-review gate.
+- **17 December 2026 (current):** the human PR reviewers are Fahd (Team Leader, `Fahd74`) or Ramez (`RamezKhaled77`); either one reviewing and accepting is final, both are not required, and no other team-member approval is required. A Fahd-authored PR requires no reviewer; a Ramez-authored PR is reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. A task may have multiple PRs only when its dependencies are incomplete; if dependencies are fully complete, the task is finished entirely in one PR. See [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md) and [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- Section 2 of the 14 December decision (Agent-executable verification only) remains in force. These decisions change Agent workflow approval and handoff policy only; they do not amend SRS, product requirements, or technical behavior, and they do not permit claims of external integration or release readiness without evidence.
 

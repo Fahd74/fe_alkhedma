@@ -4,7 +4,7 @@
 **Version:** 1.0  
 **Audience:** Human task Owners, Technical Lead, Codex and other AI coding agents.
 
-> Codex is an execution assistant. The named human Owner remains accountable for requirements, implementation, evidence, fixes and acceptance; Fahd performs cross-module and final project review. This playbook is reusable guidance, not a WBS register, approval record, or substitute for task-specific acceptance criteria.
+> Codex is an execution assistant. The named human Owner remains accountable for requirements, implementation, evidence, fixes and acceptance; PRs authored by other team members are reviewed by Fahd or Ramez (either one final; see [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md)), and cross-module/architecture decisions remain Fahd's. This playbook is reusable guidance, not a WBS register, approval record, or substitute for task-specific acceptance criteria.
 
 ## 1. How to use this playbook
 
@@ -24,7 +24,7 @@
 | Offline / conflict tests | Test Drift migrations, SQLCipher/Keystore integration where testable, TTL boundaries, cache fallback, draft persistence, stale versions and explicit retry behavior. | Flutter/Android build setup; deterministic clock/network fakes; emulator or test device. | Physical network toggling and actual Android Keystore behavior require device verification. Follow [Offline & Sync context](modules/cross-cutting/offline-and-sync.md). |
 | End-to-end tests | Write/run Flutter `integration_test` suites against test Backend/Emulators; capture logs and screenshots. | Test accounts, emulator/device, deployed test Backend, seeded data and stable test environment. | Fahd accepts scenario coverage and interprets failures; at least one manual end-to-end rehearsal is required. |
 | Load testing | Prepare scripts (for example, Locust or k6), run the approved 25-user profile and produce percentile reports. | Deployed non-production environment, test data, network access and safe test window. | Human validates environment realism, external-latency exclusions and that no production data was touched. |
-| Code review | Review uncommitted changes, commits or branch diffs; report prioritized bugs, security concerns and regressions. | Repository and target diff/branch accessible. | Human Owner resolves findings; Fahd signs off cross-module and security-sensitive changes. |
+| Code review | Review uncommitted changes, commits or branch diffs; report prioritized bugs, security concerns and regressions. | Repository and target diff/branch accessible. | Human Owner resolves findings; the Fahd-or-Ramez PR review (either one final) accepts the change, and cross-module/security-sensitive decisions remain Fahd's. |
 | External provider checks | Run adapter tests and authorized live checks when credentials/network access are available. | Dedicated test credentials for Brevo, FCM, Supabase and hosting; secrets injected securely, never committed. | Human verifies domain ownership, current free-tier constraints, physical push receipt, privacy and the no-billing requirement. |
 | Release checks | Build APK, run smoke checks, inspect CI logs and prepare release notes. | Pinned SDK/build environment, signing configuration handled securely and test Backend URL. | Human installs APK on a supported Android device and approves the final demo. |
 

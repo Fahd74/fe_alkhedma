@@ -1,21 +1,18 @@
 """Technical FCM send-attempt log (not a notification-event Domain history).
 
-Architecture v1.0.1 fixes the technical record and the 30-day retention but
-leaves the physical collection name to confirm; ``notificationSendLogs`` is the
-working collection name for this implementation. No queue, outbox or cleanup
-worker is involved: records are written directly after the business commit and
-carry a retention boundary that can later back a Firestore TTL policy.
+Records use the approved ``notificationSendLogs`` collection and are written
+directly after the business commit. No fixed retention, TTL, cleanup worker,
+queue or outbox is defined for these technical records.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from uuid import uuid4
 
 
 class FirestoreNotificationSendLogStore:
     COLLECTION = "notificationSendLogs"
-    RETENTION = timedelta(days=30)
 
     def __init__(self, db) -> None:
         self._db = db
@@ -48,7 +45,6 @@ class FirestoreNotificationSendLogStore:
                 "completedAt": None,
                 "failureCategory": None,
                 "providerMessageId": None,
-                "retentionExpiresAt": timestamp + self.RETENTION,
             }
         )
         return log_id
