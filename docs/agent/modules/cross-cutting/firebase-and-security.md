@@ -153,7 +153,7 @@ The Security Gate is not passed until executable Rules and positive/negative Emu
 - Never expose a general public bucket or allow unrestricted path/object access.
 - Shared Media owns the physical asset lifecycle; Booking/Accounts and other consuming Domains own attachment eligibility/count/edit/retention rules.
 
-Exact bucket policies, path rules, signed-URL TTL/renewal, and proof of Supabase free-tier/privacy fit remain open until the Media PoC and authorization validation are accepted.
+Runtime defaults were approved on 17 Dec 2026 in `OPEN_DECISIONS.md` EXT-01: private `media-private` bucket, `media/v1` opaque paths, 600-second download URLs, and the provider-native two-hour upload URL. Live configuration, access-denial/renewal behavior, and Supabase Free privacy/quota evidence remain Not Verified until validated.
 
 ## 7. Secrets, credentials, and cost constraints
 

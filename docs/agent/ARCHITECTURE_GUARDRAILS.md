@@ -164,7 +164,7 @@ Booking is the Aggregate Root and the only authority allowed to change Booking l
 - Flutter performs compression; Flask validates the uploaded result/metadata and mediates signed upload/download URLs.
 - Booking image edit lock follows the Booking first-response rule; clarification attachments are fixed after submit.
 - Unreferenced assets are cleanup candidates; follow the current approved cleanup design.
-- Exact compression dimensions/quality/output parameters, bucket/path policies and signed-URL lifetime remain implementation/validation details; do not invent them as settled decisions.
+- Runtime defaults approved 17 Dec 2026 (private `media-private` bucket, `media/v1` opaque keys, 600-second download URL, provider-native two-hour upload URL, 1600 px / quality 80 compression, and daily cleanup cadence) are recorded in `OPEN_DECISIONS.md` EXT-01. Provider configuration, quality, and scheduler evidence remain outstanding.
 
 ## 5. Cross-domain consistency and transactions
 

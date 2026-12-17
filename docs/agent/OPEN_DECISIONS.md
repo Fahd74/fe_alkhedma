@@ -157,11 +157,24 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 
 | Field | Current record |
 |---|---|
-| Status | **NOT VERIFIED** |
+| Status | **NOT VERIFIED — provider/integration evidence remains outstanding; runtime design decisions are recorded below.** |
 | Selected direction | Supabase Storage Free for MVP; Flutter compresses; Flask validates and mediates signed upload/download URLs. |
-| Remaining | Private bucket/path policies, owner/participant authorization, signed URL lifetime/expiry/renewal, unauthorized denial, cleanup behavior, quotas, privacy, reliability and no-billing evidence. Exact compression parameters also remain to test. |
+| Remaining | Live Flask-to-Supabase server-key path, runtime private-bucket configuration, authorization/denial and expiry tests, upload-session idempotency replay after URL expiry, cleanup-job hosting fit, current project quota/no-billing evidence, and longer-term reliability remain Not Verified. Flutter compression still requires implementation and quality validation. |
 | Related WBS | `POC-MEDIA-01` (Owner: Monir); `BE-MEDIA-01` (Owner: Amir) and `FL-MEDIA-01` / `INT-MEDIA-01` per Task Board. |
 | Gate | External Services Gate / Media integration prerequisite. |
+
+**Approved Project Owner decisions — 17 December 2026**
+
+**Decision source:** Fahd's explicit approval in the Codex conversation on 17 Dec 2026. These decisions settle MVP implementation defaults; they do not mark provider-side behavior, the External Services Gate, or any WBS task as Verified/Accepted.
+
+- **Bucket:** use `media-private` for runtime media. Keep it private, disable object versioning, enforce a 5 MiB maximum, and allow only `image/jpeg`, `image/png`, and `image/webp`. The `media-poc` bucket remains isolated PoC/test setup and is not the runtime bucket.
+- **Object path:** use prefix `media/v1` and a server-generated opaque `MediaAssetId` plus the validated extension. Do not put original filenames, Firebase UIDs, account IDs, or Booking IDs in object keys. Give each asset a unique path and do not overwrite it.
+- **Download URL:** set signed-download lifetime to **600 seconds (10 minutes)**. Issue/renew only after fresh Flask authentication and authorization. Do not persist signed URLs in the app's cache or include them in logs.
+- **Upload URL:** accept Supabase's provider-native **2-hour** signed-upload lifetime used by the current REST upload-sign flow; issue the URL only after the file is selected/compressed and immediately before upload, use a unique non-overwrite path, and validate the stored object at completion. Current Supabase documentation states signed upload URLs are valid for two hours; reducing that lifetime requires a separately approved upload mechanism change. The PoC's 12-second download expiry was only an expiry test, not the runtime setting. [Supabase upload FAQ](https://supabase.com/docs/guides/storage/uploads/faq)
+- **Idempotency follow-up (open implementation detail):** the current API stores the upload URL in a server-only idempotency response retained for 24 hours, longer than the provider URL's 2-hour lifetime. Keep this response inaccessible to clients except through the authorized API and never log its URL. Specify and test client/API behavior when the same key is replayed after `expiresAt`, consistent with the frozen idempotency contract. Do not claim post-expiry replay returns a live URL until verified.
+- **Compression:** Flutter resizes while preserving aspect ratio to at most **1600 px on the longest edge** and uses **quality 80** for JPEG/WebP. Preserve PNG when transparency is needed. Keep the approved source limit and verify the compressed output; record quality issues rather than silently changing these parameters.
+- **Cleanup:** attempt eligible immediate deletion and run an idempotent orphan cleanup once daily. Delete only after confirming no valid business reference remains and any upload capability has expired. Use a platform-native scheduler only if verified available without a paid service; until hosting fit is evidenced, scheduled cleanup remains Not Verified.
+- **Plan and quota:** remain on Supabase Free and do not enable paid add-ons for MVP. At each PoC/release readiness check, record the project's actual Dashboard plan, storage and egress usage against the then-current published quota. Current Supabase documentation reports 1 GB Free storage and 10 GB monthly Free bandwidth; these are dated provider limits, not evidence of this project's actual remaining quota. [Storage pricing](https://supabase.com/docs/guides/storage/pricing), [bandwidth limits](https://supabase.com/docs/guides/storage/serving/bandwidth)
 
 Do not report a successful Storage integration based on SDK setup, mocks, or a successful local file selection.
 

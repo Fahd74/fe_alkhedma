@@ -253,7 +253,7 @@ Do not duplicate WBS Owners or status here. Coordinate the ProviderProfile task-
 - Final endpoint DTOs, validation and error contracts must be frozen per capability.
 - ProviderProfile write allocation between BE-ACCOUNT-01 and BE-PROV-01 must be reconciled without changing Domain ownership.
 - Exact Firestore field definitions, indexes and query/rules compatibility require SH-DB-01/SH-SEC-01 evidence.
-- Shared Media compression parameters, bucket policies, signed URL TTL and live free-tier/privacy verification remain open.
+- Shared Media defaults are recorded in `OPEN_DECISIONS.md` EXT-01: 1600 px / quality 80 compression and a 600-second download URL. Flutter compression behavior and live bucket/free-tier/privacy verification remain Not Verified.
 - Any visual behavior beyond supplied Figma and approved Design System is out of scope unless approved as a change.
 
 Do not claim Provider Setup complete from UI generation or mocked requests alone. Require the assigned WBS's acceptance evidence and the relevant Backend, Media, security and integration gates.
