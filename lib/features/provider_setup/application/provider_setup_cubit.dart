@@ -150,9 +150,51 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
       emit(state.copyWith(isSaving: false, isComplete: true));
       return true;
     } catch (error) {
-      emit(state.copyWith(isSaving: false, errorMessage: _messageFor(error)));
+      emit(
+        state.copyWith(
+          isSaving: false,
+          errorMessage: _messageFor(error),
+          fieldErrors: _fieldErrorsFor(error),
+        ),
+      );
       return false;
     }
+  }
+
+  Map<String, String> _fieldErrorsFor(Object error) {
+    if (error is! ApiException || error.fieldErrors == null) {
+      return const {};
+    }
+
+    // Keep only fields the Provider form can render. Unknown server keys remain
+    // covered by the section-level error message rather than being guessed.
+    const supportedFields = {
+      'fullName',
+      'bio',
+      'yearsOfExperience',
+      'serviceCategoryId',
+      'startingPriceEgp',
+      'governorateIds',
+      'weekdays',
+      'periods',
+    };
+    final messages = <String, String>{};
+    for (final entry in error.fieldErrors!.entries) {
+      if (!supportedFields.contains(entry.key)) continue;
+      final value = entry.value;
+      final message = value is String
+          ? value
+          : value is List
+          ? value
+                .whereType<String>()
+                .where((item) => item.isNotEmpty)
+                .join('، ')
+          : null;
+      if (message != null && message.isNotEmpty) {
+        messages[entry.key] = message;
+      }
+    }
+    return messages;
   }
 
   String _messageFor(Object error) {

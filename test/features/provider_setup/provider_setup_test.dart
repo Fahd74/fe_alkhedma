@@ -175,6 +175,160 @@ void main() {
     },
   );
 
+  test(
+    'editing coverage saves only coverage and retains other sections',
+    () async {
+      final original = _validProviderData(catalogue);
+      final repository = _FakeRepository()..data = original;
+      final cubit = ProviderSetupCubit(
+        repository: repository,
+        catalogue: catalogue,
+      );
+      await cubit.load();
+      cubit.editSection(ProviderSetupSection.coverage);
+      final replacementGovernorate = catalogue.governorates
+          .firstWhere((item) => !original.governorateIds.contains(item.id))
+          .id;
+      cubit.update(
+        cubit.state.data.copyWith(governorateIds: {replacementGovernorate}),
+      );
+
+      expect(await cubit.continueOrSave(), isTrue);
+      expect(repository.savedSections, [ProviderSetupSection.coverage]);
+      expect(repository.data.governorateIds, {replacementGovernorate});
+      expect(repository.data.serviceCategoryId, original.serviceCategoryId);
+      expect(repository.data.startingPriceEgp, original.startingPriceEgp);
+      expect(repository.data.weekdays, original.weekdays);
+      await cubit.close();
+    },
+  );
+
+  test(
+    'replacing a service saves one selected service representation',
+    () async {
+      final original = _validProviderData(catalogue);
+      final repository = _FakeRepository()..data = original;
+      final cubit = ProviderSetupCubit(
+        repository: repository,
+        catalogue: catalogue,
+      );
+      await cubit.load();
+      cubit.editSection(ProviderSetupSection.service);
+      final replacementCategory = catalogue.serviceCategories
+          .firstWhere((item) => item.id != original.serviceCategoryId)
+          .id;
+      cubit.update(
+        cubit.state.data.copyWith(
+          serviceCategoryId: replacementCategory,
+          startingPriceEgp: '450',
+        ),
+      );
+
+      expect(await cubit.continueOrSave(), isTrue);
+      expect(repository.savedSections, [ProviderSetupSection.service]);
+      expect(repository.data.serviceCategoryId, replacementCategory);
+      expect(repository.data.startingPriceEgp, '450');
+      await cubit.close();
+    },
+  );
+
+  test('canceling section edit restores the saved values', () async {
+    final original = _validProviderData(catalogue);
+    final cubit = ProviderSetupCubit(
+      repository: _FakeRepository()..data = original,
+      catalogue: catalogue,
+    );
+    await cubit.load();
+    cubit.editSection(ProviderSetupSection.service);
+    cubit.update(
+      cubit.state.data.copyWith(
+        serviceCategoryId: catalogue.serviceCategories.last.id,
+        startingPriceEgp: '900',
+      ),
+    );
+
+    cubit.cancelSectionEdit();
+
+    expect(cubit.state.data.serviceCategoryId, original.serviceCategoryId);
+    expect(cubit.state.data.startingPriceEgp, original.startingPriceEgp);
+    expect(cubit.state.isEditingSection, isFalse);
+    await cubit.close();
+  });
+
+  test(
+    'API validation, permission, network and timeout failures keep inputs',
+    () async {
+      final cases =
+          <({ApiException error, String message, String? fieldError})>[
+            (
+              error: const ApiException(
+                message: 'راجعي بيانات الخدمة',
+                statusCode: 422,
+                code: 'VALIDATION_ERROR',
+                fieldErrors: {
+                  'serviceCategoryId': ['الخدمة غير متاحة'],
+                },
+              ),
+              message: 'راجعي بيانات الخدمة',
+              fieldError: 'الخدمة غير متاحة',
+            ),
+            (
+              error: const ApiException(
+                message: 'ممنوع',
+                statusCode: 403,
+                code: 'FORBIDDEN',
+              ),
+              message: 'الحساب الحالي غير مسموح له بتعديل ملف مقدم الخدمة.',
+              fieldError: null,
+            ),
+            (
+              error: const ApiException(
+                message: 'تعذر الاتصال بالشبكة',
+                code: 'NETWORK_ERROR',
+                isNetworkError: true,
+              ),
+              message: 'تعذر الاتصال بالشبكة',
+              fieldError: null,
+            ),
+            (
+              error: const ApiException(
+                message: 'انتهت مهلة الاتصال بالخادم',
+                code: 'TIMEOUT',
+                isTimeout: true,
+              ),
+              message: 'انتهت مهلة الاتصال بالخادم',
+              fieldError: null,
+            ),
+          ];
+
+      for (final testCase in cases) {
+        final original = _validProviderData(catalogue);
+        final repository = _FakeRepository()
+          ..data = original
+          ..failOnSection = ProviderSetupSection.service
+          ..failure = testCase.error;
+        final cubit = ProviderSetupCubit(
+          repository: repository,
+          catalogue: catalogue,
+        );
+        await cubit.load();
+        cubit.editSection(ProviderSetupSection.service);
+        final edited = cubit.state.data.copyWith(startingPriceEgp: '475');
+        cubit.update(edited);
+
+        expect(await cubit.continueOrSave(), isFalse);
+        expect(cubit.state.errorMessage, testCase.message);
+        expect(
+          cubit.state.fieldErrors['serviceCategoryId'],
+          testCase.fieldError,
+        );
+        expect(cubit.state.data.startingPriceEgp, '475');
+        expect(repository.data.startingPriceEgp, original.startingPriceEgp);
+        await cubit.close();
+      }
+    },
+  );
+
   testWidgets(
     'screen renders Arabic RTL profile form and validates before continuing',
     (tester) async {
@@ -201,6 +355,16 @@ void main() {
     },
   );
 }
+
+ProviderSetupData _validProviderData(ReferenceCatalogue catalogue) =>
+    ProviderSetupData(
+      fullName: 'مقدم خدمة',
+      serviceCategoryId: catalogue.serviceCategories.first.id,
+      startingPriceEgp: '350',
+      governorateIds: {catalogue.governorates.first.id},
+      weekdays: const {6},
+      periods: const [WorkingPeriod(startTime: '09:00', endTime: '13:00')],
+    );
 
 class _FakeRepository implements ProviderSetupRepository {
   ProviderSetupData data = const ProviderSetupData();

@@ -201,6 +201,51 @@ def test_provider_reply_is_owned_single_and_review_list_is_paginated_without_pri
         _cleanup_fixture(db, booking_id, customer_id, provider_id, projections)
 
 
+def test_rating_summary_accumulates_reviews_from_separate_bookings():
+    db, repo, _, booking_id, customer_id, provider_id, customer, _, projections = _fixture()
+    second_booking_id = f"review-booking-second-{uuid.uuid4()}"
+    db.collection("bookings").document(second_booking_id).set({
+        "bookingId": second_booking_id,
+        "customerAccountId": customer_id,
+        "providerAccountId": provider_id,
+        "participantAccountIds": [customer_id, provider_id],
+        "status": "Completed",
+    })
+    try:
+        repo.publish_review(customer, booking_id, str(uuid.uuid4()), {"rating": 2})
+        repo.publish_review(customer, second_booking_id, str(uuid.uuid4()), {"rating": 5})
+
+        summary = db.collection("providerRatingSummaries").document(provider_id).get().to_dict()
+        assert summary["ratingSum"] == 7
+        assert summary["reviewCount"] == 2
+        assert summary["averageRating"] == 3.5
+        assert all(
+            projection.get().to_dict()["averageRating"] == 3.5
+            and projection.get().to_dict()["reviewCount"] == 2
+            for projection in projections
+        )
+    finally:
+        db.collection("reviews").document(second_booking_id).delete()
+        db.collection("bookings").document(second_booking_id).delete()
+        _cleanup_fixture(db, booking_id, customer_id, provider_id, projections)
+
+
+def test_provider_reply_idempotency_replays_and_rejects_payload_mismatch():
+    db, repo, _, booking_id, customer_id, provider_id, customer, provider, projections = _fixture()
+    reply_key = str(uuid.uuid4())
+    try:
+        repo.publish_review(customer, booking_id, str(uuid.uuid4()), {"rating": 5})
+        reply = repo.publish_reply(provider, booking_id, reply_key, {"text": "Thank you"})
+        replay = repo.publish_reply(provider, booking_id, reply_key, {"text": "Thank you"})
+        assert replay == reply
+        with pytest.raises(ReviewConflict, match="IDEMPOTENCY_KEY_REUSED"):
+            repo.publish_reply(provider, booking_id, reply_key, {"text": "Different reply"})
+        stored = db.collection("reviews").document(booking_id).get().to_dict()
+        assert stored["reply"]["text"] == "Thank you"
+    finally:
+        _cleanup_fixture(db, booking_id, customer_id, provider_id, projections)
+
+
 def test_ineligible_booking_and_nonparticipant_cannot_publish_review():
     db, repo, _, booking_id, customer_id, provider_id, customer, _, projections = _fixture()
     booking_ref = db.collection("bookings").document(booking_id)

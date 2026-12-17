@@ -1,0 +1,261 @@
+import 'dart:async';
+
+import 'package:fe_alkhedma/core/theme/app_theme.dart';
+import 'package:fe_alkhedma/features/authentication/application/auth_cubit.dart';
+import 'package:fe_alkhedma/features/authentication/data/auth_repository.dart';
+import 'package:fe_alkhedma/features/authentication/domain/auth_models.dart';
+import 'package:fe_alkhedma/features/authentication/presentation/auth_gate_screen.dart';
+import 'package:fe_alkhedma/features/authentication/presentation/otp_screens.dart';
+import 'package:fe_alkhedma/features/authentication/presentation/registration_screen.dart';
+import 'package:fe_alkhedma/features/authentication/presentation/sign_in_screen.dart';
+import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('sign-in form validates required email and password', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations();
+    final cubit = AuthCubit(repository);
+    final router = _router('/auth/sign-in');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('البريد الإلكتروني مطلوب.'), findsOneWidget);
+    expect(find.text('كلمة المرور مطلوبة.'), findsOneWidget);
+    expect(repository.signInCalls, 0);
+  });
+
+  testWidgets('registration requires role details and customer address', (
+    tester,
+  ) async {
+    final cubit = AuthCubit(_FakeAuthOperations());
+    final router = _router('/auth/register');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('إرسال رمز التحقق'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إرسال رمز التحقق'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الاسم بالكامل مطلوب.'), findsOneWidget);
+    expect(find.text('اختار المحافظة.'), findsOneWidget);
+    expect(find.text('المدينة أو المنطقة مطلوب.'), findsOneWidget);
+    expect(find.text('الشارع مطلوب.'), findsOneWidget);
+    expect(find.text('رقم المبنى مطلوب.'), findsOneWidget);
+  });
+
+  testWidgets(
+    'protected provider route stays closed without a verified account',
+    (tester) async {
+      final cubit = AuthCubit(_FakeAuthOperations());
+      final router = _router('/provider-setup');
+      addTearDown(router.dispose);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(_app(cubit, router));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('محتوى مقدم الخدمة المحمي'), findsNothing);
+    },
+  );
+
+  testWidgets('sign-in shows loading then safe API error', (tester) async {
+    final completion = Completer<AuthAccount?>();
+    final repository = _FakeAuthOperations()
+      ..signInBehavior = (_, _) => completion.future;
+    final cubit = AuthCubit(repository);
+    final router = _router('/auth/sign-in');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byType(TextFormField).at(0),
+      'user@example.com',
+    );
+    await tester.enterText(find.byType(TextFormField).at(1), 'password123');
+    await tester.tap(find.widgetWithText(FilledButton, 'دخول'));
+    await tester.pump();
+
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    completion.completeError(
+      const ApiException(
+        message: 'internal diagnostic',
+        code: 'SERVICE_UNAVAILABLE',
+        statusCode: 503,
+      ),
+    );
+    await tester.pump();
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('الخدمة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا.'),
+      findsOneWidget,
+    );
+    expect(find.text('internal diagnostic'), findsNothing);
+  });
+
+  testWidgets('registration OTP retry reuses its key and opens the app', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations();
+    final cubit = AuthCubit(repository);
+    final draft = RegistrationDraft(
+      fullName: 'منى حسن',
+      email: 'mona@example.com',
+      password: 'long-password',
+      role: 'provider',
+    );
+    await cubit.startRegistration(draft);
+    repository.verifyRegistrationBehavior = (draft, code, key) async {
+      repository.verificationKeys.add(key);
+      if (repository.verificationKeys.length == 1) {
+        throw const ApiException(
+          message: 'temporary failure',
+          code: 'SERVICE_UNAVAILABLE',
+          statusCode: 503,
+        );
+      }
+      return _providerAccount;
+    };
+    final router = _router('/auth/verify-email');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pump();
+    await tester.enterText(find.byType(TextFormField).first, '012345');
+    await tester.tap(find.widgetWithText(FilledButton, 'تأكيد وإنشاء الحساب'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      find.text('الخدمة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا.'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.widgetWithText(FilledButton, 'تأكيد وإنشاء الحساب'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump();
+
+    expect(repository.verificationKeys, hasLength(2));
+    expect(repository.verificationKeys.first, repository.verificationKeys.last);
+    expect(find.text('أهلًا منى حسن'), findsOneWidget);
+    expect(find.text('حساب مقدم خدمة'), findsOneWidget);
+  });
+}
+
+Widget _app(AuthCubit cubit, GoRouter router) => BlocProvider.value(
+  value: cubit,
+  child: MaterialApp.router(theme: AppTheme.light, routerConfig: router),
+);
+
+GoRouter _router(String initialLocation) => GoRouter(
+  initialLocation: initialLocation,
+  routes: [
+    GoRoute(path: '/', builder: (context, state) => const AuthGateScreen()),
+    GoRoute(
+      path: '/auth/sign-in',
+      builder: (context, state) => const SignInScreen(),
+    ),
+    GoRoute(
+      path: '/auth/register',
+      builder: (context, state) => const RegistrationScreen(),
+    ),
+    GoRoute(
+      path: '/auth/verify-email',
+      builder: (context, state) => const RegistrationVerificationScreen(),
+    ),
+    GoRoute(
+      path: '/provider-setup',
+      builder: (context, state) => const AuthenticatedAppRoute(
+        providerOnly: true,
+        child: Text('محتوى مقدم الخدمة المحمي'),
+      ),
+    ),
+  ],
+);
+
+class _FakeAuthOperations implements AuthOperations {
+  int signInCalls = 0;
+  final List<String> verificationKeys = [];
+  Future<AuthAccount?> Function(String email, String password)? signInBehavior;
+  Future<AuthAccount> Function(
+    RegistrationDraft draft,
+    String code,
+    String idempotencyKey,
+  )?
+  verifyRegistrationBehavior;
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
+  Future<AuthAccount?> restoreSession() async => null;
+
+  @override
+  Future<AuthAccount?> signIn(String email, String password) {
+    signInCalls++;
+    return signInBehavior?.call(email, password) ??
+        Future.value(_customerAccount);
+  }
+
+  @override
+  Future<AuthAccount?> startRegistration(RegistrationDraft draft) async => null;
+
+  @override
+  Future<void> resendRegistrationOtp(String email) async {}
+
+  @override
+  Future<AuthAccount> verifyRegistration(
+    RegistrationDraft draft,
+    String code,
+    String idempotencyKey,
+  ) =>
+      verifyRegistrationBehavior?.call(draft, code, idempotencyKey) ??
+      Future.value(_providerAccount);
+
+  @override
+  Future<void> requestPasswordResetOtp(String email) async {}
+
+  @override
+  Future<void> resendPasswordResetOtp(String email) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+    required String idempotencyKey,
+  }) async {}
+}
+
+const _customerAccount = AuthAccount(
+  accountId: 'customer-1',
+  fullName: 'منى حسن',
+  email: 'mona@example.com',
+  role: 'customer',
+);
+
+const _providerAccount = AuthAccount(
+  accountId: 'provider-1',
+  fullName: 'منى حسن',
+  email: 'mona@example.com',
+  role: 'provider',
+);

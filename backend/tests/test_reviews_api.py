@@ -107,6 +107,34 @@ def test_publish_review_uses_authenticated_customer_and_matches_openapi():
     assert service.calls[0][3] == "6a47e871-4495-4f6e-8afe-daa9a9dc35dc"
 
 
+def test_review_and_reply_accept_rating_and_text_boundaries():
+    app, service = build_app()
+    client = app.test_client()
+    review_response = client.post(
+        "/api/v1/bookings/booking-boundary/review",
+        json={"rating": 1, "comment": "x" * 1000},
+        headers={
+            "Authorization": "Bearer customer-token",
+            "Idempotency-Key": "6a47e871-4495-4f6e-8afe-daa9a9dc35dc",
+        },
+    )
+    reply_response = client.post(
+        "/api/v1/reviews/review-boundary/reply",
+        json={"text": "y" * 1000},
+        headers={
+            "Authorization": "Bearer provider-token",
+            "Idempotency-Key": "1f7baf5d-ef1c-4e53-b0df-d8d35f84a822",
+        },
+    )
+
+    assert review_response.status_code == 201
+    assert review_response.get_json()["data"]["rating"] == 1
+    assert len(review_response.get_json()["data"]["comment"]) == 1000
+    assert reply_response.status_code == 200
+    assert len(reply_response.get_json()["data"]["reply"]["text"]) == 1000
+    assert len(service.calls) == 2
+
+
 def test_review_publish_rejects_wrong_role_missing_auth_and_invalid_idempotency_key():
     app, service = build_app()
     client = app.test_client()
@@ -178,3 +206,28 @@ def test_list_provider_reviews_validates_pagination_and_returns_contract_envelop
     invalid = client.get("/api/v1/providers/provider-1/reviews?limit=0", headers=headers)
     assert invalid.status_code == 422
     assert client.get("/api/v1/providers/provider-1/reviews?cursor=", headers=headers).status_code == 422
+
+    capped = client.get("/api/v1/providers/provider-1/reviews?limit=500", headers=headers)
+    assert capped.status_code == 200
+    assert service.calls[-1] == ("list", "provider-1", 50, None)
+
+
+def test_review_list_openapi_declares_validation_response():
+    operation = _contract()["paths"]["/providers/{providerId}/reviews"]["get"]
+    assert operation["responses"]["422"]["$ref"] == "#/components/responses/Http422Error"
+
+
+def test_review_routes_do_not_expose_edit_or_delete_operations():
+    app, _ = build_app()
+    routes = {
+        (rule.rule, method)
+        for rule in app.url_map.iter_rules()
+        for method in rule.methods - {"HEAD", "OPTIONS"}
+        if "review" in rule.rule
+    }
+
+    assert routes == {
+        ("/api/v1/providers/<provider_id>/reviews", "GET"),
+        ("/api/v1/bookings/<booking_id>/review", "POST"),
+        ("/api/v1/reviews/<review_id>/reply", "POST"),
+    }

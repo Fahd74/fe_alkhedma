@@ -4,8 +4,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../../core/config/firebase_app_configuration.dart';
 import 'fcm_permission_policy.dart';
-import '../../../core/firebase/firebase_configuration.dart';
 
 class FcmPocState {
   const FcmPocState({
@@ -86,13 +86,13 @@ class FcmPocCubit extends Cubit<FcmPocState> {
 
   Future<void> initialize() async {
     emit(state.copyWith(isLoading: true, clearError: true));
-    if (FirebaseConfiguration.options == null) {
+    if (!FirebaseAppConfiguration.isConfigured) {
       emit(state.copyWith(isLoading: false, isConfigured: false));
       return;
     }
 
     try {
-      await FirebaseConfiguration.initialize();
+      await FirebaseAppConfiguration.ensureInitialized();
       _messaging ??= FirebaseMessaging.instance;
       _preferences ??= await SharedPreferences.getInstance();
       await _refreshState();
