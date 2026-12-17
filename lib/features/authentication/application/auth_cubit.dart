@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/config/firebase_app_configuration.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
+import '../../notifications/application/notification_auth_lifecycle_adapter.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
 
@@ -57,9 +58,12 @@ class AuthState {
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit(this._repository) : super(const AuthState());
+  AuthCubit(this._repository, {NotificationAuthLifecycleAdapter? notificationLifecycle})
+    : _notificationLifecycle = notificationLifecycle,
+      super(const AuthState());
 
   final AuthOperations _repository;
+  final NotificationAuthLifecycleAdapter? _notificationLifecycle;
   RegistrationDraft? _registrationDraft;
   String? _registrationIdempotencyKey;
   String? _registrationOperationCode;
@@ -82,6 +86,7 @@ class AuthCubit extends Cubit<AuthState> {
     );
     try {
       final account = await _repository.restoreSession();
+      if (account != null) await _notificationLifecycle?.onLoginCompleted();
       emit(
         state.copyWith(
           isCheckingSession: false,
@@ -109,6 +114,7 @@ class AuthCubit extends Cubit<AuthState> {
       if (account == null) {
         throw const AuthRepositoryException('ACCOUNT_NOT_READY');
       }
+      await _notificationLifecycle?.onLoginCompleted();
       emit(
         state.copyWith(
           isLoading: false,
@@ -134,6 +140,7 @@ class AuthCubit extends Cubit<AuthState> {
     try {
       final existingAccount = await _repository.startRegistration(draft);
       if (existingAccount != null) {
+        await _notificationLifecycle?.onLoginCompleted();
         emit(
           state.copyWith(
             isLoading: false,
@@ -192,6 +199,7 @@ class AuthCubit extends Cubit<AuthState> {
     try {
       final account = await _repository.verifyRegistration(draft, code, key);
       _clearRegistration();
+      await _notificationLifecycle?.onLoginCompleted();
       emit(
         state.copyWith(
           isLoading: false,
@@ -318,6 +326,9 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> signOut() async {
+    // Deactivate while Firebase is still signed in so the protected Backend
+    // request can authenticate successfully.
+    await _notificationLifecycle?.onLogoutCompleted();
     await _repositorySignOut();
     _clearRegistration();
     _passwordResetEmail = null;
