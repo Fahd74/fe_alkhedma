@@ -9,10 +9,12 @@ from jsonschema import Draft202012Validator, FormatChecker
 from alkhedma_backend import create_app
 from alkhedma_backend.application.accounts_profiles import AccountProfileService, ProfilePictureNotUsable
 from alkhedma_backend.modules.accounts_profiles.firestore_profiles import (
+    DiscoveryProjectionLimitExceeded,
     FirestoreAccountProfileStore,
     ProfileInvariantViolation,
 )
 from alkhedma_backend.modules.discovery.cursor import DiscoveryCursorCodec
+from alkhedma_backend.modules.discovery.projection import MAX_PROVIDER_DISCOVERY_ENTRIES
 from alkhedma_backend.modules.discovery.firestore_store import FirestoreDiscoveryStore
 from alkhedma_backend.modules.identity_access.service import (
     FirestoreIdentityAccessService,
@@ -438,6 +440,61 @@ def test_provider_account_patch_refreshes_all_discovery_cards_in_same_transactio
         ("providerDiscoveryEntries", "customer-1_gov-cairo"),
         ("providerDiscoveryEntries", "customer-1_gov-giza"),
     }
+
+
+def test_provider_name_update_succeeds_when_no_discovery_cards_exist():
+    db = FakeFirestore(provider_documents())
+    client = build_client(db)
+
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={"fullName": "Mona Updated"},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    assert db.documents[("userAccounts", "customer-1")]["fullName"] == "Mona Updated"
+    assert not any(key[0] == "providerDiscoveryEntries" for key in db.documents)
+    assert [(operation, key) for operation, key, _ in db.transactions[0]._writes] == [
+        ("update", ("userAccounts", "customer-1"))
+    ]
+
+
+def test_provider_picture_clear_removes_source_and_clears_discovery_card():
+    db = FakeFirestore(provider_documents(projections=[discovery_entry("customer-1", "gov-cairo")]))
+    client = build_client(db)
+
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={"profilePictureMediaAssetId": None},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    source = db.documents[("userAccounts", "customer-1")]
+    assert "profilePictureMediaAssetId" not in source
+    projection = db.documents[("providerDiscoveryEntries", "customer-1_gov-cairo")]
+    assert projection["profilePictureMediaAssetId"] is None
+    assert discovery_card(db, "customer-1")["profilePictureMediaAssetId"] is None
+
+
+def test_provider_discovery_query_is_bounded_and_fails_closed_on_invalid_fanout():
+    projections = [
+        discovery_entry("customer-1", f"gov-{index}")
+        for index in range(MAX_PROVIDER_DISCOVERY_ENTRIES + 1)
+    ]
+    db = FakeFirestore(provider_documents(projections=projections))
+    client = build_client(db)
+
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={"fullName": "Mona Updated"},
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 503
+    assert db.documents[("userAccounts", "customer-1")]["fullName"] == "Mona Hassan"
+    assert len(db.transactions[0]._writes) == 0
 
 
 def test_role_profile_invariant_rejects_account_with_both_profiles():
