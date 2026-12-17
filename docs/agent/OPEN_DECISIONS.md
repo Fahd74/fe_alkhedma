@@ -119,6 +119,19 @@ The Agent inspects approved sources and implementation, runs applicable checks i
 
 **Agent instruction:** Reuse the Architecture/Task Board mapping. Do not introduce a competing collection/field/index naming model; record any true gap against the exact query/task. Apply the resolved 14 Dec 2026 Project Owner decision above for distributed field-catalogue completion and SH-DB-01 closure.
 
+### TECH-03 — Firebase sign-in protection and notification technical records
+
+**Resolved Project Owner decision — 16 December 2026:**
+
+- **Approval source:** Fahd's explicit written instruction in the Codex task conversation on 16 Dec 2026.
+- **Sign-in:** Keep email/password sign-in directly on the Firebase Authentication client SDK. Rely on Firebase-managed abuse protection and provider responses; remove the fixed five-attempt/15-minute and 1/5/15-minute delay promise. The client displays Firebase responses and does not implement a UI-only security timer. App Check remains optional technical evaluation, not an MVP requirement or acceptance dependency.
+- **Notification send logs:** Use Firestore path `notificationSendLogs/{sendLogId}` for technical `Attempted`/`Sent`/`Failed` records. There is no automatic 30-day deletion, TTL policy, scheduled cleanup, worker, or retry. No fixed retention duration is defined. Keep logged fields minimal and monitor usage within Firebase Spark.
+- **Installation identity:** Generate a random UUID v4 once per app installation, persist it locally independently of account identity, and send it as `deviceId` to the existing `PUT`/`DELETE /api/v1/devices/{deviceId}` contract. Reuse it for token refresh and across logout/login; logout deactivates the registration while retaining the local installation ID.
+- **Boundary:** Firebase Auth stays client-SDK based; protected Flask authorization, OTP flows, post-commit best-effort FCM, invalid-token deactivation, and the no-Queue/Outbox/Worker/scheduled-retry constraint remain unchanged. This decision does not claim that implementation or external Firebase/FCM behavior is verified.
+- **Related WBS:** `BE-AUTH-01` (Owner: Ramez), `BE-NOTIF-01` (Owner: Ramez), and `FL-NOTIF-01` (Owner: Alaa).
+
+**Implementation follow-up:** The current BE-NOTIF-01 implementation writes `retentionExpiresAt = attemptedAt + 30 days`, but no TTL policy or cleanup worker is configured. Remove that obsolete expiry field in the task implementation; the decision itself defines no automatic deletion behavior.
+
 ## 4. OPEN — security implementation and validation
 
 ### SEC-01 — Executable Firestore Security Rules and authorization evidence
