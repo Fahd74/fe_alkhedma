@@ -203,17 +203,17 @@ OTP policy parameters are approved; provider deliverability and free-tier proof 
 
 Do not change the approved notification architecture to add a retry queue or worker to compensate for an unverified PoC.
 
-### EXT-04 — Backend hosting candidate and free-tier behavior
+### EXT-04 — Backend hosting and free-tier behavior
 
 | Field | Current record |
 |---|---|
-| Status | **NOT VERIFIED** |
-| Candidate | Render Free is the primary testing candidate; PythonAnywhere Free is the fallback. |
-| Remaining | HTTPS reachability, health check, cold-start timings, outbound connectivity, process/worker/scheduler limits, runtime constraints and recommendation. |
+| Status | **PARTIALLY VERIFIED — test/demo host in use; production hosting NOT VERIFIED** |
+| Current host | PythonAnywhere Free: PoC deployed and `/health` verified over HTTPS, no payment method; test/demo only. Render Free route blocked: creating the free web service required payment-card details. Evidence and limits: [POC-HOST-01](../ops/POC-HOST-01.md). |
+| Remaining | Cold-start/idle-wake evidence (partial), monthly expiry/renewal, one-web-worker and outbound-allowlist limits, full Backend deployment with application secrets, and production hosting selection. |
 | Related WBS | `POC-HOST-01` (Owner: Amir), followed by `SH-INFRA-01` as defined by Task Board. |
 | Gate | External Services Gate / infrastructure prerequisite. |
 
-Do not claim a final production hosting selection from the candidate designation alone. Keep all MVP choices within the no-billing constraint.
+Do not claim a final production hosting selection from the test/demo PoC alone. Keep all MVP choices within the no-billing constraint.
 
 ## 6. APPROVED DESIGN — implementation pending / NOT TESTED
 

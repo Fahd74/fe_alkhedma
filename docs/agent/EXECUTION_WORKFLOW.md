@@ -271,7 +271,7 @@ Do not use vague labels such as "blocked by backend" without identifying the exa
 - Inject credentials through the approved environment/secret mechanism. Never commit credentials or ask a user to paste them into committed files.
 - Confirm each provider's current free-tier and policy constraints rather than relying on old documentation or assumption.
 - Do not claim email deliverability, physical FCM receipt, Supabase privacy/authorization, hosting stability, or Android Keystore compatibility without direct evidence.
-- Render Free is a candidate, not a verified deployment target; PythonAnywhere Free is a fallback candidate. Measure cold starts and operational limitations in the hosting PoC.
+- PythonAnywhere Free is the current test/demo host (PoC health-verified; evidence in `docs/ops/POC-HOST-01.md`); the Render Free route is blocked because creating the free web service required payment-card details. Neither is a production approval; cold-start/idle evidence remains partial and the operational limits (monthly expiry/renewal, one web worker, outbound allowlist) still apply.
 - Never enable Firebase Blaze/Billing to make a task easier.
 - Do not run destructive load tests against production.
 

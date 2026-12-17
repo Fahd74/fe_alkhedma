@@ -131,10 +131,10 @@ Required evidence:
 - Health check works and startup/runtime logs are captured.
 - Cold-start measurements and test timestamps recorded.
 - Outbound connectivity, process/worker/scheduler limits, persistent storage constraints, and other relevant free-tier limitations evaluated.
-- Render Free candidate assessed; PythonAnywhere Free fallback evaluated if required.
+- Render Free route assessed and blocked (payment-card requirement); PythonAnywhere Free PoC deployed and health-verified as the current test/demo host, with monthly expiry/renewal, one web worker and outbound allowlist. Evidence and limits: [POC-HOST-01](../ops/POC-HOST-01.md).
 - No billing enabled or paid dependency introduced.
 
-Exit: a clear pass/fail recommendation with URL, timestamps, logs, observed limits, and fallback conclusion.
+Exit: a clear pass/fail recommendation with URL, timestamps, logs, observed limits, and hosting conclusion.
 
 ### 5.2 Email / OTP — `POC-EMAIL-01`
 

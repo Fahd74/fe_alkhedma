@@ -33,7 +33,7 @@ This is not a Microservices design. Do not split the Backend into independent de
 | Local data | SQLite + Drift | SQLCipher with Android Keystore-protected key is selected; implementation/device proof remains required. |
 | Storage | Supabase Storage Free | Selected MVP direction; quotas, privacy, access policies, signed URLs, and operational behavior require proof. |
 | Firebase plan | Spark | No Blaze, billing account, Cloud Functions, or architecture dependent on paid Firebase services. |
-| Hosting | Render Free candidate; PythonAnywhere Free fallback | Both require PoC evidence; do not claim the choice verified from the planning entry alone. |
+| Hosting | PythonAnywhere Free is the current test/demo host; Render Free route blocked (payment-card requirement) | PoC verified for the health-check deployment only; monthly expiry/renewal, one web worker, outbound allowlist; cold-start evidence partial; not production approval. Evidence: [POC-HOST-01](../ops/POC-HOST-01.md). |
 
 Never add a billing dependency to the MVP. If a proposed library/service requires a paid plan or an incompatible Firebase tier, stop and find an approved no-billing alternative rather than silently changing the constraint.
 
