@@ -48,7 +48,7 @@ lib/
 يقرأ التطبيق إعدادات وقت البناء باستخدام --dart-define عبر AppConfig وFirebaseConfiguration:
 
 - APP_ENV (افتراضي: dev): بيئة التشغيل الحالية (مثل dev أو staging).
-- API_BASE_URL (افتراضي: فارغ): عنوان Backend الأساسي لبيئة التطوير أو الاختبار.
+- API_BASE_URL (الافتراضي: فارغ): عنوان أصل Backend الأساسي (origin/host فقط، مثل http://127.0.0.1:5000 بدون بادئة /api/v1 لأن مسارات الطلبات تضيفها).
 - FIREBASE_API_KEY (افتراضي: فارغ): مفتاح مشروع Firebase.
 - FIREBASE_APP_ID (افتراضي: فارغ): معرف تطبيق Firebase.
 - FIREBASE_PROJECT_ID (افتراضي: فارغ): معرف مشروع Firebase.

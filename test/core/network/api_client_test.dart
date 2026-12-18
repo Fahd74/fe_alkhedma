@@ -1,6 +1,7 @@
-import 'dart:convert';
+﻿import 'dart:convert';
 import 'dart:io';
 
+import 'package:fe_alkhedma/core/firebase/firebase_configuration.dart';
 import 'package:fe_alkhedma/core/network/network.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -385,60 +386,78 @@ void main() {
       expect(requestCount, 1);
     });
   });
+
+  group('401 refresh and token error handling', () {
+    test(
+      'retries a protected request once with forceRefresh true after 401',
+      () async {
+        final refreshCalls = <bool>[];
+        final seenTokens = <String?>[];
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        var count = 0;
+        server.listen((request) async {
+          count++;
+          seenTokens.add(request.headers.value(HttpHeaders.authorizationHeader));
+          if (count == 1) {
+            request.response
+              ..statusCode = HttpStatus.unauthorized
+              ..write('{}');
+          } else {
+            request.response
+              ..statusCode = HttpStatus.ok
+              ..headers.contentType = ContentType.json
+              ..write('{}');
+          }
+          await request.response.close();
+        });
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+          authInterceptor: AuthTokenInterceptor(
+            tokenProvider: ({bool forceRefresh = false}) async {
+              refreshCalls.add(forceRefresh);
+              return forceRefresh ? 'fresh-token' : 'stale-token';
+            },
+          ),
+        );
+        final result = await client.get('/me');
+        await server.close(force: true);
+        expect(result, <String, dynamic>{});
+        expect(refreshCalls, [false, true]);
+        expect(seenTokens, ['Bearer stale-token', 'Bearer fresh-token']);
+      },
+    );
+
+    test(
+      'maps token provider exceptions to TOKEN_ERROR instead of UNKNOWN_ERROR',
+      () async {
+        final client = ApiClient(
+          baseUrl: 'http://127.0.0.1:59999',
+          authInterceptor: AuthTokenInterceptor(
+            tokenProvider: ({bool forceRefresh = false}) async {
+              throw StateError('token failure');
+            },
+          ),
+        );
+        await expectLater(
+          client.get('/me'),
+          throwsA(
+            isA<ApiException>()
+                .having((e) => e.statusCode, 'statusCode', 401)
+                .having((e) => e.code, 'code', 'TOKEN_ERROR'),
+          ),
+        );
+      },
+    );
+  });
+
+  group('FirebaseConfiguration missing values guard', () {
+    test('returns null options and false when Firebase defines are missing', () async {
+      expect(FirebaseConfiguration.options, isNull);
+      expect(await FirebaseConfiguration.initialize(), isFalse);
+    });
+  });
 }
 
 Future<String?> _fakeTokenProvider({bool forceRefresh = false}) async {
   return 'test-firebase-token';
-
-  group('401 refresh and token error handling', () {
-    test('retries a protected request once with forceRefresh true after 401', () async {
-      final refreshCalls = <bool>[];
-      final seenTokens = <String?>[];
-      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
-      var count = 0;
-      server.listen((request) async {
-        count++;
-        seenTokens.add(request.headers.value(HttpHeaders.authorizationHeader));
-        if (count == 1) {
-          request.response..statusCode = HttpStatus.unauthorized..write('{}');
-        } else {
-          request.response..statusCode = HttpStatus.ok..headers.contentType = ContentType.json..write('{}');
-        }
-        await request.response.close();
-      });
-      final client = ApiClient(
-        baseUrl: 'http://' + server.address.address + ':' + server.port.toString(),
-        authInterceptor: AuthTokenInterceptor(
-          tokenProvider: ({bool forceRefresh = false}) async {
-            refreshCalls.add(forceRefresh);
-            return forceRefresh ? 'fresh-token' : 'stale-token';
-          },
-        ),
-      );
-      final result = await client.get('/me');
-      await server.close(force: true);
-      expect(result, {'data': {'ok': true}});
-      expect(refreshCalls, [false, true]);
-      expect(seenTokens, ['Bearer stale-token', 'Bearer fresh-token']);
-    });
-
-    test('maps token provider exceptions to TOKEN_ERROR instead of UNKNOWN_ERROR', () async {
-      final client = ApiClient(
-        baseUrl: 'http://127.0.0.1:59999',
-        authInterceptor: AuthTokenInterceptor(
-          tokenProvider: ({bool forceRefresh = false}) async {
-            throw StateError('token failure');
-          },
-        ),
-      );
-      await expectLater(
-        client.get('/me'),
-        throwsA(
-          isA<ApiException>()
-              .having((e) => e.statusCode, 'statusCode', 401)
-              .having((e) => e.code, 'code', 'TOKEN_ERROR'),
-        ),
-      );
-    });
-  });
 }
