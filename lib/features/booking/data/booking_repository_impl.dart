@@ -113,14 +113,14 @@ class BookingRepositoryImpl implements BookingRepository {
     required int expectedVersion,
     required String idempotencyKey,
     String? text,
-    List<String> mediaIds = const [],
+    List<String> mediaAssetIds = const [],
   }) {
     return _remoteDataSource.requestClarification(
       bookingId: bookingId,
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       text: text,
-      mediaIds: mediaIds,
+      mediaAssetIds: mediaAssetIds,
     );
   }
 
@@ -173,3 +173,4 @@ class BookingRepositoryImpl implements BookingRepository {
     );
   }
 }
+

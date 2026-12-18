@@ -216,10 +216,10 @@ class BookingCubit extends Cubit<BookingState> {
   Future<void> requestClarification({
     required Booking booking,
     String? text,
-    List<String> mediaIds = const [],
+    List<String> mediaAssetIds = const [],
   }) async {
     final cleanText = text?.trim() ?? '';
-    if (cleanText.isEmpty && mediaIds.isEmpty) {
+    if (cleanText.isEmpty && mediaAssetIds.isEmpty) {
       emit(
         state.copyWith(
           validationMessage: 'أدخل نص الاستفسار أو أرفق صورة قبل الإرسال.',
@@ -234,7 +234,7 @@ class BookingCubit extends Cubit<BookingState> {
         expectedVersion: booking.version,
         idempotencyKey: key,
         text: cleanText.isEmpty ? null : cleanText,
-        mediaIds: mediaIds,
+        mediaAssetIds: mediaAssetIds,
       ),
     );
   }
@@ -389,4 +389,5 @@ class BookingCubit extends Cubit<BookingState> {
     return 'حدث خطأ غير متوقع، حاول مرة أخرى.';
   }
 }
+
 

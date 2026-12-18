@@ -28,14 +28,14 @@
       this == pending || this == clarification || this == accepted;
 
   String get wireValue => switch (this) {
-    pending => 'PENDING',
-    clarification => 'CLARIFICATION',
-    accepted => 'ACCEPTED',
-    onTheWay => 'ON_THE_WAY',
-    inProgress => 'IN_PROGRESS',
-    completed => 'COMPLETED',
-    rejected => 'REJECTED',
-    cancelled => 'CANCELLED',
+    pending => 'pending',
+    clarification => 'clarification',
+    accepted => 'accepted',
+    onTheWay => 'onTheWay',
+    inProgress => 'inProgress',
+    completed => 'completed',
+    rejected => 'rejected',
+    cancelled => 'cancelled',
   };
 
   static BookingStatus fromWire(String? raw) {
@@ -58,8 +58,9 @@
       case 'CANCELED':
         return cancelled;
       case 'PENDING':
-      default:
         return pending;
+      default:
+        throw FormatException("Unknown BookingStatus wire value: ${raw ?? 'null'}");
     }
   }
 }
@@ -79,13 +80,13 @@ enum BookingRejectionReason {
 enum BookingCancellationReason {
   noLongerNeedService('noLongerNeedService', 'لم أعد بحاجة للخدمة'),
   foundAnotherProvider('foundAnotherProvider', 'تم الاتفاق مع مزود آخر'),
-  priceNotSuitable('priceNotSuitable', 'السعر غير مناسب'),
-  appointmentNotSuitable('appointmentNotSuitable', 'الموعد غير مناسب'),
-  customerUnableToReceive('customerUnableToReceive', 'تعذر استقبال المزود'),
-  providerSchedulingConflict('providerSchedulingConflict', 'تعذر الحضور أو يوجد تعارض في المواعيد'),
-  outsideOfferedScope('outsideOfferedScope', 'الخدمة خارج النطاق المعروض'),
+  priceNotSuitable('priceUnsuitable', 'السعر غير مناسب'),
+  appointmentNotSuitable('appointmentUnsuitable', 'الموعد غير مناسب'),
+  customerUnableToReceive('customerUnableToReceiveProvider', 'تعذر استقبال المزود'),
+  providerSchedulingConflict('providerUnableToAttendOrSchedulingConflict', 'تعذر الحضور أو يوجد تعارض في المواعيد'),
+  outsideOfferedScope('serviceOutsideOfferedScope', 'الخدمة خارج النطاق المعروض'),
   unableToCompleteService('unableToCompleteService', 'تعذر إتمام الخدمة'),
-  emergencyOrPersonal('emergencyOrPersonal', 'ظروف شخصية أو طارئة'),
+  emergencyOrPersonal('emergencyOrPersonalCircumstances', 'ظروف شخصية أو طارئة'),
   other('other', 'سبب آخر');
 
   const BookingCancellationReason(this.code, this.labelAr);
@@ -133,7 +134,7 @@ class ClarificationEntry {
   final String id;
   final String senderRole;
   final String? text;
-  final List<String> mediaIds;
+  final List<String> mediaAssetIds;
   final DateTime createdAt;
   final bool isOpen;
 
@@ -142,7 +143,7 @@ class ClarificationEntry {
     required this.senderRole,
     required this.createdAt,
     this.text,
-    this.mediaIds = const [],
+    this.mediaAssetIds = const [],
     this.isOpen = false,
   });
 }
@@ -262,3 +263,7 @@ class Booking {
     );
   }
 }
+
+
+
+

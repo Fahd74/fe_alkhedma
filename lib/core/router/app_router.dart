@@ -1,6 +1,12 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../features/booking/application/booking_cubit.dart';
+import '../../features/booking/presentation/booking_history_screen.dart';
 import '../../features/booking/presentation/booking_request_screen.dart';
+import '../../features/booking/presentation/provider_booking_inbox_screen.dart';
+import '../../features/booking/presentation/provider_schedule_screen.dart';
+import '../di/injection_container.dart';
 import '../../features/authentication/presentation/auth_gate_screen.dart';
 import '../../features/authentication/presentation/otp_screens.dart';
 import '../../features/authentication/presentation/registration_screen.dart';
@@ -22,6 +28,9 @@ class AppRoutes {
   static const String fcmPoc = '/fcm-poc';
   static const String providerSetup = '/provider-setup';
   static const String bookingRequest = '/bookings/new';
+  static const String bookingHistory = '/bookings/history';
+  static const String providerBookingInbox = '/provider/bookings';
+  static const String providerSchedule = '/provider/schedule';
   static const String bookingDetails = BookingDetailsRoute.pattern;
 }
 
@@ -83,7 +92,7 @@ final GoRouter appRouter = GoRouter(
         if (args is! BookingRequestRouteArgs) {
           return const AuthenticatedAppRoute(
             child: Scaffold(
-              body: AppErrorState(message: 'بيانات طلب الحجز غير متاحة.'),
+              body: AppErrorState(message: 'الصفحة المطلوبة غير متاحة.'),
             ),
           );
         }
@@ -102,6 +111,38 @@ final GoRouter appRouter = GoRouter(
           ),
         );
       },
+    ),
+    GoRoute(
+      path: AppRoutes.bookingHistory,
+      name: 'booking-history',
+      builder: (context, state) => AuthenticatedAppRoute(
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const BookingHistoryScreen(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.providerBookingInbox,
+      name: 'provider-booking-inbox',
+      builder: (context, state) => AuthenticatedAppRoute(
+        providerOnly: true,
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const ProviderBookingInboxScreen(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.providerSchedule,
+      name: 'provider-schedule',
+      builder: (context, state) => AuthenticatedAppRoute(
+        providerOnly: true,
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const ProviderScheduleScreen(),
+        ),
+      ),
     ),
     GoRoute(
       path: AppRoutes.bookingDetails,
@@ -125,3 +166,4 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+

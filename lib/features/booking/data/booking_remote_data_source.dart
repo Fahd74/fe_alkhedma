@@ -1,4 +1,4 @@
-import '../../../core/network/api_client.dart';
+﻿import '../../../core/network/api_client.dart';
 import '../../../core/network/api_models.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
@@ -11,7 +11,7 @@ class BookingRemoteDataSource implements BookingRepository {
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
     return _fetchBookingList(
-      path: '/bookings/me/active',
+      path: '/api/v1/bookings/me/active',
       queryParameters: {
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
@@ -27,7 +27,7 @@ class BookingRemoteDataSource implements BookingRepository {
     final formattedMonth =
         '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
     return _fetchBookingList(
-      path: '/bookings/me/schedule',
+      path: '/api/v1/bookings/me/schedule',
       queryParameters: {
         'month': formattedMonth,
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
@@ -41,7 +41,7 @@ class BookingRemoteDataSource implements BookingRepository {
     String? cursor,
   }) async {
     return _fetchBookingList(
-      path: '/bookings/me/history',
+      path: '/api/v1/bookings/me/history',
       queryParameters: {
         if (statusFilter != null) 'status': statusFilter.wireValue,
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
@@ -52,7 +52,7 @@ class BookingRemoteDataSource implements BookingRepository {
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
     final response = await _apiClient.get(
-      '/bookings/$bookingId',
+      '/api/v1/bookings/$bookingId',
     );
     return _bookingFromMap(_extractBookingMap(_asMap(response)));
   }
@@ -65,7 +65,7 @@ class BookingRemoteDataSource implements BookingRepository {
     required String idempotencyKey,
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/offers/$offerId/accept',
+      path: '/api/v1/bookings/$bookingId/offers/$offerId/accept',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {'expectedVersion': expectedVersion},
@@ -81,7 +81,7 @@ class BookingRemoteDataSource implements BookingRepository {
     String? note,
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/offers',
+      path: '/api/v1/bookings/$bookingId/offers',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
@@ -101,7 +101,7 @@ class BookingRemoteDataSource implements BookingRepository {
     String? note,
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/appointment-proposals',
+      path: '/api/v1/bookings/$bookingId/appointment-proposals',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
@@ -122,7 +122,7 @@ class BookingRemoteDataSource implements BookingRepository {
   }) async {
     final action = accept ? 'accept' : 'decline';
     return _postBookingAction(
-      path: '/bookings/$bookingId/appointment-proposals/$proposalId/$action',
+      path: '/api/v1/bookings/$bookingId/appointment-proposals/$proposalId/$action',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {'expectedVersion': expectedVersion},
@@ -135,16 +135,16 @@ class BookingRemoteDataSource implements BookingRepository {
     required int expectedVersion,
     required String idempotencyKey,
     String? text,
-    List<String> mediaIds = const [],
+    List<String> mediaAssetIds = const [],
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/clarifications',
+      path: '/api/v1/bookings/$bookingId/clarifications',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
         'expectedVersion': expectedVersion,
         if (text != null && text.isNotEmpty) 'text': text,
-        if (mediaIds.isNotEmpty) 'mediaIds': mediaIds,
+        if (mediaAssetIds.isNotEmpty) 'mediaAssetIds': mediaAssetIds,
       },
     );
   }
@@ -158,7 +158,7 @@ class BookingRemoteDataSource implements BookingRepository {
     String? details,
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/reject',
+      path: '/api/v1/bookings/$bookingId/reject',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
@@ -178,7 +178,7 @@ class BookingRemoteDataSource implements BookingRepository {
     String? details,
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/cancel',
+      path: '/api/v1/bookings/$bookingId/cancel',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
@@ -197,7 +197,7 @@ class BookingRemoteDataSource implements BookingRepository {
     required String idempotencyKey,
   }) async {
     return _postBookingAction(
-      path: '/bookings/$bookingId/status-transitions',
+      path: '/api/v1/bookings/$bookingId/status-transitions',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
@@ -218,7 +218,7 @@ class BookingRemoteDataSource implements BookingRepository {
       body: body ?? const <String, dynamic>{},
       options: RequestOptions(
         expectedVersion: expectedVersion,
-        idempotencyKey: idempotencyKey,
+        idempotencyKey: _ensureUuidIdempotencyKey(idempotencyKey),
         headers: {
           'If-Match': '"$expectedVersion"',
           'X-Expected-Version': expectedVersion.toString(),
@@ -238,6 +238,18 @@ class BookingRemoteDataSource implements BookingRepository {
     );
     final rawList = _extractList(response);
     return _mapBookingList(rawList);
+  }
+
+  static final RegExp _uuidPattern = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-5][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$',
+  );
+
+  String _ensureUuidIdempotencyKey(String candidate) {
+    final trimmed = candidate.trim();
+    if (_uuidPattern.hasMatch(trimmed)) {
+      return trimmed;
+    }
+    return RequestOptions.generateIdempotencyKey();
   }
 
   Map<String, dynamic>? _asMap(dynamic data) {
