@@ -27,10 +27,21 @@ void main() {
 
     expect(find.text('طلب خدمة'), findsOneWidget);
     expect(find.text('وصف المشكلة'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('إرسال طلب الحجز'),
+      500,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('إرسال طلب الحجز'), findsOneWidget);
 
     await tester.tap(find.text('إرسال طلب الحجز'));
     await tester.pump();
+    await tester.scrollUntilVisible(
+      find.text('اكتبي وصف المشكلة.'),
+      -500,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('اكتبي وصف المشكلة.'), findsOneWidget);
   });
 }

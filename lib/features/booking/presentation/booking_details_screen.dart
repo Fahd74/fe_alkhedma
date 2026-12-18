@@ -1,8 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/di/injection_container.dart';
+import '../../../core/network/api_exceptions.dart';
 import '../../../core/router/app_router.dart';
 import '../../../core/tokens/app_colors.dart';
 import '../../../core/tokens/app_spacing.dart';
@@ -15,12 +20,26 @@ import '../../chat/domain/chat_message.dart';
 import '../application/booking_cubit.dart';
 import '../application/booking_state.dart';
 import '../domain/booking_models.dart';
+import '../../media/application/media_image_service.dart';
+import '../../media/data/media_repository.dart';
+import '../../media/domain/media_models.dart';
 import 'booking_status_badge.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
-  const BookingDetailsScreen({required this.bookingId, super.key});
+  const BookingDetailsScreen({
+    required this.bookingId,
+    this.isCustomer = false,
+    this.mediaImageService,
+    this.mediaRepository,
+    this.mediaCompressionPolicy,
+    super.key,
+  });
 
   final String bookingId;
+  final bool isCustomer;
+  final MediaImageService? mediaImageService;
+  final MediaRepository? mediaRepository;
+  final MediaCompressionPolicy? mediaCompressionPolicy;
 
   @override
   State<BookingDetailsScreen> createState() => _BookingDetailsScreenState();
@@ -33,6 +52,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       TextEditingController();
   final TextEditingController _reasonDetailsController =
       TextEditingController();
+  final TextEditingController _clarificationResponseController =
+      TextEditingController();
+  final List<String> _clarificationMediaIds = [];
+  final List<MediaImageSelection> _clarificationMediaSelections = [];
+  String? _clarificationResponseMediaId;
+  MediaImageSelection? _clarificationResponseSelection;
 
   BookingRejectionReason _selectedRejectionReason =
       BookingRejectionReason.serviceUnavailable;
@@ -40,11 +65,32 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       BookingCancellationReason.providerSchedulingConflict;
   DateTime? _proposedAppointment;
 
+  bool get _canAttachClarificationMedia =>
+      _resolvedMediaImageService != null &&
+      _resolvedMediaRepository != null &&
+      _resolvedMediaCompressionPolicy != null;
+
+  MediaImageService? get _resolvedMediaImageService =>
+      widget.mediaImageService ??
+      (sl.isRegistered<MediaImageService>() ? sl<MediaImageService>() : null);
+
+  MediaRepository? get _resolvedMediaRepository =>
+      widget.mediaRepository ??
+      (sl.isRegistered<MediaRepository>() ? sl<MediaRepository>() : null);
+
+  MediaCompressionPolicy? get _resolvedMediaCompressionPolicy =>
+      widget.mediaCompressionPolicy ??
+      (sl.isRegistered<MediaCompressionPolicy>()
+          ? sl<MediaCompressionPolicy>()
+          : null);
+
   @override
   void dispose() {
+    unawaited(_cleanupStagedClarificationMedia());
     _counterOfferController.dispose();
     _noteController.dispose();
     _clarificationController.dispose();
+    _clarificationResponseController.dispose();
     _reasonDetailsController.dispose();
     super.dispose();
   }
@@ -209,7 +255,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   const SizedBox(height: AppSpacing.md),
                   _buildAppointmentSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
-                  _buildClarificationSection(context, state, booking),
+                  if (!widget.isCustomer)
+                    _buildClarificationSection(context, state, booking),
+                  if (widget.isCustomer)
+                    _buildClarificationResponseSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
                   _buildExecutionSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
@@ -412,15 +461,36 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               controller: _clarificationController,
               decoration: const InputDecoration(labelText: 'نص الاستفسار'),
             ),
+            if (_canAttachClarificationMedia) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text('الصور المرفقة: ${_clarificationMediaIds.length}/3'),
+              if (_clarificationMediaSelections.isNotEmpty)
+                _buildMediaPreview(_clarificationMediaSelections),
+              const SizedBox(height: AppSpacing.xs),
+              AppButton(
+                label: 'إرفاق صور',
+                expand: false,
+                onPressed:
+                    state.isSubmitting || _clarificationMediaIds.length >= 3
+                    ? null
+                    : () => _pickClarificationMedia(booking),
+              ),
+            ],
             const SizedBox(height: AppSpacing.sm),
             AppButton(
               label: 'إرسال طلب استفسار',
               onPressed: state.isSubmitting
                   ? null
-                  : () => context.read<BookingCubit>().requestClarification(
-                      booking: booking,
-                      text: _clarificationController.text,
-                    ),
+                  : () async {
+                      final submitted = await context
+                          .read<BookingCubit>()
+                          .requestClarification(
+                            booking: booking,
+                            text: _clarificationController.text,
+                            mediaIds: _clarificationMediaIds,
+                          );
+                      if (submitted) _clearSubmittedClarificationRequest();
+                    },
             ),
           ],
         ),
@@ -476,6 +546,194 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
         ),
       ),
     );
+  }
+
+  Widget _buildClarificationResponseSection(
+    BuildContext context,
+    BookingState state,
+    Booking booking,
+  ) {
+    final openClarifications = booking.clarifications
+        .where((item) => item.isOpen)
+        .toList();
+    if (openClarifications.isEmpty) return const SizedBox.shrink();
+    final clarification = openClarifications.first;
+
+    return AppCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'الرد على استفسار مقدم الخدمة',
+              style: AppTypography.headingSection,
+            ),
+            if (clarification.text != null) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(clarification.text!),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            TextField(
+              controller: _clarificationResponseController,
+              decoration: const InputDecoration(labelText: 'الرد'),
+            ),
+            if (_canAttachClarificationMedia) ...[
+              const SizedBox(height: AppSpacing.sm),
+              if (_clarificationResponseSelection != null)
+                _buildMediaPreview([_clarificationResponseSelection!]),
+              AppButton(
+                label: _clarificationResponseMediaId == null
+                    ? 'إرفاق صورة واحدة'
+                    : 'تم إرفاق صورة واحدة',
+                expand: false,
+                onPressed:
+                    state.isSubmitting || _clarificationResponseMediaId != null
+                    ? null
+                    : () => _pickClarificationResponseMedia(booking),
+              ),
+            ],
+            const SizedBox(height: AppSpacing.sm),
+            AppButton(
+              label: 'إرسال الرد',
+              onPressed: state.isSubmitting
+                  ? null
+                  : () async {
+                      final submitted = await context
+                          .read<BookingCubit>()
+                          .respondToClarification(
+                            booking: booking,
+                            clarificationId: clarification.id,
+                            text: _clarificationResponseController.text,
+                            mediaIds: _clarificationResponseMediaId == null
+                                ? const []
+                                : [_clarificationResponseMediaId!],
+                          );
+                      if (submitted) _clearSubmittedClarificationResponse();
+                    },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickClarificationMedia(Booking booking) async {
+    try {
+      final remaining = 3 - _clarificationMediaIds.length;
+      final selections = await _resolvedMediaImageService!.pickAndCompressMany(
+        policy: _resolvedMediaCompressionPolicy!,
+        limit: remaining,
+      );
+      for (final selection in selections) {
+        final asset = await _resolvedMediaRepository!.uploadSelection(
+          selection: selection,
+          purpose: MediaPurpose.bookingClarificationRequest,
+          bookingId: booking.id,
+        );
+        if (_clarificationMediaIds.length < 3) {
+          _clarificationMediaIds.add(asset.mediaAssetId);
+          _clarificationMediaSelections.add(selection);
+        }
+      }
+      if (mounted) setState(() {});
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('تعذر رفع صور التوضيح.')));
+      }
+    }
+  }
+
+  Future<void> _pickClarificationResponseMedia(Booking booking) async {
+    try {
+      final selection = await _resolvedMediaImageService!.pickAndCompress(
+        source: ImageSource.gallery,
+        policy: _resolvedMediaCompressionPolicy!,
+      );
+      if (selection == null) return;
+      final asset = await _resolvedMediaRepository!.uploadSelection(
+        selection: selection,
+        purpose: MediaPurpose.bookingClarificationResponse,
+        bookingId: booking.id,
+      );
+      if (mounted) {
+        setState(() {
+          _clarificationResponseMediaId = asset.mediaAssetId;
+          _clarificationResponseSelection = selection;
+        });
+      }
+    } on ApiException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text('تعذر رفع صورة الرد.')));
+      }
+    }
+  }
+
+  Widget _buildMediaPreview(List<MediaImageSelection> selections) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final selection in selections)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: Image.memory(
+                selection.bytes,
+                width: 72,
+                height: 72,
+                fit: BoxFit.cover,
+                semanticLabel: selection.sourceName,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _cleanupStagedClarificationMedia() async {
+    final repository = _resolvedMediaRepository;
+    if (repository == null) return;
+    final ids = <String>{
+      ..._clarificationMediaIds,
+      if (_clarificationResponseMediaId != null) _clarificationResponseMediaId!,
+    };
+    for (final id in ids) {
+      try {
+        await repository.delete(id);
+      } catch (_) {
+        // Referenced assets are protected by the Backend cleanup eligibility check.
+      }
+    }
+  }
+
+  void _clearSubmittedClarificationRequest() {
+    _clarificationMediaIds.clear();
+    _clarificationMediaSelections.clear();
+    if (mounted) _clarificationController.clear();
+  }
+
+  void _clearSubmittedClarificationResponse() {
+    _clarificationResponseMediaId = null;
+    _clarificationResponseSelection = null;
+    if (mounted) _clarificationResponseController.clear();
   }
 
   Widget _buildRejectOrCancelSection(

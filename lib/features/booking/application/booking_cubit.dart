@@ -1,4 +1,4 @@
-﻿import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
 import '../domain/booking_models.dart';
@@ -22,10 +22,9 @@ class BookingCubit extends Cubit<BookingState> {
     );
     try {
       final all = await _repository.getProviderBookingRequests(cursor: cursor);
-      final filtered = all
-          .where((b) => b.status.isProviderRequestInbox)
-          .toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final filtered =
+          all.where((b) => b.status.isProviderRequestInbox).toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       emit(state.copyWith(isLoading: false, requests: filtered));
     } catch (e) {
       emit(
@@ -52,12 +51,20 @@ class BookingCubit extends Cubit<BookingState> {
         month: monthAnchor.month,
         cursor: cursor,
       );
-      final filtered = all.where((b) => (b.status == BookingStatus.accepted || b.status == BookingStatus.onTheWay || b.status == BookingStatus.inProgress)).toList()
-        ..sort((a, b) {
-          final aDate = a.confirmedAppointment ?? a.requestedAppointment;
-          final bDate = b.confirmedAppointment ?? b.requestedAppointment;
-          return aDate.compareTo(bDate);
-        });
+      final filtered =
+          all
+              .where(
+                (b) =>
+                    (b.status == BookingStatus.accepted ||
+                    b.status == BookingStatus.onTheWay ||
+                    b.status == BookingStatus.inProgress),
+              )
+              .toList()
+            ..sort((a, b) {
+              final aDate = a.confirmedAppointment ?? a.requestedAppointment;
+              final bDate = b.confirmedAppointment ?? b.requestedAppointment;
+              return aDate.compareTo(bDate);
+            });
       emit(state.copyWith(isLoading: false, scheduleBookings: filtered));
     } catch (e) {
       emit(
@@ -97,12 +104,15 @@ class BookingCubit extends Cubit<BookingState> {
         statusFilter: statusFilter,
         cursor: cursor,
       );
-      final filtered = all
-          .where((b) =>
-              b.status.isTerminal &&
-              (statusFilter == null || b.status == statusFilter))
-          .toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final filtered =
+          all
+              .where(
+                (b) =>
+                    b.status.isTerminal &&
+                    (statusFilter == null || b.status == statusFilter),
+              )
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       emit(state.copyWith(isLoading: false, historyBookings: filtered));
     } catch (e) {
       emit(
@@ -213,7 +223,7 @@ class BookingCubit extends Cubit<BookingState> {
     );
   }
 
-  Future<void> requestClarification({
+  Future<bool> requestClarification({
     required Booking booking,
     String? text,
     List<String> mediaIds = const [],
@@ -225,12 +235,46 @@ class BookingCubit extends Cubit<BookingState> {
           validationMessage: 'أدخل نص الاستفسار أو أرفق صورة قبل الإرسال.',
         ),
       );
-      return;
+      return false;
     }
-    await _runMutation(
+    return _runMutation(
       booking: booking,
       action: (key) => _repository.requestClarification(
         bookingId: booking.id,
+        expectedVersion: booking.version,
+        idempotencyKey: key,
+        text: cleanText.isEmpty ? null : cleanText,
+        mediaIds: mediaIds,
+      ),
+    );
+  }
+
+  Future<bool> respondToClarification({
+    required Booking booking,
+    required String clarificationId,
+    String? text,
+    List<String> mediaIds = const [],
+  }) async {
+    final cleanText = text?.trim() ?? '';
+    if (cleanText.isEmpty && mediaIds.isEmpty) {
+      emit(
+        state.copyWith(
+          validationMessage: 'أدخل الرد أو أرفق صورة قبل الإرسال.',
+        ),
+      );
+      return false;
+    }
+    if (mediaIds.length > 1) {
+      emit(
+        state.copyWith(validationMessage: 'يمكن إرفاق صورة واحدة فقط في الرد.'),
+      );
+      return false;
+    }
+    return _runMutation(
+      booking: booking,
+      action: (key) => _repository.respondToClarification(
+        bookingId: booking.id,
+        clarificationId: clarificationId,
         expectedVersion: booking.version,
         idempotencyKey: key,
         text: cleanText.isEmpty ? null : cleanText,
@@ -314,7 +358,7 @@ class BookingCubit extends Cubit<BookingState> {
     );
   }
 
-  Future<void> _runMutation({
+  Future<bool> _runMutation({
     required Booking booking,
     required Future<Booking> Function(String idempotencyKey) action,
   }) async {
@@ -339,6 +383,7 @@ class BookingCubit extends Cubit<BookingState> {
           historyBookings: _replaceInList(state.historyBookings, updated),
         ),
       );
+      return true;
     } on ApiException catch (e) {
       if (e.statusCode == 409) {
         final isStateConflict = e.code?.toUpperCase() == 'STATE_CONFLICT';
@@ -358,7 +403,7 @@ class BookingCubit extends Cubit<BookingState> {
                 : 'تم تحديث الحجز من طرف آخر. راجع أحدث نسخة قبل إعادة المحاولة.',
           ),
         );
-        return;
+        return false;
       }
       emit(
         state.copyWith(
@@ -366,6 +411,7 @@ class BookingCubit extends Cubit<BookingState> {
           errorMessage: _friendlyErrorMessage(e),
         ),
       );
+      return false;
     } catch (e) {
       emit(
         state.copyWith(
@@ -373,6 +419,7 @@ class BookingCubit extends Cubit<BookingState> {
           errorMessage: _friendlyErrorMessage(e),
         ),
       );
+      return false;
     }
   }
 
@@ -389,4 +436,3 @@ class BookingCubit extends Cubit<BookingState> {
     return 'حدث خطأ غير متوقع، حاول مرة أخرى.';
   }
 }
-

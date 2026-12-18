@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +14,7 @@ class _FakeBookingRepository implements BookingRepository {
 
   Booking initialBooking;
   bool throwVersionConflictOnNextMutation = false;
+  bool throwClarificationFailure = false;
 
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
@@ -120,10 +121,30 @@ class _FakeBookingRepository implements BookingRepository {
     String? text,
     List<String> mediaIds = const [],
   }) async {
+    if (throwClarificationFailure) {
+      throw const ApiException(
+        message: 'تعذر إرسال طلب التوضيح',
+        statusCode: 500,
+        code: 'SERVER_ERROR',
+      );
+    }
     initialBooking = initialBooking.copyWith(
       version: expectedVersion + 1,
       status: BookingStatus.clarification,
     );
+    return initialBooking;
+  }
+
+  @override
+  Future<Booking> respondToClarification({
+    required String bookingId,
+    required String clarificationId,
+    required int expectedVersion,
+    required String idempotencyKey,
+    String? text,
+    List<String> mediaIds = const [],
+  }) async {
+    initialBooking = initialBooking.copyWith(version: expectedVersion + 1);
     return initialBooking;
   }
 
@@ -226,28 +247,32 @@ void main() {
     expect(find.text('مقبول'), findsNothing);
   });
 
-  testWidgets('Accepting price alone shows notice that appointment is required', (
-    tester,
-  ) async {
-    final booking = sampleBooking(isPriceAgreed: true, isAppointmentAgreed: false);
-    final repo = _FakeBookingRepository(initialBooking: booking);
-    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+  testWidgets(
+    'Accepting price alone shows notice that appointment is required',
+    (tester) async {
+      final booking = sampleBooking(
+        isPriceAgreed: true,
+        isAppointmentAgreed: false,
+      );
+      final repo = _FakeBookingRepository(initialBooking: booking);
+      final cubit = BookingCubit(repo)..openBookingDetails(booking);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: BlocProvider.value(
-          value: cubit,
-          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const BookingDetailsScreen(bookingId: 'bk-101'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('تم قبول السعر فقط — يلزم الاتفاق على الموعد لاعتماد الحجز.'),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.text('تم قبول السعر فقط — يلزم الاتفاق على الموعد لاعتماد الحجز.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('409 VERSION_CONFLICT surfaces review banner on details screen', (
     tester,
@@ -272,5 +297,69 @@ void main() {
 
     expect(find.textContaining('VERSION_CONFLICT'), findsNothing);
     expect(find.textContaining('تم تحديث الحجز من طرف آخر'), findsOneWidget);
+  });
+
+  testWidgets('successful clarification clears the composer state', (
+    tester,
+  ) async {
+    final booking = sampleBooking();
+    final repo = _FakeBookingRepository(initialBooking: booking);
+    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final field = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'نص الاستفسار',
+    );
+    await tester.enterText(field, 'الصورة توضح مكان التسريب');
+      final submit = find.text('إرسال طلب استفسار');
+      await tester.ensureVisible(submit);
+      await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+  });
+
+  testWidgets('failed clarification keeps the composer state for retry', (
+    tester,
+  ) async {
+    final booking = sampleBooking();
+    final repo = _FakeBookingRepository(initialBooking: booking)
+      ..throwClarificationFailure = true;
+    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final field = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'نص الاستفسار',
+    );
+    await tester.enterText(field, 'أحتاج صورة إضافية');
+    final submit = find.text('إرسال طلب استفسار');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'أحتاج صورة إضافية',
+    );
   });
 }
