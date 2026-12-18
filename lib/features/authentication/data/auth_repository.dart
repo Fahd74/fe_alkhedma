@@ -61,7 +61,7 @@ abstract interface class AuthOperations {
   Future<void> signOut();
   Future<AuthAccount?> restoreSession();
   Future<AuthAccount?> signIn(String email, String password);
-  Future<AuthAccount?> startRegistration(RegistrationDraft draft);
+  Future<void> startRegistration(RegistrationDraft draft);
   Future<void> resendRegistrationOtp(String email);
   Future<AuthAccount> verifyRegistration(
     RegistrationDraft draft,
@@ -123,13 +123,16 @@ class AuthRepository implements AuthOperations {
   }
 
   @override
-  Future<AuthAccount?> startRegistration(RegistrationDraft draft) async {
+  Future<void> startRegistration(RegistrationDraft draft) async {
     _requireApiConfiguration();
     final email = _normalizeEmail(draft.email);
     final currentEmail = await _identity.currentEmail;
     if (currentEmail == email) {
       final existingAccount = await _accountForExistingIdentity();
-      if (existingAccount != null) return existingAccount;
+      if (existingAccount != null) {
+        await _identity.signOut();
+        throw const AuthRepositoryException('REGISTRATION_ACCOUNT_EXISTS');
+      }
     } else {
       try {
         await _identity.createAccount(email, draft.password);
@@ -137,12 +140,14 @@ class AuthRepository implements AuthOperations {
         if (error.code != 'email-already-in-use') rethrow;
         await _identity.signIn(email, draft.password);
         final existingAccount = await _accountForExistingIdentity();
-        if (existingAccount != null) return existingAccount;
+        if (existingAccount != null) {
+          await _identity.signOut();
+          throw const AuthRepositoryException('REGISTRATION_ACCOUNT_EXISTS');
+        }
       }
     }
 
     await _requestOtp('registration-otp', email);
-    return null;
   }
 
   @override
@@ -206,6 +211,10 @@ class AuthRepository implements AuthOperations {
       return await _loadCurrentAccount();
     } on AuthRepositoryException catch (error) {
       if (error.code == 'ACCOUNT_NOT_READY') return null;
+      await _identity.signOut();
+      rethrow;
+    } catch (_) {
+      await _identity.signOut();
       rethrow;
     }
   }
@@ -253,3 +262,4 @@ class AuthRepository implements AuthOperations {
 
   String _normalizeEmail(String value) => value.trim().toLowerCase();
 }
+

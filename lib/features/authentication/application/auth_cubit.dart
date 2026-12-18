@@ -132,19 +132,7 @@ class AuthCubit extends Cubit<AuthState> {
       ),
     );
     try {
-      final existingAccount = await _repository.startRegistration(draft);
-      if (existingAccount != null) {
-        emit(
-          state.copyWith(
-            isLoading: false,
-            sessionCheckFailed: false,
-            account: existingAccount,
-            registrationChallengeSent: false,
-            clearError: true,
-          ),
-        );
-        return;
-      }
+      await _repository.startRegistration(draft);
       _registrationDraft = draft;
       _registrationIdempotencyKey = null;
       _registrationOperationCode = null;
@@ -356,6 +344,8 @@ class AuthCubit extends Cubit<AuthState> {
         'API_NOT_CONFIGURED' => 'إعداد الاتصال بالخادم غير مكتمل.',
         'ACCOUNT_NOT_READY' =>
           'الحساب غير مكتمل أو لم يتم التحقق من البريد. أكمل التسجيل أولاً.',
+        'REGISTRATION_ACCOUNT_EXISTS' =>
+          'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
         'INVALID_ACCOUNT_RESPONSE' => 'تعذر التحقق من بيانات الحساب.',
         _ => 'تعذر إكمال الطلب. حاول مرة أخرى.',
       };
@@ -367,7 +357,7 @@ class AuthCubit extends Cubit<AuthState> {
         'wrong-password' ||
         'user-not-found' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
         'email-already-in-use' =>
-          'هذا البريد مرتبط بحساب بالفعل. سجّل الدخول أو أعد متابعة التسجيل.',
+          'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
         'weak-password' => 'كلمة المرور لا تحقق الحد الأدنى المطلوب.',
         'user-disabled' => 'هذا الحساب غير متاح حاليًا.',
         'too-many-requests' => 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
@@ -394,3 +384,4 @@ class AuthCubit extends Cubit<AuthState> {
     return 'تعذر إكمال الطلب. حاول مرة أخرى.';
   }
 }
+

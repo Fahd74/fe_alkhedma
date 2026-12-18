@@ -57,6 +57,42 @@ void main() {
     expect(find.text('رقم المبنى مطلوب.'), findsOneWidget);
   });
 
+  testWidgets('existing account registration error stays on registration', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations()
+      ..registrationBehavior = (_) async {
+        throw const AuthRepositoryException('REGISTRATION_ACCOUNT_EXISTS');
+      };
+    final cubit = AuthCubit(repository);
+    final router = _router('/auth/register');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pump(const Duration(seconds: 1));
+    await cubit.startRegistration(
+      const RegistrationDraft(
+        fullName: 'منى حسن',
+        email: 'mona@example.com',
+        password: 'password123',
+        role: 'provider',
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byType(RegistrationScreen), findsOneWidget);
+    expect(
+      find.text(
+        'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('أهلًا منى حسن'), findsNothing);
+    expect(cubit.state.account, isNull);
+    expect(cubit.state.registrationChallengeSent, isFalse);
+  });
+
   testWidgets(
     'protected provider route stays closed without a verified account',
     (tester) async {
@@ -285,6 +321,7 @@ class _FakeAuthOperations implements AuthOperations {
   final List<String> passwordResetEmails = [];
   final List<Map<String, String>> completedPasswordResets = [];
   AuthAccount? restoredAccount;
+  Future<void> Function(RegistrationDraft draft)? registrationBehavior;
   Future<AuthAccount?> Function(String email, String password)? signInBehavior;
   Future<AuthAccount> Function(
     RegistrationDraft draft,
@@ -307,7 +344,8 @@ class _FakeAuthOperations implements AuthOperations {
   }
 
   @override
-  Future<AuthAccount?> startRegistration(RegistrationDraft draft) async => null;
+  Future<void> startRegistration(RegistrationDraft draft) =>
+      registrationBehavior?.call(draft) ?? Future<void>.value();
 
   @override
   Future<void> resendRegistrationOtp(String email) async {}
@@ -357,3 +395,4 @@ const _providerAccount = AuthAccount(
   email: 'mona@example.com',
   role: 'provider',
 );
+
