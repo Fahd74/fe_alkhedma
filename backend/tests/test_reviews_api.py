@@ -216,6 +216,12 @@ def test_review_list_openapi_declares_validation_response():
     operation = _contract()["paths"]["/providers/{providerId}/reviews"]["get"]
     assert operation["responses"]["422"]["$ref"] == "#/components/responses/Http422Error"
 
+    import runpy
+
+    generator = Path(__file__).resolve().parents[1] / "tools" / "build_openapi.py"
+    generated = runpy.run_path(str(generator))["build"]()
+    assert generated["paths"]["/providers/{providerId}/reviews"]["get"] == operation
+
 
 def test_review_routes_do_not_expose_edit_or_delete_operations():
     app, _ = build_app()
