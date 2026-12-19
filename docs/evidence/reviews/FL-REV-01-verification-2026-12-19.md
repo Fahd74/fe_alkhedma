@@ -65,3 +65,16 @@ Environment: Windows, Flutter SDK from `C:\Users\EL-Hamd\flutter`, Android/Flutt
 - `flutter analyze` for the whole repository still reports unrelated existing Booking/`dio` errors in `lib/features/booking/data/booking_remote_data_source.dart`; the scoped Reviews analyzer has no errors.
 
 This record is technical evidence only. It does not mark the WBS task accepted or replace the required human review/merge and live integration evidence.
+
+## Recheck after syncing main — 19 Dec 2026
+
+Base: `origin/main` at `8878f80` (`chore(FL-BOOK-01): remove unused Dio dependency (#99)`). The router conflict was resolved while retaining the current Booking History, Provider Inbox and Schedule routes alongside the Customer Review and Provider Reply routes. The earlier Booking screen test failure no longer reproduces on this base.
+
+| Check | Command | Result |
+|---|---|---|
+| Reviews-focused tests | `flutter test --no-pub --reporter expanded test/features/reviews` | **14 passed** |
+| Full Flutter suite | `flutter test --no-pub` | **130 passed** |
+| Scoped analysis | `flutter analyze --no-pub lib/core/router/app_router.dart lib/core/di/injection_container.dart lib/features/reviews test/features/reviews` | **No errors**; 7 info-level Flutter Material deprecation / initializing-formal notices under Flutter 3.50.3. Command exits 1 because info-level findings are enabled. |
+| Effective PR whitespace check | `git diff origin/main...HEAD --check` | Clean before this evidence update; the added evidence contains no code changes. |
+
+The live Reviews API and Android/device checks remain Not Run. `BE-REV-01` is still not merged into this base, so this UI PR does not claim live authorization, Backend Completed-state enforcement, transaction atomicity, RatingSummary updates, or real duplicate handling as verified. `INT-REV-01` remains responsible for Booking History and Provider Details caller wiring.
