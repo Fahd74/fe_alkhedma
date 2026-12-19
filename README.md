@@ -45,13 +45,16 @@ lib/
 
 ### Environment configuration
 
-يقرأ `AppConfig` قيمًا غير سرية وقت البناء باستخدام `--dart-define`:
+يقرأ التطبيق إعدادات وقت البناء باستخدام --dart-define عبر AppConfig وFirebaseConfiguration:
 
-```powershell
-flutter run --dart-define=APP_ENV=dev --dart-define="API_BASE_URL=<non-production-api-base-url>"
-```
+- APP_ENV (افتراضي: dev): بيئة التشغيل الحالية (مثل dev أو staging).
+- API_BASE_URL (الافتراضي: فارغ): عنوان أصل Backend الأساسي (origin/host فقط، مثل http://127.0.0.1:5000 بدون بادئة /api/v1 لأن مسارات الطلبات تضيفها).
+- FIREBASE_API_KEY (افتراضي: فارغ): مفتاح مشروع Firebase.
+- FIREBASE_APP_ID (افتراضي: فارغ): معرف تطبيق Firebase.
+- FIREBASE_PROJECT_ID (افتراضي: فارغ): معرف مشروع Firebase.
+- FIREBASE_MESSAGING_SENDER_ID (افتراضي: فارغ): معرف المرسل في Firebase Cloud Messaging.
 
-القيم الافتراضية هي `APP_ENV=dev` و`API_BASE_URL` فارغ. مرّر عنوان Backend خاصًا ببيئة التطوير أو الاختبار عند توفره. لا تضع كلمات مرور أو مفاتيح أو أسرارًا في `--dart-define`؛ القيم المضمّنة في التطبيق ليست مخزنًا آمنًا للأسرار.
+لا تضع كلمات مرور أو أسرارًا حساسة في --dart-define، ولا تُرفع ملفات المفاتيح إلى المستودع.
 
 ### Run and verify
 

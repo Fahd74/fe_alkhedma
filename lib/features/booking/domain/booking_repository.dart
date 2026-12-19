@@ -52,7 +52,7 @@ abstract interface class BookingRepository {
     required int expectedVersion,
     required String idempotencyKey,
     String? text,
-    List<String> mediaIds = const [],
+    List<String> mediaAssetIds = const [],
   });
 
   Future<Booking> rejectBooking({
@@ -78,3 +78,4 @@ abstract interface class BookingRepository {
     required String idempotencyKey,
   });
 }
+
