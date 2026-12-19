@@ -323,8 +323,9 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
   Future<bool> _persistDraftImage() async {
     final selection = _draftImage;
     final storage = _draftMediaStorage;
-    if (selection == null || storage == null || _draftImagePersisted)
+    if (selection == null || storage == null || _draftImagePersisted) {
       return true;
+    }
     try {
       await storage.saveDraftMedia(
         ownerUid: widget.ownerUid,
