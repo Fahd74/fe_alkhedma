@@ -390,25 +390,25 @@ SCHEMAS = {
         "createdAt": DATE_TIME,
     }, ["reviewId", "bookingId", "providerId", "customerDisplayName", "rating", "createdAt"]),
     "MediaUploadCreate": obj({
-        "purpose": string(enum=["providerProfilePicture", "bookingRequest", "bookingClarificationRequest", "bookingClarificationResponse"]),
+        "purpose": string(enum=["providerProfilePicture", "customerProfilePicture", "bookingRequest", "bookingClarificationRequest", "bookingClarificationResponse"]),
         "contentType": string(enum=["image/jpeg", "image/png", "image/webp"]),
         "sizeBytes": integer(minimum=1, maximum=5242880),
         "bookingId": ID,
-    }, ["purpose", "contentType", "sizeBytes"], description="bookingId is required when purpose is bookingClarificationRequest or bookingClarificationResponse; it is omitted for a new bookingRequest and provider profile picture."),
+    }, ["purpose", "contentType", "sizeBytes"], description="bookingId is required when purpose is bookingClarificationRequest or bookingClarificationResponse; it is omitted for bookingRequest and either profile-picture purpose. providerProfilePicture requires a Provider account; customerProfilePicture requires a Customer account."),
     "MediaUploadSession": obj({
         "mediaAssetId": ID, "uploadUrl": string(minimum=1, fmt="uri"),
         "expiresAt": DATE_TIME, "requiredHeaders": {"type": "object", "additionalProperties": {"type": "string"}},
     }, ["mediaAssetId", "uploadUrl", "expiresAt"]),
     "MediaComplete": obj({
         "purpose": string(enum=[
-            "providerProfilePicture", "bookingRequest",
+            "providerProfilePicture", "customerProfilePicture", "bookingRequest",
             "bookingClarificationRequest", "bookingClarificationResponse",
         ])
     }, ["purpose"]),
     "MediaAsset": obj({
         "mediaAssetId": ID,
         "purpose": string(enum=[
-            "providerProfilePicture", "bookingRequest",
+            "providerProfilePicture", "customerProfilePicture", "bookingRequest",
             "bookingClarificationRequest", "bookingClarificationResponse",
         ]),
         "contentType": string(enum=["image/jpeg", "image/png", "image/webp"]),
@@ -586,12 +586,12 @@ def build():
         add("POST", f"/bookings/{{bookingId}}/appointment-proposals/{{proposalId}}/{action}", f"{action}AppointmentProposal", "Appointment Proposals", f"{action.title()} an appointment proposal", request="AppointmentDecision", response="Booking", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503), description="Requires Idempotency-Key and expectedVersion.")
     add("GET", "/bookings/{bookingId}/chat/messages", "listChatMessages", "Chat", "Read booking chat messages", response="Message", paginated=True, query=(CURSOR, LIMIT), errors=(400, 401, 403, 404, 409, 429, 500, 503), description="Participant-only. Available after acceptance and read-only after booking closure. Results are newest first; ties use message ID descending. No chat message push is sent.")
     add("POST", "/bookings/{bookingId}/chat/messages", "sendChatMessage", "Chat", "Send a text-only chat message", request="MessageCreate", response="Message", status="201", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503), description="Requires Idempotency-Key. Participant-only and writable only while the booking is active after acceptance. No attachments.")
-    add("GET", "/providers/{providerId}/reviews", "listProviderReviews", "Reviews", "Read published provider reviews", response="Review", paginated=True, query=(CURSOR, LIMIT), errors=(400, 401, 404, 429, 500, 503), description="Newest first, with review ID as the stable tie-breaker.")
+    add("GET", "/providers/{providerId}/reviews", "listProviderReviews", "Reviews", "Read published provider reviews", response="Review", paginated=True, query=(CURSOR, LIMIT), errors=(400, 401, 404, 422, 429, 500, 503), description="Newest first, with review ID as the stable tie-breaker.")
     add("POST", "/bookings/{bookingId}/review", "publishReview", "Reviews", "Publish one review for a completed booking", request="ReviewCreate", response="Review", status="201", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503), description="Requires Idempotency-Key. Customer participant only, after completion; one immutable review per booking.")
     add("POST", "/reviews/{reviewId}/reply", "publishReviewReply", "Reviews", "Publish the provider reply", request="ReviewReplyCreate", response="Review", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503), description="Requires Idempotency-Key. Associated provider only; one immutable reply per review.")
-    add("POST", "/media/upload-sessions", "createMediaUploadSession", "Shared Media", "Create an authorized signed upload session", request="MediaUploadCreate", response="MediaUploadSession", status="201", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503), description="Requires Idempotency-Key. Signed URL lifetime is returned as expiresAt; no fixed duration is promised until storage validation is complete.")
+    add("POST", "/media/upload-sessions", "createMediaUploadSession", "Shared Media", "Create an authorized signed upload session", request="MediaUploadCreate", response="MediaUploadSession", status="201", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503), description="Requires Idempotency-Key. Provider and Customer profile-picture purposes are restricted to the matching trusted account role. Supabase upload URLs use the provider-native two-hour lifetime; expiresAt is authoritative. Same-key replay returns the original response, including its original expiry.")
     add("POST", "/media/{mediaAssetId}/complete", "completeMediaUpload", "Shared Media", "Verify uploaded object and complete the media asset", request="MediaComplete", response="MediaAsset", errors=(400, 401, 403, 404, 409, 422, 429, 500, 503))
-    add("GET", "/media/{mediaAssetId}/download-url", "getMediaDownloadUrl", "Shared Media", "Issue an authorized signed download URL", response="MediaDownload", errors=(400, 401, 403, 404, 409, 429, 500, 503))
+    add("GET", "/media/{mediaAssetId}/download-url", "getMediaDownloadUrl", "Shared Media", "Issue an authorized signed download URL", response="MediaDownload", errors=(400, 401, 404, 409, 429, 500, 503), description="Returns 404 for missing, not-ready, or inaccessible MediaAssets to avoid revealing whether another account's asset exists. Download URLs expire after 600 seconds and are issued only after fresh authorization.")
     add("DELETE", "/media/{mediaAssetId}", "deleteMediaAsset", "Shared Media", "Delete an eligible unused media asset", response="Ack", errors=(400, 401, 403, 404, 409, 429, 500, 503))
     add("PUT", "/devices/{deviceId}", "registerDevice", "Device Registration", "Register or refresh this installation's push token", request="DeviceRegistration", response="DeviceStatus", errors=(400, 401, 403, 409, 422, 429, 500, 503))
     add("DELETE", "/devices/{deviceId}", "deactivateDevice", "Device Registration", "Deactivate this installation on logout", response="DeviceStatus", errors=(400, 401, 403, 404, 409, 429, 500, 503))

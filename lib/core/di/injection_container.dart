@@ -9,6 +9,7 @@ import '../../features/booking/application/booking_cubit.dart';
 import '../../features/booking/data/booking_remote_data_source.dart';
 import '../../features/booking/data/booking_repository_impl.dart';
 import '../../features/booking/domain/booking_repository.dart';
+import '../../features/chat/chat_repository_factory.dart';
 
 final sl = GetIt.instance;
 
@@ -64,5 +65,10 @@ Future<void> initDependencies({
   }
   if (!sl.isRegistered<BookingCubit>()) {
     sl.registerFactory<BookingCubit>(() => BookingCubit(sl<BookingRepository>()));
+  }
+  if (!sl.isRegistered<ChatRepositoryFactory>()) {
+    sl.registerLazySingleton<ChatRepositoryFactory>(
+      () => ChatRepositoryFactory(apiClient: sl<ApiClient>()),
+    );
   }
 }

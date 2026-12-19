@@ -1,7 +1,10 @@
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 class FirebaseConfiguration {
   const FirebaseConfiguration._();
+
+  static bool _firestoreConfigured = false;
 
   static const _apiKey = String.fromEnvironment('FIREBASE_API_KEY');
   static const _appId = String.fromEnvironment('FIREBASE_APP_ID');
@@ -32,6 +35,12 @@ class FirebaseConfiguration {
 
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(options: configuredOptions);
+    }
+    if (!_firestoreConfigured) {
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: false,
+      );
+      _firestoreConfigured = true;
     }
     return true;
   }

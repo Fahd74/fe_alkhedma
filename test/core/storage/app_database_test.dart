@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:fe_alkhedma/core/storage/storage.dart';
+import 'package:fe_alkhedma/features/chat/data/chat_draft_persistence.dart';
+import 'package:fe_alkhedma/features/chat/domain/chat_draft.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -165,6 +167,51 @@ void main() {
         isNull,
       );
     });
+
+    test(
+      'persists chat drafts by owner and booking, then clears them',
+      () async {
+        const ownerUid = 'firebase-uid-a';
+        const bookingId = 'booking-1';
+        const draft = ChatDraft(
+          draftId: 'chat-draft-1',
+          text: 'سأكون متاحًا في الموعد.',
+          idempotencyKey: 'send-key-1',
+        );
+        final chatDrafts = EncryptedChatDraftPersistence(storage);
+
+        await chatDrafts.save(
+          ownerUid: ownerUid,
+          bookingId: bookingId,
+          draft: draft,
+        );
+
+        final loaded = await chatDrafts.load(
+          ownerUid: ownerUid,
+          bookingId: bookingId,
+        );
+        expect(loaded?.draftId, draft.draftId);
+        expect(loaded?.text, draft.text);
+        expect(loaded?.idempotencyKey, draft.idempotencyKey);
+        expect(
+          await chatDrafts.load(
+            ownerUid: 'firebase-uid-b',
+            bookingId: bookingId,
+          ),
+          isNull,
+        );
+        expect(
+          await chatDrafts.load(ownerUid: ownerUid, bookingId: 'booking-2'),
+          isNull,
+        );
+
+        await chatDrafts.delete(ownerUid: ownerUid, draftId: draft.draftId);
+        expect(
+          await chatDrafts.load(ownerUid: ownerUid, bookingId: bookingId),
+          isNull,
+        );
+      },
+    );
 
     test('rejects credential fields from persisted draft payloads', () async {
       final now = DateTime.utc(2026, 12, 14, 8);

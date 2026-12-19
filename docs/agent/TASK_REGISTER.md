@@ -30,7 +30,7 @@
 | `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Accepted by Human Owner / Reviewer (14 Dec 2026; PR #31 merged) | 5 |
 | `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Not Started | 3 |
 | `SH-DS-01` | Shared UI | Design System implementation from completed Figma | Alaa | M | 2026-12-12 | — | Not Started | 3 |
-| `POC-HOST-01` | Technical Spike | Render Free hosting and PythonAnywhere fallback PoC | Amir | M | 2026-12-11 | SH-BE-01 | Not Started | 3 |
+| `POC-HOST-01` | Technical Spike | PythonAnywhere Free hosting PoC (Render Free blocked) | Amir | M | 2026-12-11 | SH-BE-01 | Accepted by Human Owner / Reviewer (17 Dec 2026; PR #6 merged) — cold-start evidence partial | 3 |
 | `POC-EMAIL-01` | Technical Spike | Brevo OTP email delivery PoC | Ramez | S | 2026-12-11 | SH-BE-01 | Not Started | 2 |
 | `POC-FCM-01` | Technical Spike | FCM delivery and Android permission PoC | Bilal | S | 2026-12-13 | SH-FL-01 | Not Started | 2 |
 | `POC-MEDIA-01` | Technical Spike | Supabase Storage Free upload/download PoC | Monir | S | 2026-12-12 | SH-FL-01 | Not Started | 2 |
@@ -270,7 +270,7 @@ Reusable components compile and preview/demo screen exists. The Agent compares t
 
 Medium: Codex can implement components, run widget tests and compare available renders with Figma; unavailable visual comparison is optional/non-blocking.
 
-### `POC-HOST-01` — Render Free hosting and PythonAnywhere fallback PoC
+### `POC-HOST-01` — PythonAnywhere Free hosting PoC (Render Free blocked)
 
 **Workstream:** Technical Spike  
 **Human Owner:** Amir  
@@ -278,13 +278,13 @@ Medium: Codex can implement components, run widget tests and compare available r
 **Planning target date:** 2026-12-11  
 **Dependencies:** SH-BE-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Current status (15 Dec 2026):** `Accepted by Human Owner`. Fahd confirmed Monir's final Owner handoff for `POC-MEDIA-01`. Fahd's live non-production run passed signed upload/download, checksum match, anonymous and second-user denial, 12-second signed URL expiry, and automatic cleanup. Read-only SQL afterward found two Auth test users and zero bucket objects. Dashboard evidence is retained in the ignored local evidence copy; exact project metadata is omitted from the public record. Monir remains the registered WBS Owner.  
-**Evidence:** [PR #39](https://github.com/Fahd74/fe_alkhedma/pull/39) records the run and cleanup results.  
+**Current status (17 Dec 2026):** `Accepted by Human Owner / Reviewer` (PR #6 merged). The Render Free route is blocked because creating the free web service required payment-card details; the PythonAnywhere Free PoC is deployed at https://ameerunseen.pythonanywhere.com with `/health` verified over HTTPS and no payment method. Test/demo only: monthly expiry/renewal, one web worker, outbound allowlist, cold-start evidence partial, not production approval.  
+**Evidence:** [PR #6](https://github.com/Fahd74/fe_alkhedma/pull/6) and [docs/ops/POC-HOST-01.md](../ops/POC-HOST-01.md) record the deployment, health check, limits and recommendation.  
 **Start gate:** Start immediately — independent spike
 
 **Deliverable**
 
-Documented deployment smoke test, cold-start measurements, outbound connectivity, process/worker limits and fallback recommendation.
+Documented deployment smoke test, cold-start measurements, outbound connectivity, process/worker limits and hosting recommendation (PythonAnywhere Free test/demo; Render Free blocked).
 
 **Acceptance criteria**
 
@@ -292,7 +292,7 @@ One Flask test deployment is reachable over HTTPS; health checks work; cold-star
 
 **Definition of Done**
 
-Evidence includes test URL, timestamps, observed limits, logs and a clear pass/fail recommendation; PythonAnywhere fallback is evaluated if Render fails.
+Evidence includes test URL, timestamps, observed limits, logs and a clear pass/fail recommendation; the Render Free blockage and PythonAnywhere Free PoC result are recorded in [docs/ops/POC-HOST-01.md](../ops/POC-HOST-01.md).
 
 **Codex support**
 
@@ -396,7 +396,7 @@ A clean deployment can be repeated from documented steps; no secrets are stored 
 
 **Definition of Done**
 
-Pipeline succeeds from a clean commit; rollback path is documented and tested once; Render/PythonAnywhere decision is recorded.
+Pipeline succeeds from a clean commit; rollback path is documented and tested once; the recorded hosting decision (PythonAnywhere Free test/demo; Render Free blocked) is followed.
 
 **Codex support**
 

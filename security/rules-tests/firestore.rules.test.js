@@ -255,6 +255,18 @@ test('client writes to Discovery and Booking are denied', async () => {
   await assertFails(updateDoc(doc(db, 'providerDiscoveryEntries/provider-a_gov-cairo'), { providerName: 'Tampered' }));
   await assertFails(setDoc(doc(db, 'providerDiscoveryEntries/client-created'), { providerName: 'Tampered' }));
   await assertFails(updateDoc(doc(db, 'bookings/booking-pending-a'), { status: 'Accepted' }));
+  await assertFails(setDoc(doc(db, 'bookings/client-created'), {
+    bookingId: 'client-created', customerAccountId: 'customer-a', providerAccountId: 'provider-a',
+    participantAccountIds: ['customer-a', 'provider-a'], status: 'Accepted',
+  }));
+  await assertFails(deleteDoc(doc(db, 'bookings/booking-pending-a')));
+  await assertFails(updateDoc(doc(db, 'userAccounts/customer-a'), { role: 'provider' }));
+  await assertFails(
+    setDoc(doc(db, 'customerProfiles/customer-a'), { customerAccountId: 'customer-a' }),
+  );
+  await assertFails(
+    setDoc(doc(db, 'providerProfiles/provider-a'), { providerAccountId: 'provider-a' }),
+  );
   await assertFails(setDoc(doc(db, 'bookingChats/booking-accepted-a/messages/client-created'), {
     messageId: 'client-created', senderRole: 'provider', text: 'forged', createdAt: new Date(),
   }));
@@ -277,6 +289,12 @@ test('Customer can read only own Booking documents, including the complete addre
   await assertSucceeds(getDoc(doc(db, 'bookings/booking-completed-a')));
   await assertFails(getDoc(doc(db, 'bookings/booking-other-customer')));
   await assertFails(getDoc(doc(db, 'bookings/booking-unknown-status')));
+  await assertFails(
+    getDoc(doc(testEnvironment.unauthenticatedContext().firestore(), 'bookings/booking-pending-a')),
+  );
+  await assertFails(getDoc(doc(client('pending-provider-uid'), 'bookings/booking-pending-a')));
+  await assertFails(getDoc(doc(client('wrong-role-uid'), 'bookings/booking-pending-a')));
+  await assertFails(getDoc(doc(client('mismatched-uid'), 'bookings/booking-pending-a')));
 });
 
 test('Provider can read only own Booking documents with known persisted statuses', async () => {
@@ -318,6 +336,13 @@ test('Customer Booking lists require the caller ownership and approved status co
     'booking-terminal-a',
   ]);
 
+  const wrongOwner = query(
+    collection(db, 'bookings'),
+    where('customerAccountId', '==', 'customer-b'),
+    where('status', 'in', customerActiveStatuses),
+    limit(10),
+  );
+  await assertFails(getDocs(wrongOwner));
   await assertFails(getDocs(collection(db, 'bookings')));
 });
 
@@ -338,12 +363,20 @@ test('Provider Booking list requires the caller ownership and approved status co
     'booking-preaccepted-a',
     'booking-terminal-a',
   ]);
+  const wrongOwner = query(
+    collection(db, 'bookings'),
+    where('providerAccountId', '==', 'provider-b'),
+    where('status', 'in', activeStatuses),
+    limit(10),
+  );
+  await assertFails(getDocs(wrongOwner));
   await assertFails(getDocs(collection(db, 'bookings')));
 });
 
 test('Customer cannot read other accounts, profiles, or unlisted resources', async () => {
   const customerDb = client('customer-uid');
   await assertFails(getDoc(doc(customerDb, 'userAccounts/customer-a')));
+  await assertFails(getDoc(doc(customerDb, 'firebaseUidMappings/customer-uid')));
   await assertFails(getDoc(doc(customerDb, 'customerProfiles/customer-a')));
   await assertFails(getDoc(doc(customerDb, 'reviews/booking-pending-a')));
 });
@@ -359,6 +392,23 @@ test('Chat reads require a participant, Accepted-or-terminal state, and a safe m
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-preaccepted-a/messages/message-too-early')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-cancelled-before-chat/messages/message-1')));
   await assertFails(getDoc(doc(otherProviderDb, 'bookingChats/booking-accepted-a/messages/message-readable')));
+  await assertFails(
+    getDoc(
+      doc(
+        testEnvironment.unauthenticatedContext().firestore(),
+        'bookingChats/booking-accepted-a/messages/message-readable',
+      ),
+    ),
+  );
+  await assertFails(
+    getDoc(doc(client('pending-provider-uid'), 'bookingChats/booking-accepted-a/messages/message-readable')),
+  );
+  await assertFails(
+    getDoc(doc(client('wrong-role-uid'), 'bookingChats/booking-accepted-a/messages/message-readable')),
+  );
+  await assertFails(
+    getDoc(doc(client('mismatched-uid'), 'bookingChats/booking-accepted-a/messages/message-readable')),
+  );
   await assertFails(getDoc(doc(providerDb, 'bookingChats/booking-accepted-a/messages/message-private-field')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a/messages/message-too-long')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a')));

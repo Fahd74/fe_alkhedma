@@ -98,7 +98,8 @@ def _identity_toolkit_request(operation: str, payload: dict) -> dict:
         return json.loads(response.read().decode("utf-8"))
 
 
-def test_registration_and_password_reset_run_against_firebase_emulators():
+@pytest.mark.parametrize("role", ["customer", "provider"])
+def test_registration_and_password_reset_run_against_firebase_emulators(role):
     _require_loopback_emulator("FIREBASE_AUTH_EMULATOR_HOST")
     _require_loopback_emulator("FIRESTORE_EMULATOR_HOST")
 
@@ -126,7 +127,7 @@ def test_registration_and_password_reset_run_against_firebase_emulators():
     email_sender = _CapturingEmailSender()
     user_uid = None
     account_id = None
-    email = f"auth-emulator-{uuid.uuid4().hex}@example.test"
+    email = f"auth-emulator-{role}-{uuid.uuid4().hex}@example.test"
     initial_password = "initial-emulator-password"
     reset_password = "reset-emulator-password"
     failed_registration_key = str(uuid.uuid4())
@@ -179,15 +180,16 @@ def test_registration_and_password_reset_run_against_firebase_emulators():
         registration_code = email_sender.messages[-1][1]
         registration_body = {
             "verificationCode": registration_code,
-            "fullName": "Emulator Customer",
-            "role": "customer",
-            "defaultAddress": {
+            "fullName": f"Emulator {role.title()}",
+            "role": role,
+        }
+        if role == "customer":
+            registration_body["defaultAddress"] = {
                 "governorateId": "gov-cairo",
                 "cityArea": "Nasr City",
                 "street": "Test Street",
                 "buildingNumber": "1",
-            },
-        }
+            }
 
         invalid_registration = flask_client.post(
             "/api/v1/auth/register",
@@ -210,6 +212,11 @@ def test_registration_and_password_reset_run_against_firebase_emulators():
         account = registration.get_json()["data"]
         account_id = account["accountId"]
         assert account["status"] == "active"
+        assert account["role"] == role
+        profile_collection = "customerProfiles" if role == "customer" else "providerProfiles"
+        other_profile_collection = "providerProfiles" if role == "customer" else "customerProfiles"
+        assert db.collection(profile_collection).document(account_id).get().exists
+        assert not db.collection(other_profile_collection).document(account_id).get().exists
         assert auth.get_user(user_uid, app=admin_app).email_verified is True
 
         verified_sign_in = _identity_toolkit_request(
@@ -253,7 +260,7 @@ def test_registration_and_password_reset_run_against_firebase_emulators():
         assert rejected_old_password.value.code == 400
     finally:
         if account_id:
-            for collection in ("userAccounts", "customerProfiles"):
+            for collection in ("userAccounts", "customerProfiles", "providerProfiles"):
                 db.collection(collection).document(account_id).delete()
         if user_uid:
             db.collection("firebaseUidMappings").document(user_uid).delete()

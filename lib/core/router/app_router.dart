@@ -7,6 +7,7 @@ import '../../features/booking/presentation/booking_request_screen.dart';
 import '../../features/booking/presentation/provider_booking_inbox_screen.dart';
 import '../../features/booking/presentation/provider_schedule_screen.dart';
 import '../di/injection_container.dart';
+import '../../features/chat/chat_screen.dart';
 import '../../features/authentication/presentation/auth_gate_screen.dart';
 import '../../features/authentication/presentation/otp_screens.dart';
 import '../../features/authentication/presentation/registration_screen.dart';
@@ -32,6 +33,8 @@ class AppRoutes {
   static const String providerBookingInbox = '/provider/bookings';
   static const String providerSchedule = '/provider/schedule';
   static const String bookingDetails = BookingDetailsRoute.pattern;
+  static const String bookingChat = '/bookings/:bookingId/chat';
+  static const String bookingChatName = 'booking-chat';
 }
 
 final GoRouter appRouter = GoRouter(
@@ -162,6 +165,22 @@ final GoRouter appRouter = GoRouter(
         return AuthenticatedAppRoute(
           child: BookingDetailsRouteScreen(args: args),
         );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.bookingChat,
+      name: AppRoutes.bookingChatName,
+      builder: (context, state) {
+        final bookingId = state.pathParameters['bookingId'];
+        final args = state.extra;
+        if (bookingId == null ||
+            args is! ChatRouteArgs ||
+            args.bookingId != bookingId) {
+          return const Scaffold(
+            body: AppErrorState(message: 'بيانات المحادثة غير متاحة.'),
+          );
+        }
+        return BookingChatScreen(args: args);
       },
     ),
   ],

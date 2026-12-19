@@ -10,6 +10,7 @@ from alkhedma_backend.modules.authentication.firestore_idempotency import Idempo
 
 SUPPORTED_PURPOSES = {
     "providerProfilePicture",
+    "customerProfilePicture",
     "bookingRequest",
     "bookingClarificationRequest",
     "bookingClarificationResponse",
@@ -199,7 +200,8 @@ class MediaService:
         if asset is None:
             raise MediaNotFound()
         if not self._repository.can_access_asset(caller, asset):
-            raise MediaForbidden()
+            # Do not reveal whether a ready asset exists to an unauthorized caller.
+            raise MediaNotFound()
         try:
             result = self._storage.create_download_url(asset["storagePath"])
         except Exception:
@@ -222,23 +224,35 @@ class MediaService:
             # exposing metadata for an object that may already be gone.
             raise MediaDependenciesUnavailable() from None
 
-    def assert_usable(self, account_id: str, media_asset_id: str) -> None:
+    def assert_usable(self, account_id: str, media_asset_id: str, role: str) -> None:
         _validate_id("mediaAssetId", media_asset_id)
         if self._repository is None:
             raise MediaDependenciesUnavailable()
+        purpose = profile_picture_purpose(role)
+        if purpose is None:
+            raise MediaAssetNotUsable()
         asset = self._repository.get_owned_asset(media_asset_id, account_id)
-        if not _asset_is_usable(asset, account_id, "providerProfilePicture"):
+        if not _asset_is_usable(asset, account_id, purpose):
             raise MediaAssetNotUsable()
 
     def assert_usable_in_transaction(
-        self, tx, media_asset_id: str, owner_account_id: str, *, purpose: str
+        self, tx, media_asset_id: str, owner_account_id: str, role: str
     ) -> bool:
+        purpose = profile_picture_purpose(role)
+        if purpose is None:
+            return False
         return self._repository.is_usable_in_transaction(
             tx, media_asset_id, owner_account_id, purpose=purpose
         )
 
     def _authorize_upload_context(self, caller, payload: dict) -> None:
         purpose = payload["purpose"]
+        expected_profile_role = {
+            "providerProfilePicture": "provider",
+            "customerProfilePicture": "customer",
+        }.get(purpose)
+        if expected_profile_role is not None and caller.role != expected_profile_role:
+            raise MediaForbidden()
         if purpose == "bookingRequest" and caller.role != "customer":
             raise MediaForbidden()
         if purpose == "bookingClarificationRequest" and caller.role != "provider":
@@ -250,6 +264,13 @@ class MediaService:
                 caller, payload["bookingId"], purpose
             ):
                 raise MediaForbidden()
+
+
+def profile_picture_purpose(role: str) -> str | None:
+    return {
+        "customer": "customerProfilePicture",
+        "provider": "providerProfilePicture",
+    }.get(role)
 
 
 def _validate_upload_body(body: object) -> dict:

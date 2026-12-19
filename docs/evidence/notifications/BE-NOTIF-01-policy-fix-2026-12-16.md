@@ -31,9 +31,9 @@ Applied the Project Owner's TECH-03 decision:
 From `backend/`, focused unit/API/business tests:
 
 ```powershell
-$env:PYTHONPATH='C:/Users/ASUS/.codex/worktrees/firebase-be-notif/fe_alkhedma/backend/src'
+$env:PYTHONPATH='src'
 $env:PYTHONDONTWRITEBYTECODE='1'
-& 'C:/Users/ASUS/StudioProjects/fe_alkhedma/backend/.venv/Scripts/python.exe' -m pytest -p no:cacheprovider -q tests/test_notifications_service.py tests/test_notifications_api.py tests/test_booking_notifications.py
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q tests/test_notifications_service.py tests/test_notifications_api.py tests/test_booking_notifications.py
 ```
 
 **Result:** 39 passed.
@@ -41,12 +41,12 @@ $env:PYTHONDONTWRITEBYTECODE='1'
 Firestore Emulator persistence tests:
 
 ```powershell
-$env:PYTHONPATH='C:/Users/ASUS/.codex/worktrees/firebase-be-notif/fe_alkhedma/backend/src'
+$env:PYTHONPATH='src'
 $env:PYTHONDONTWRITEBYTECODE='1'
 $env:FIRESTORE_EMULATOR_HOST='127.0.0.1:8080'
 $env:GOOGLE_CLOUD_PROJECT='demo-alkhedma'
 $env:GCE_METADATA_HOST='127.0.0.1:1'
-& 'C:/Users/ASUS/StudioProjects/fe_alkhedma/backend/.venv/Scripts/python.exe' -m pytest -p no:cacheprovider -q tests/test_notifications_emulator.py
+.\.venv\Scripts\python.exe -m pytest -p no:cacheprovider -q tests/test_notifications_emulator.py
 ```
 
 **Result:** 2 passed. Two existing Firestore client warnings note positional `where` filters; no test failed.
