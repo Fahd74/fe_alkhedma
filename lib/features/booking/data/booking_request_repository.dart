@@ -76,7 +76,7 @@ class BookingRequestRepository {
       );
     }
     final response = await _remote.create(
-      draft.toJson(),
+      draft.toBookingCommandJson(),
       options: RequestOptions(
         requiresAuth: true,
         idempotencyKey: idempotencyKey,

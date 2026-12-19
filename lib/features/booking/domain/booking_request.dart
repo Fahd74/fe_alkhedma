@@ -50,6 +50,8 @@ class BookingRequestDraft {
     this.initialOfferNote = '',
     this.requestedAppointmentAt,
     this.mediaAssetIds = const [],
+    this.draftMediaContentType,
+    this.draftMediaSourceName,
     this.serviceAddress,
   });
 
@@ -60,6 +62,8 @@ class BookingRequestDraft {
   final String initialOfferNote;
   final DateTime? requestedAppointmentAt;
   final List<String> mediaAssetIds;
+  final String? draftMediaContentType;
+  final String? draftMediaSourceName;
   final BookingAddress? serviceAddress;
 
   factory BookingRequestDraft.fromJson(Map<String, dynamic> json) {
@@ -91,6 +95,8 @@ class BookingRequestDraft {
           ? DateTime.tryParse(json['requestedAppointmentAt'] as String)
           : null,
       mediaAssetIds: rawMedia is List ? rawMedia.whereType<String>().toList() : const [],
+      draftMediaContentType: json['draftMediaContentType'] as String?,
+      draftMediaSourceName: json['draftMediaSourceName'] as String?,
       serviceAddress: address,
     );
   }
@@ -112,6 +118,8 @@ class BookingRequestDraft {
     String? initialOfferNote,
     DateTime? requestedAppointmentAt,
     List<String>? mediaAssetIds,
+    String? draftMediaContentType,
+    String? draftMediaSourceName,
     BookingAddress? serviceAddress,
     bool clearServiceAddress = false,
   }) => BookingRequestDraft(
@@ -123,16 +131,28 @@ class BookingRequestDraft {
     requestedAppointmentAt:
         requestedAppointmentAt ?? this.requestedAppointmentAt,
     mediaAssetIds: mediaAssetIds ?? this.mediaAssetIds,
+    draftMediaContentType:
+        draftMediaContentType ?? this.draftMediaContentType,
+    draftMediaSourceName: draftMediaSourceName ?? this.draftMediaSourceName,
     serviceAddress: clearServiceAddress
         ? null
         : serviceAddress ?? this.serviceAddress,
   );
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => _toJson(includeDraftMediaMetadata: true);
+
+  Map<String, dynamic> toBookingCommandJson() =>
+      _toJson(includeDraftMediaMetadata: false);
+
+  Map<String, dynamic> _toJson({required bool includeDraftMediaMetadata}) => {
     'providerId': providerId.trim(),
     'providerServiceId': providerServiceId.trim(),
     'problemDescription': problemDescription.trim(),
     if (mediaAssetIds.isNotEmpty) 'mediaAssetIds': List<String>.from(mediaAssetIds),
+    if (includeDraftMediaMetadata && draftMediaContentType != null)
+      'draftMediaContentType': draftMediaContentType,
+    if (includeDraftMediaMetadata && draftMediaSourceName != null)
+      'draftMediaSourceName': draftMediaSourceName,
     if (serviceAddress != null) 'serviceAddress': serviceAddress!.toJson(),
     'initialOffer': {
       'amountPiastres': initialOfferPiastres,

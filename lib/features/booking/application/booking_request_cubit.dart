@@ -64,8 +64,10 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   final String _ownerUid;
   final BookingRequestValidator _validator;
   final DateTime Function() _now;
-  final String _draftId;
+  String _draftId;
   String? _idempotencyKey;
+
+  String get draftId => _draftId;
 
   void updateDraft(BookingRequestDraft draft) {
     emit(
@@ -85,6 +87,7 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
         providerId: state.draft.providerId,
       );
       if (stored == null) return null;
+      _draftId = stored.draftId;
       emit(
         state.copyWith(
           draft: stored.draft,
@@ -100,7 +103,7 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
     }
   }
 
-  Future<void> saveDraft() async {
+  Future<bool> saveDraft() async {
     emit(state.copyWith(isSavingDraft: true, clearError: true));
     try {
       final timestamp = _now();
@@ -112,10 +115,12 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
         updatedAt: timestamp,
       );
       emit(state.copyWith(isSavingDraft: false));
+      return true;
     } catch (error) {
       emit(
         state.copyWith(isSavingDraft: false, errorMessage: _messageFor(error)),
       );
+      return false;
     }
   }
 

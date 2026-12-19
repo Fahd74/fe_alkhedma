@@ -92,12 +92,15 @@ class MediaImageService {
       );
     }
 
+    final outputFormat = sourceType == MediaContentType.png
+        ? CompressFormat.png
+        : policy.format;
     final compressed = await FlutterImageCompress.compressWithList(
       sourceBytes,
       minWidth: policy.minWidth,
       minHeight: policy.minHeight,
       quality: policy.quality,
-      format: policy.format,
+      format: outputFormat,
     );
     if (compressed.isEmpty || compressed.length > maxSourceBytes) {
       throw const ApiException(
@@ -106,7 +109,7 @@ class MediaImageService {
       );
     }
 
-    final outputType = _formatToContentType(policy.format);
+    final outputType = _formatToContentType(outputFormat);
     return MediaImageSelection(
       bytes: compressed,
       contentType: outputType,
