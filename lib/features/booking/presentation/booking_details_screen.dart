@@ -97,7 +97,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                           children: [
                             Expanded(
                               child: Text(
-                                booking.serviceCategory,
+                                booking.serviceCategory.isEmpty
+                                    ? 'الخدمة'
+                                    : booking.serviceCategory,
                                 style: AppTypography.headingSection,
                               ),
                             ),
@@ -107,7 +109,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          'العميل: ${booking.customerName} • النسخة: v${booking.version}',
+                          'الطرف الآخر: ${booking.otherPartyDisplayName} • النسخة: v${booking.version}',
                           style: AppTypography.bodySmall.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -234,9 +236,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       extra: ChatRouteArgs(
         bookingId: booking.id,
         ownerUid: ownerUid,
-        otherPartyName: account.isCustomer
-            ? booking.providerName
-            : booking.customerName,
+        otherPartyName: booking.otherPartyDisplayName,
         currentRole: ChatSenderRole.parse(account.role),
         bookingStatus: booking.status,
         bookingCubit: context.read<BookingCubit>(),
@@ -332,6 +332,46 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 'الموعد المؤكد: ${booking.confirmedAppointment!.toLocal()}',
                 style: AppTypography.bodySmall,
               ),
+            for (final proposal in booking.appointmentProposals) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Text(
+                'اقتراح ${proposal.proposedByRole == 'provider' ? 'المزود' : 'العميل'}: ${proposal.proposedAt.toLocal()} — ${proposal.status}',
+                style: AppTypography.bodySmall,
+              ),
+              if (!booking.status.isTerminal &&
+                  proposal.status.toLowerCase() == 'pending')
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  children: [
+                    AppButton(
+                      label: 'قبول الموعد',
+                      expand: false,
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => context
+                                .read<BookingCubit>()
+                                .respondToAppointmentProposal(
+                                  booking: booking,
+                                  proposalId: proposal.id,
+                                  accept: true,
+                                ),
+                    ),
+                    AppButton(
+                      label: 'رفض الموعد',
+                      expand: false,
+                      onPressed: state.isSubmitting
+                          ? null
+                          : () => context
+                                .read<BookingCubit>()
+                                .respondToAppointmentProposal(
+                                  booking: booking,
+                                  proposalId: proposal.id,
+                                  accept: false,
+                                ),
+                    ),
+                  ],
+                ),
+            ],
             const SizedBox(height: AppSpacing.xs),
             Row(
               children: [
@@ -407,6 +447,20 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text('طلب استفسار من العميل', style: AppTypography.headingSection),
+            for (final clarification in booking.clarifications) ...[
+              const SizedBox(height: AppSpacing.xs),
+              if (clarification.text?.isNotEmpty == true)
+                Text(clarification.text!, style: AppTypography.bodySmall),
+              if (clarification.responseText?.isNotEmpty == true)
+                Text(
+                  'الرد: ${clarification.responseText}',
+                  style: AppTypography.bodySmall,
+                ),
+              Text(
+                clarification.isOpen ? 'بانتظار الرد' : 'تم الرد',
+                style: AppTypography.captionRegular,
+              ),
+            ],
             const SizedBox(height: AppSpacing.xs),
             TextField(
               controller: _clarificationController,

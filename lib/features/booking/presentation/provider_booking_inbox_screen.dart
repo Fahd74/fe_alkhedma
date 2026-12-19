@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/tokens/app_colors.dart';
@@ -40,7 +40,8 @@ class _ProviderBookingInboxScreenState
           if (state.errorMessage != null && state.requests.isEmpty) {
             return AppErrorState(
               message: state.errorMessage!,
-              onRetry: () => context.read<BookingCubit>().loadProviderRequests(),
+              onRetry: () =>
+                  context.read<BookingCubit>().loadProviderRequests(),
             );
           }
           if (state.requests.isEmpty) {
@@ -51,18 +52,20 @@ class _ProviderBookingInboxScreenState
           }
 
           return RefreshIndicator(
-            onRefresh: () => context.read<BookingCubit>().loadProviderRequests(),
+            onRefresh: () =>
+                context.read<BookingCubit>().loadProviderRequests(),
             child: ListView.separated(
               padding: const EdgeInsets.all(AppSpacing.md),
               itemCount: state.requests.length,
-              separatorBuilder: (_, _) =>
-                  const SizedBox(height: AppSpacing.sm),
+              separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
               itemBuilder: (context, index) {
                 final booking = state.requests[index];
                 return _ProviderRequestCard(
                   booking: booking,
                   onTap: () async {
-                    await context.read<BookingCubit>().openBookingDetails(booking);
+                    await context.read<BookingCubit>().openBookingDetails(
+                      booking,
+                    );
                     if (!context.mounted) return;
                     await Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -84,10 +87,7 @@ class _ProviderBookingInboxScreenState
 }
 
 class _ProviderRequestCard extends StatelessWidget {
-  const _ProviderRequestCard({
-    required this.booking,
-    required this.onTap,
-  });
+  const _ProviderRequestCard({required this.booking, required this.onTap});
 
   final Booking booking;
   final VoidCallback onTap;
@@ -106,7 +106,7 @@ class _ProviderRequestCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    booking.customerName,
+                    booking.otherPartyDisplayName,
                     style: AppTypography.headingSection,
                   ),
                   BookingStatusBadge(status: booking.status),
@@ -114,7 +114,9 @@ class _ProviderRequestCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.xs),
               Text(
-                booking.serviceCategory,
+                booking.serviceCategory.isEmpty
+                    ? 'الخدمة'
+                    : booking.serviceCategory,
                 style: AppTypography.bodySmall.copyWith(
                   color: AppColors.textSecondary,
                 ),
@@ -161,4 +163,3 @@ class _ProviderRequestCard extends StatelessWidget {
     return '$day/$month $hour:$minute';
   }
 }
-

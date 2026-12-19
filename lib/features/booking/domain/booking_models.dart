@@ -1,4 +1,4 @@
-﻿enum BookingStatus {
+enum BookingStatus {
   pending,
   clarification,
   accepted,
@@ -21,8 +21,7 @@
   bool get isScheduled =>
       this == accepted || this == onTheWay || this == inProgress;
 
-  bool get isProviderRequestInbox =>
-      this == pending || this == clarification;
+  bool get isProviderRequestInbox => this == pending || this == clarification;
 
   bool get allowsCancellationBeforeTravel =>
       this == pending || this == clarification || this == accepted;
@@ -60,7 +59,9 @@
       case 'PENDING':
         return pending;
       default:
-        throw FormatException("Unknown BookingStatus wire value: ${raw ?? 'null'}");
+        throw FormatException(
+          "Unknown BookingStatus wire value: ${raw ?? 'null'}",
+        );
     }
   }
 }
@@ -82,11 +83,23 @@ enum BookingCancellationReason {
   foundAnotherProvider('foundAnotherProvider', 'تم الاتفاق مع مزود آخر'),
   priceNotSuitable('priceUnsuitable', 'السعر غير مناسب'),
   appointmentNotSuitable('appointmentUnsuitable', 'الموعد غير مناسب'),
-  customerUnableToReceive('customerUnableToReceiveProvider', 'تعذر استقبال المزود'),
-  providerSchedulingConflict('providerUnableToAttendOrSchedulingConflict', 'تعذر الحضور أو يوجد تعارض في المواعيد'),
-  outsideOfferedScope('serviceOutsideOfferedScope', 'الخدمة خارج النطاق المعروض'),
+  customerUnableToReceive(
+    'customerUnableToReceiveProvider',
+    'تعذر استقبال المزود',
+  ),
+  providerSchedulingConflict(
+    'providerUnableToAttendOrSchedulingConflict',
+    'تعذر الحضور أو يوجد تعارض في المواعيد',
+  ),
+  outsideOfferedScope(
+    'serviceOutsideOfferedScope',
+    'الخدمة خارج النطاق المعروض',
+  ),
   unableToCompleteService('unableToCompleteService', 'تعذر إتمام الخدمة'),
-  emergencyOrPersonal('emergencyOrPersonalCircumstances', 'ظروف شخصية أو طارئة'),
+  emergencyOrPersonal(
+    'emergencyOrPersonalCircumstances',
+    'ظروف شخصية أو طارئة',
+  ),
   other('other', 'سبب آخر');
 
   const BookingCancellationReason(this.code, this.labelAr);
@@ -132,17 +145,19 @@ class AppointmentProposal {
 
 class ClarificationEntry {
   final String id;
-  final String senderRole;
+  final String? senderRole;
   final String? text;
+  final String? responseText;
   final List<String> mediaAssetIds;
   final DateTime createdAt;
   final bool isOpen;
 
   const ClarificationEntry({
     required this.id,
-    required this.senderRole,
+    this.senderRole,
     required this.createdAt,
     this.text,
+    this.responseText,
     this.mediaAssetIds = const [],
     this.isOpen = false,
   });
@@ -155,6 +170,7 @@ class Booking {
   final String serviceCategory;
   final String customerName;
   final String providerName;
+  final String counterpartDisplayName;
   final String problemSummary;
   final int startingPricePiastres;
   final int currentPricePiastres;
@@ -180,6 +196,7 @@ class Booking {
     required this.serviceCategory,
     required this.customerName,
     required this.providerName,
+    this.counterpartDisplayName = '',
     required this.problemSummary,
     required this.startingPricePiastres,
     required this.currentPricePiastres,
@@ -202,12 +219,20 @@ class Booking {
   int get initialOfferPiastres =>
       offers.isNotEmpty ? offers.last.amountPiastres : currentPricePiastres;
 
+  String get otherPartyDisplayName => counterpartDisplayName.isNotEmpty
+      ? counterpartDisplayName
+      : customerName.isNotEmpty
+      ? customerName
+      : providerName;
+
   bool get hasOpenClarification =>
       status == BookingStatus.clarification ||
       clarifications.any((item) => item.isOpen);
 
   bool get hasPendingAppointmentProposal => appointmentProposals.any(
-    (p) => p.status.toUpperCase() == 'PENDING' || p.status.toUpperCase() == 'PROPOSED',
+    (p) =>
+        p.status.toUpperCase() == 'PENDING' ||
+        p.status.toUpperCase() == 'PROPOSED',
   );
 
   Booking copyWith({
@@ -217,6 +242,7 @@ class Booking {
     String? serviceCategory,
     String? customerName,
     String? providerName,
+    String? counterpartDisplayName,
     String? problemSummary,
     int? startingPricePiastres,
     int? currentPricePiastres,
@@ -242,8 +268,11 @@ class Booking {
       serviceCategory: serviceCategory ?? this.serviceCategory,
       customerName: customerName ?? this.customerName,
       providerName: providerName ?? this.providerName,
+      counterpartDisplayName:
+          counterpartDisplayName ?? this.counterpartDisplayName,
       problemSummary: problemSummary ?? this.problemSummary,
-      startingPricePiastres: startingPricePiastres ?? this.startingPricePiastres,
+      startingPricePiastres:
+          startingPricePiastres ?? this.startingPricePiastres,
       currentPricePiastres: currentPricePiastres ?? this.currentPricePiastres,
       isPriceAgreed: isPriceAgreed ?? this.isPriceAgreed,
       isAppointmentAgreed: isAppointmentAgreed ?? this.isAppointmentAgreed,
@@ -263,7 +292,3 @@ class Booking {
     );
   }
 }
-
-
-
-

@@ -193,7 +193,7 @@ class ApiClient {
 
       if (body != null) {
         final encoded = body is String ? body : jsonEncode(body);
-        request.write(encoded);
+        request.add(utf8.encode(encoded));
       }
 
       return await request.close();

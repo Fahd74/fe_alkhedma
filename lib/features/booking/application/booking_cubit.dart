@@ -1,6 +1,7 @@
-﻿import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
+import '../../../core/network/api_models.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
 import 'booking_state.dart';
@@ -22,10 +23,9 @@ class BookingCubit extends Cubit<BookingState> {
     );
     try {
       final all = await _repository.getProviderBookingRequests(cursor: cursor);
-      final filtered = all
-          .where((b) => b.status.isProviderRequestInbox)
-          .toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final filtered =
+          all.where((b) => b.status.isProviderRequestInbox).toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       emit(state.copyWith(isLoading: false, requests: filtered));
     } catch (e) {
       emit(
@@ -52,12 +52,20 @@ class BookingCubit extends Cubit<BookingState> {
         month: monthAnchor.month,
         cursor: cursor,
       );
-      final filtered = all.where((b) => (b.status == BookingStatus.accepted || b.status == BookingStatus.onTheWay || b.status == BookingStatus.inProgress)).toList()
-        ..sort((a, b) {
-          final aDate = a.confirmedAppointment ?? a.requestedAppointment;
-          final bDate = b.confirmedAppointment ?? b.requestedAppointment;
-          return aDate.compareTo(bDate);
-        });
+      final filtered =
+          all
+              .where(
+                (b) =>
+                    (b.status == BookingStatus.accepted ||
+                    b.status == BookingStatus.onTheWay ||
+                    b.status == BookingStatus.inProgress),
+              )
+              .toList()
+            ..sort((a, b) {
+              final aDate = a.confirmedAppointment ?? a.requestedAppointment;
+              final bDate = b.confirmedAppointment ?? b.requestedAppointment;
+              return aDate.compareTo(bDate);
+            });
       emit(state.copyWith(isLoading: false, scheduleBookings: filtered));
     } catch (e) {
       emit(
@@ -97,12 +105,15 @@ class BookingCubit extends Cubit<BookingState> {
         statusFilter: statusFilter,
         cursor: cursor,
       );
-      final filtered = all
-          .where((b) =>
-              b.status.isTerminal &&
-              (statusFilter == null || b.status == statusFilter))
-          .toList()
-        ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      final filtered =
+          all
+              .where(
+                (b) =>
+                    b.status.isTerminal &&
+                    (statusFilter == null || b.status == statusFilter),
+              )
+              .toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
       emit(state.copyWith(isLoading: false, historyBookings: filtered));
     } catch (e) {
       emit(
@@ -318,8 +329,7 @@ class BookingCubit extends Cubit<BookingState> {
     required Booking booking,
     required Future<Booking> Function(String idempotencyKey) action,
   }) async {
-    final key =
-        'bk-${booking.id}-v${booking.version}-${DateTime.now().microsecondsSinceEpoch}';
+    final key = RequestOptions.generateIdempotencyKey();
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -389,5 +399,3 @@ class BookingCubit extends Cubit<BookingState> {
     return 'حدث خطأ غير متوقع، حاول مرة أخرى.';
   }
 }
-
-

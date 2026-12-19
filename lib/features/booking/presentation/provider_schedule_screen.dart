@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/tokens/app_colors.dart';
@@ -51,7 +51,8 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
         builder: (context, state) {
           final selected = state.selectedScheduleDate;
           final dayBookings = state.scheduleBookings.where((b) {
-            final appt = (b.confirmedAppointment ?? b.requestedAppointment).toLocal();
+            final appt = (b.confirmedAppointment ?? b.requestedAppointment)
+                .toLocal();
             return appt.year == selected.year &&
                 appt.month == selected.month &&
                 appt.day == selected.day;
@@ -86,7 +87,9 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
                 height: 68,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpacing.md,
+                  ),
                   itemCount: daysInMonth,
                   separatorBuilder: (_, _) =>
                       const SizedBox(width: AppSpacing.xs),
@@ -97,7 +100,8 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
                       _monthAnchor.month,
                       dayNum,
                     );
-                    final isSelected = selected.year == date.year &&
+                    final isSelected =
+                        selected.year == date.year &&
                         selected.month == date.month &&
                         selected.day == date.day;
                     return ChoiceChip(
@@ -110,9 +114,7 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
                 ),
               ),
               const SizedBox(height: AppSpacing.sm),
-              Expanded(
-                child: _buildDayList(context, state, dayBookings),
-              ),
+              Expanded(child: _buildDayList(context, state, dayBookings)),
             ],
           );
         },
@@ -138,7 +140,8 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
     if (dayBookings.isEmpty) {
       return const AppEmptyState(
         title: 'لا توجد حجوزات مجدولة في هذا اليوم',
-        description: 'تظهر هنا الحجوزات المقبولة أو قيد التنقل أو جارية التنفيذ.',
+        description:
+            'تظهر هنا الحجوزات المقبولة أو قيد التنقل أو جارية التنفيذ.',
       );
     }
 
@@ -172,12 +175,14 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          booking.customerName,
+                          booking.otherPartyDisplayName,
                           style: AppTypography.headingSection,
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          booking.serviceCategory,
+                          booking.serviceCategory.isEmpty
+                              ? 'الخدمة'
+                              : booking.serviceCategory,
                           style: AppTypography.bodySmall.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -195,4 +200,3 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
     );
   }
 }
-
