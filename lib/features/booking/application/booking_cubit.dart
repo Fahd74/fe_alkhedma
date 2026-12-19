@@ -257,7 +257,7 @@ class BookingCubit extends Cubit<BookingState> {
     );
   }
 
-  Future<void> requestClarification({
+  Future<bool> requestClarification({
     required Booking booking,
     String? text,
     List<String> mediaAssetIds = const [],
@@ -269,9 +269,9 @@ class BookingCubit extends Cubit<BookingState> {
           validationMessage: 'أدخل نص الاستفسار أو أرفق صورة قبل الإرسال.',
         ),
       );
-      return;
+      return false;
     }
-    await _runMutation(
+    return _runMutation(
       booking: booking,
       action: (key) => _repository.requestClarification(
         bookingId: booking.id,
@@ -279,6 +279,40 @@ class BookingCubit extends Cubit<BookingState> {
         idempotencyKey: key,
         text: cleanText.isEmpty ? null : cleanText,
         mediaAssetIds: mediaAssetIds,
+      ),
+    );
+  }
+
+  Future<bool> respondToClarification({
+    required Booking booking,
+    required String clarificationId,
+    String? text,
+    List<String> mediaIds = const [],
+  }) async {
+    final cleanText = text?.trim() ?? '';
+    if (cleanText.isEmpty && mediaIds.isEmpty) {
+      emit(
+        state.copyWith(
+          validationMessage: 'أدخل الرد أو أرفق صورة قبل الإرسال.',
+        ),
+      );
+      return false;
+    }
+    if (mediaIds.length > 1) {
+      emit(
+        state.copyWith(validationMessage: 'يمكن إرفاق صورة واحدة فقط في الرد.'),
+      );
+      return false;
+    }
+    return _runMutation(
+      booking: booking,
+      action: (key) => _repository.respondToClarification(
+        bookingId: booking.id,
+        clarificationId: clarificationId,
+        expectedVersion: booking.version,
+        idempotencyKey: key,
+        text: cleanText.isEmpty ? null : cleanText,
+        mediaIds: mediaIds,
       ),
     );
   }
@@ -358,7 +392,7 @@ class BookingCubit extends Cubit<BookingState> {
     );
   }
 
-  Future<void> _runMutation({
+  Future<bool> _runMutation({
     required Booking booking,
     required Future<Booking> Function(String idempotencyKey) action,
   }) async {
@@ -383,6 +417,7 @@ class BookingCubit extends Cubit<BookingState> {
           historyBookings: _replaceInList(state.historyBookings, updated),
         ),
       );
+      return true;
     } on ApiException catch (e) {
       if (e.statusCode == 409) {
         final isStateConflict = e.code?.toUpperCase() == 'STATE_CONFLICT';
@@ -418,7 +453,7 @@ class BookingCubit extends Cubit<BookingState> {
                 : 'تم تحديث الحجز من طرف آخر. راجع أحدث نسخة قبل إعادة المحاولة.',
           ),
         );
-        return;
+        return false;
       }
       emit(
         state.copyWith(
@@ -426,6 +461,7 @@ class BookingCubit extends Cubit<BookingState> {
           errorMessage: _friendlyErrorMessage(e),
         ),
       );
+      return false;
     } catch (e) {
       emit(
         state.copyWith(
@@ -433,6 +469,7 @@ class BookingCubit extends Cubit<BookingState> {
           errorMessage: _friendlyErrorMessage(e),
         ),
       );
+      return false;
     }
   }
 

@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/storage/encrypted_storage_service.dart';
+import '../../../core/network/api_exceptions.dart';
 import '../../../core/tokens/app_spacing.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../media/application/media_image_service.dart';
+import '../../media/data/media_repository.dart';
+import '../../media/domain/media_models.dart';
 import '../application/booking_request_cubit.dart';
 import '../data/booking_draft_repository.dart';
 import '../data/booking_request_repository.dart';
 import '../domain/booking_request.dart';
+
+import '../../../core/di/injection_container.dart';
 
 typedef BookingImagePicker = Future<String?> Function();
 
@@ -22,6 +30,10 @@ class BookingRequestRouteArgs {
     required this.draftPersistence,
     this.defaultAddress,
     this.pickImage,
+    this.mediaImageService,
+    this.mediaRepository,
+    this.mediaCompressionPolicy,
+    this.imageSource = ImageSource.gallery,
     this.onSubmitted,
   });
 
@@ -34,6 +46,10 @@ class BookingRequestRouteArgs {
   final BookingDraftPersistence draftPersistence;
   final BookingAddress? defaultAddress;
   final BookingImagePicker? pickImage;
+  final MediaImageService? mediaImageService;
+  final MediaRepository? mediaRepository;
+  final MediaCompressionPolicy? mediaCompressionPolicy;
+  final ImageSource imageSource;
   final ValueChanged<BookingCreationResult>? onSubmitted;
 }
 
@@ -48,6 +64,10 @@ class BookingRequestScreen extends StatefulWidget {
     required this.draftPersistence,
     this.defaultAddress,
     this.pickImage,
+    this.mediaImageService,
+    this.mediaRepository,
+    this.mediaCompressionPolicy,
+    this.imageSource = ImageSource.gallery,
     this.onSubmitted,
     super.key,
   });
@@ -61,6 +81,10 @@ class BookingRequestScreen extends StatefulWidget {
   final BookingDraftPersistence draftPersistence;
   final BookingAddress? defaultAddress;
   final BookingImagePicker? pickImage;
+  final MediaImageService? mediaImageService;
+  final MediaRepository? mediaRepository;
+  final MediaCompressionPolicy? mediaCompressionPolicy;
+  final ImageSource imageSource;
   final ValueChanged<BookingCreationResult>? onSubmitted;
 
   @override
@@ -80,6 +104,35 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
   late final TextEditingController _landmarkController;
   DateTime? _appointment;
   bool _useCustomAddress = false;
+  String? _mediaError;
+  MediaImageSelection? _draftImage;
+  bool _draftImagePersisted = false;
+  bool _isPreparingMedia = false;
+
+  bool get _canPickImage =>
+      widget.pickImage != null ||
+      (_resolvedMediaImageService != null &&
+          _resolvedMediaRepository != null &&
+          _resolvedMediaCompressionPolicy != null);
+
+  MediaImageService? get _resolvedMediaImageService =>
+      widget.mediaImageService ??
+      (sl.isRegistered<MediaImageService>() ? sl<MediaImageService>() : null);
+
+  MediaRepository? get _resolvedMediaRepository =>
+      widget.mediaRepository ??
+      (sl.isRegistered<MediaRepository>() ? sl<MediaRepository>() : null);
+
+  MediaCompressionPolicy? get _resolvedMediaCompressionPolicy =>
+      widget.mediaCompressionPolicy ??
+      (sl.isRegistered<MediaCompressionPolicy>()
+          ? sl<MediaCompressionPolicy>()
+          : null);
+
+  EncryptedStorageService? get _draftMediaStorage =>
+      sl.isRegistered<EncryptedStorageService>()
+      ? sl<EncryptedStorageService>()
+      : null;
 
   @override
   void initState() {
@@ -126,6 +179,37 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       _landmarkController.text = address.landmark;
       _useCustomAddress = widget.defaultAddress == null;
     }
+    final mediaType = draft.draftMediaContentType;
+    final sourceName = draft.draftMediaSourceName;
+    final storage = _draftMediaStorage;
+    if (mediaType != null && sourceName != null && storage != null) {
+      final matchingTypes = MediaContentType.values
+          .where((type) => type.value == mediaType)
+          .toList();
+      final contentType = matchingTypes.isEmpty ? null : matchingTypes.first;
+      if (contentType != null) {
+        try {
+          final bytes = await storage.readDraftMedia(
+            ownerUid: widget.ownerUid,
+            mediaId: stored.draftId,
+          );
+          if (bytes != null) {
+            _draftImage = MediaImageSelection(
+              bytes: bytes,
+              contentType: contentType,
+              sourceName: sourceName,
+            );
+            _draftImagePersisted = true;
+          } else {
+            _mediaError =
+                'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.';
+          }
+        } catch (_) {
+          _mediaError = 'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.';
+        }
+      }
+    }
+    if (!mounted) return;
     setState(() {});
   }
 
@@ -147,7 +231,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
   void _updateDraft(BookingRequestDraft draft) => _cubit.updateDraft(draft);
 
   void _updateCustomAddress() {
-    final current = _cubit.state.draft.serviceAddress ??
+    final current =
+        _cubit.state.draft.serviceAddress ??
         const BookingAddress(
           governorateId: '',
           cityArea: '',
@@ -192,19 +277,145 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       time.minute,
     );
     setState(() => _appointment = selected);
-    _updateDraft(
-      _cubit.state.draft.copyWith(requestedAppointmentAt: selected),
-    );
+    _updateDraft(_cubit.state.draft.copyWith(requestedAppointmentAt: selected));
   }
 
   Future<void> _pickImage() async {
     final picker = widget.pickImage;
-    if (picker == null || _cubit.state.draft.mediaAssetIds.isNotEmpty) return;
-    final mediaId = await picker();
-    if (!mounted || mediaId == null || mediaId.trim().isEmpty) return;
-    _updateDraft(
-      _cubit.state.draft.copyWith(mediaAssetIds: [mediaId.trim()]),
-    );
+    if (!_canPickImage ||
+        _isPreparingMedia ||
+        _draftImage != null ||
+        _cubit.state.draft.mediaAssetIds.isNotEmpty) {
+      return;
+    }
+    try {
+      if (picker != null) {
+        final mediaId = await picker();
+        if (!mounted || mediaId == null || mediaId.trim().isEmpty) return;
+        _updateDraft(
+          _cubit.state.draft.copyWith(mediaAssetIds: [mediaId.trim()]),
+        );
+        return;
+      }
+
+      final selection = await _resolvedMediaImageService!.pickAndCompress(
+        source: widget.imageSource,
+        policy: _resolvedMediaCompressionPolicy!,
+      );
+      if (!mounted || selection == null) return;
+      _draftImage = selection;
+      _draftImagePersisted = false;
+      _updateDraft(
+        _cubit.state.draft.copyWith(
+          draftMediaContentType: selection.contentType.value,
+          draftMediaSourceName: selection.sourceName,
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _mediaError = error.message);
+    } on Object {
+      if (mounted) setState(() => _mediaError = 'تعذر تجهيز الصورة.');
+    } finally {
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<bool> _persistDraftImage() async {
+    final selection = _draftImage;
+    final storage = _draftMediaStorage;
+    if (selection == null || storage == null || _draftImagePersisted) {
+      return true;
+    }
+    try {
+      await storage.saveDraftMedia(
+        ownerUid: widget.ownerUid,
+        draftId: _cubit.draftId,
+        mediaId: _cubit.draftId,
+        bytes: selection.bytes,
+        mimeType: selection.contentType.value,
+        createdAt: DateTime.now(),
+      );
+      _draftImagePersisted = true;
+      return true;
+    } catch (_) {
+      if (mounted) {
+        setState(() => _mediaError = 'تعذر حفظ الصورة في المسودة المشفرة.');
+      }
+      return false;
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    if (_draftImage != null && _draftMediaStorage == null) {
+      setState(
+        () => _mediaError = 'التخزين المحلي المشفر غير متاح لحفظ صورة المسودة.',
+      );
+      return;
+    }
+    if (!await _cubit.saveDraft()) return;
+    await _persistDraftImage();
+  }
+
+  Future<void> _submit() async {
+    if (_isPreparingMedia) return;
+    final selection = _draftImage;
+    final draft = _cubit.state.draft;
+    if (selection == null &&
+        draft.draftMediaContentType != null &&
+        draft.mediaAssetIds.isEmpty) {
+      setState(
+        () => _mediaError =
+            'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.',
+      );
+      return;
+    }
+    if (selection == null) {
+      await _cubit.submit();
+      return;
+    }
+    if (draft.mediaAssetIds.isNotEmpty) {
+      if (_draftMediaStorage != null && !await _cubit.saveDraft()) return;
+      await _cubit.submit();
+      return;
+    }
+
+    final storage = _draftMediaStorage;
+    if (storage == null) {
+      setState(
+        () => _mediaError = 'التخزين المحلي المشفر غير متاح لحفظ صورة المسودة.',
+      );
+      return;
+    }
+
+    final repository = _resolvedMediaRepository;
+    if (repository == null) {
+      setState(() => _mediaError = 'خدمة رفع الصور غير متاحة حاليًا.');
+      return;
+    }
+
+    setState(() {
+      _isPreparingMedia = true;
+      _mediaError = null;
+    });
+    try {
+      if (!await _cubit.saveDraft() || !await _persistDraftImage()) return;
+
+      final asset = await repository.uploadSelection(
+        selection: selection,
+        purpose: MediaPurpose.bookingRequest,
+      );
+      _cubit.updateDraft(
+        _cubit.state.draft.copyWith(mediaAssetIds: [asset.mediaAssetId]),
+      );
+      if (!await _cubit.saveDraft()) return;
+      await _cubit.submit();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _mediaError = error.message);
+    } on Object {
+      if (mounted) setState(() => _mediaError = 'تعذر تجهيز الصورة.');
+    } finally {
+      if (mounted) setState(() => _isPreparingMedia = false);
+    }
   }
 
   @override
@@ -221,11 +432,15 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
           body: ListView(
             padding: const EdgeInsets.all(AppSpacing.lg),
             children: [
-              Text(widget.providerName, style: Theme.of(context).textTheme.titleLarge),
+              Text(
+                widget.providerName,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
               const SizedBox(height: AppSpacing.xs),
               Text(widget.serviceName),
               const SizedBox(height: AppSpacing.lg),
               if (state.errorMessage != null) _ErrorBanner(state.errorMessage!),
+              if (_mediaError != null) _ErrorBanner(_mediaError!),
               AppTextField(
                 label: 'وصف المشكلة',
                 controller: _descriptionController,
@@ -240,11 +455,12 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
               AppTextField(
                 label: 'العرض المبدئي بالجنيه',
                 controller: _offerController,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                errorText: state.validationErrors['initialOffer'],
-                onChanged: (value) => _updateDraft(
-                  state.draft.copyWith(initialOfferEgp: value),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
                 ),
+                errorText: state.validationErrors['initialOffer'],
+                onChanged: (value) =>
+                    _updateDraft(state.draft.copyWith(initialOfferEgp: value)),
               ),
               const SizedBox(height: AppSpacing.lg),
               AppTextField(
@@ -253,9 +469,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                 minLines: 2,
                 maxLines: 4,
                 errorText: state.validationErrors['initialOfferNote'],
-                onChanged: (value) => _updateDraft(
-                  state.draft.copyWith(initialOfferNote: value),
-                ),
+                onChanged: (value) =>
+                    _updateDraft(state.draft.copyWith(initialOfferNote: value)),
               ),
               const SizedBox(height: AppSpacing.lg),
               _AppointmentButton(
@@ -301,7 +516,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                 AppTextField(
                   label: 'المحافظة أو معرّف المحافظة',
                   controller: _governorateController,
-                  errorText: state.validationErrors['serviceAddress.governorateId'],
+                  errorText:
+                      state.validationErrors['serviceAddress.governorateId'],
                   onChanged: (_) => _updateCustomAddress(),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -322,14 +538,16 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                 AppTextField(
                   label: 'رقم المبنى',
                   controller: _buildingController,
-                  errorText: state.validationErrors['serviceAddress.buildingNumber'],
+                  errorText:
+                      state.validationErrors['serviceAddress.buildingNumber'],
                   onChanged: (_) => _updateCustomAddress(),
                 ),
                 const SizedBox(height: AppSpacing.md),
                 AppTextField(
                   label: 'الطابق/الشقة (اختياري)',
                   controller: _floorController,
-                  errorText: state.validationErrors['serviceAddress.floorApartment'],
+                  errorText:
+                      state.validationErrors['serviceAddress.floorApartment'],
                   onChanged: (_) => _updateCustomAddress(),
                 ),
                 const SizedBox(height: AppSpacing.md),
@@ -340,19 +558,19 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                   onChanged: (_) => _updateCustomAddress(),
                 ),
               ],
-              const SizedBox(height: AppSpacing.lg),
-              OutlinedButton.icon(
-                onPressed: state.isBusy || widget.pickImage == null
-                    ? null
-                    : _pickImage,
-                icon: const Icon(Icons.image_outlined),
-                label: Text(
-                  state.draft.mediaAssetIds.isEmpty
-                      ? 'إضافة صورة واحدة اختيارية'
-                      : 'تمت إضافة صورة واحدة',
+              if (_canPickImage) ...[
+                const SizedBox(height: AppSpacing.lg),
+                OutlinedButton.icon(
+                  onPressed: state.isBusy ? null : _pickImage,
+                  icon: const Icon(Icons.image_outlined),
+                  label: Text(
+                    state.draft.mediaAssetIds.isEmpty && _draftImage == null
+                        ? 'إضافة صورة واحدة اختيارية'
+                        : 'تمت إضافة صورة واحدة',
+                  ),
                 ),
-              ),
-              if (widget.pickImage == null)
+              ],
+              if (!_canPickImage)
                 const _InlineError('اختيار الصور سيتاح بعد ربط خدمة الوسائط.'),
               if (state.validationErrors['mediaAssetIds'] != null)
                 _InlineError(state.validationErrors['mediaAssetIds']!),
@@ -361,13 +579,15 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                 label: 'حفظ كمسودة',
                 variant: AppButtonVariant.secondary,
                 isLoading: state.isSavingDraft,
-                onPressed: state.isBusy ? null : _cubit.saveDraft,
+                onPressed: state.isBusy || _isPreparingMedia
+                    ? null
+                    : _saveDraft,
               ),
               const SizedBox(height: AppSpacing.md),
               AppButton(
                 label: 'إرسال طلب الحجز',
-                isLoading: state.isSubmitting,
-                onPressed: state.isBusy ? null : _cubit.submit,
+                isLoading: state.isSubmitting || _isPreparingMedia,
+                onPressed: state.isBusy || _isPreparingMedia ? null : _submit,
               ),
               const SizedBox(height: AppSpacing.md),
               const Text(
