@@ -123,7 +123,7 @@ class _FakeBookingRepository implements BookingRepository {
     required int expectedVersion,
     required String idempotencyKey,
     String? text,
-    List<String> mediaIds = const [],
+    List<String> mediaAssetIds = const [],
   }) async {
     initialBooking = initialBooking.copyWith(
       version: expectedVersion + 1,
@@ -290,3 +290,4 @@ void main() {
     expect(find.textContaining('بحاجة إلى توضيح'), findsOneWidget);
   });
 }
+
