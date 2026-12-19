@@ -1,4 +1,5 @@
-﻿import 'dart:convert';
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:fe_alkhedma/core/firebase/firebase_configuration.dart';
@@ -156,9 +157,9 @@ void main() {
             'expected-version-header':
                 request.headers.value('X-Expected-Version') ?? '',
           };
-          requestBody =
-              jsonDecode(await utf8.decoder.bind(request).join())
-                  as Map<String, dynamic>;
+          requestBody = jsonDecode(
+            await utf8.decoder.bind(request).join(),
+          ) as Map<String, dynamic>;
           request.response
             ..statusCode = HttpStatus.ok
             ..headers.contentType = ContentType.json
@@ -397,7 +398,9 @@ void main() {
         var count = 0;
         server.listen((request) async {
           count++;
-          seenTokens.add(request.headers.value(HttpHeaders.authorizationHeader));
+          seenTokens.add(
+            request.headers.value(HttpHeaders.authorizationHeader),
+          );
           if (count == 1) {
             request.response
               ..statusCode = HttpStatus.unauthorized
@@ -428,6 +431,171 @@ void main() {
     );
 
     test(
+      'bounds initial Firebase token retrieval by the request timeout',
+      () async {
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        var requestCount = 0;
+        server.listen((request) async {
+          requestCount++;
+          await request.response.close();
+        });
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+          authInterceptor: AuthTokenInterceptor(
+            tokenProvider: ({bool forceRefresh = false}) =>
+                Completer<String?>().future,
+          ),
+        );
+
+        await expectLater(
+          client.get(
+            '/me',
+            options: const RequestOptions(timeout: Duration(milliseconds: 50)),
+          ),
+          throwsA(
+            isA<ApiException>()
+                .having((error) => error.code, 'code', 'TIMEOUT')
+                .having((error) => error.isTimeout, 'isTimeout', isTrue),
+          ),
+        );
+
+        await server.close(force: true);
+        expect(requestCount, 0);
+      },
+    );
+
+    test('bounds token refresh after 401 by the request timeout', () async {
+      final refreshCalls = <bool>[];
+      var requestCount = 0;
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        requestCount++;
+        request.response
+          ..statusCode = HttpStatus.unauthorized
+          ..write('{}');
+        await request.response.close();
+      });
+      final client = ApiClient(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+        authInterceptor: AuthTokenInterceptor(
+          tokenProvider: ({bool forceRefresh = false}) {
+            refreshCalls.add(forceRefresh);
+            return forceRefresh
+                ? Completer<String?>().future
+                : Future.value('stale-token');
+          },
+        ),
+      );
+
+      await expectLater(
+        client.get(
+          '/me',
+          options: const RequestOptions(timeout: Duration(milliseconds: 50)),
+        ),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.code, 'code', 'TIMEOUT')
+              .having((error) => error.isTimeout, 'isTimeout', isTrue),
+        ),
+      );
+
+      await server.close(force: true);
+      expect(refreshCalls, [false, true]);
+      expect(requestCount, 1);
+    });
+
+    test(
+      'does not retry a mutation after 401 without an idempotency key',
+      () async {
+        final refreshCalls = <bool>[];
+        var requestCount = 0;
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        server.listen((request) async {
+          requestCount++;
+          request.response
+            ..statusCode = HttpStatus.unauthorized
+            ..write('{}');
+          await request.response.close();
+        });
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+          authInterceptor: AuthTokenInterceptor(
+            tokenProvider: ({bool forceRefresh = false}) async {
+              refreshCalls.add(forceRefresh);
+              return 'session-token';
+            },
+          ),
+        );
+
+        await expectLater(
+          client.post('/bookings', body: const {}),
+          throwsA(
+            isA<ApiException>().having(
+              (error) => error.statusCode,
+              'statusCode',
+              HttpStatus.unauthorized,
+            ),
+          ),
+        );
+
+        await server.close(force: true);
+        expect(refreshCalls, [false]);
+        expect(requestCount, 1);
+      },
+    );
+
+    test(
+      'retries a mutation after 401 only with its original idempotency key',
+      () async {
+        const key = 'd59a0814-6d66-4cd7-a5cb-ed49bc0a0a7b';
+        final refreshCalls = <bool>[];
+        final seenKeys = <String?>[];
+        final seenBodies = <Map<String, dynamic>>[];
+        final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        var requestCount = 0;
+        server.listen((request) async {
+          requestCount++;
+          seenKeys.add(request.headers.value('Idempotency-Key'));
+          seenBodies.add(
+            jsonDecode(await utf8.decoder.bind(request).join())
+                as Map<String, dynamic>,
+          );
+          request.response
+            ..statusCode = requestCount == 1
+                ? HttpStatus.unauthorized
+                : HttpStatus.ok
+            ..headers.contentType = ContentType.json
+            ..write('{}');
+          await request.response.close();
+        });
+        final client = ApiClient(
+          baseUrl: 'http://${server.address.address}:${server.port}',
+          authInterceptor: AuthTokenInterceptor(
+            tokenProvider: ({bool forceRefresh = false}) async {
+              refreshCalls.add(forceRefresh);
+              return forceRefresh ? 'fresh-token' : 'stale-token';
+            },
+          ),
+        );
+
+        await client.post(
+          '/bookings',
+          body: const {'description': 'same command'},
+          options: const RequestOptions(idempotencyKey: key),
+        );
+
+        await server.close(force: true);
+        expect(refreshCalls, [false, true]);
+        expect(requestCount, 2);
+        expect(seenKeys, [key, key]);
+        expect(seenBodies, [
+          {'description': 'same command'},
+          {'description': 'same command'},
+        ]);
+      },
+    );
+
+    test(
       'maps token provider exceptions to TOKEN_ERROR instead of UNKNOWN_ERROR',
       () async {
         final client = ApiClient(
@@ -451,10 +619,13 @@ void main() {
   });
 
   group('FirebaseConfiguration missing values guard', () {
-    test('returns null options and false when Firebase defines are missing', () async {
-      expect(FirebaseConfiguration.options, isNull);
-      expect(await FirebaseConfiguration.initialize(), isFalse);
-    });
+    test(
+      'returns null options and false when Firebase defines are missing',
+      () async {
+        expect(FirebaseConfiguration.options, isNull);
+        expect(await FirebaseConfiguration.initialize(), isFalse);
+      },
+    );
   });
 }
 

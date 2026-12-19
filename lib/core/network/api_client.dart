@@ -6,13 +6,12 @@ import 'api_exceptions.dart';
 import 'api_models.dart';
 import 'auth_token_interceptor.dart';
 
-typedef HttpRequestExecutor =
-    Future<HttpClientResponse> Function(
-      String method,
-      Uri uri,
-      Map<String, String> headers,
-      Object? body,
-    );
+typedef HttpRequestExecutor = Future<HttpClientResponse> Function(
+  String method,
+  Uri uri,
+  Map<String, String> headers,
+  Object? body,
+);
 
 class ApiClient {
   final String baseUrl;
@@ -156,7 +155,7 @@ class ApiClient {
           idempotencyKey: stableIdempotencyKey,
           requiresAuth: options.requiresAuth,
           forceRefresh: forceRefreshNextToken,
-        );
+        ).timeout(timeoutDuration);
         forceRefreshNextToken = false;
 
         final response = await _executeRequestAndReadBody(
@@ -174,7 +173,14 @@ class ApiClient {
           return jsonDecode(rawBody);
         }
 
-        if (statusCode == 401 && options.requiresAuth && !refreshedAfter401) {
+        final canSafelyRetryAfter401 =
+            method == 'GET' ||
+            (stableIdempotencyKey != null &&
+                stableIdempotencyKey.trim().isNotEmpty);
+        if (statusCode == 401 &&
+            options.requiresAuth &&
+            canSafelyRetryAfter401 &&
+            !refreshedAfter401) {
           refreshedAfter401 = true;
           forceRefreshNextToken = true;
           continue;
