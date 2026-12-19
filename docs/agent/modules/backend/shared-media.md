@@ -59,6 +59,7 @@ The Architecture records these common file constraints:
 - Supported formats: JPG/JPEG, PNG, and WEBP.
 - Maximum input size: **5 MB before automatic compression**.
 - Profile pictures follow the same format and size constraints.
+- `providerProfilePicture` uploads require the authenticated Provider role; `customerProfilePicture` uploads require the authenticated Customer role. The shared UserAccount picture reference is validated against the trusted role when it is updated.
 - Approved Flutter compression defaults (17 Dec 2026): preserve aspect ratio, longest edge at most 1600 px, quality 80 for JPEG/WebP, and preserve PNG when transparency is needed. Validate image quality and output size before claiming this behavior verified.
 - Backend validation remains authoritative even when Flutter has already validated/compressed a file.
 
@@ -117,6 +118,7 @@ The exact access endpoint shape remains an OpenAPI implementation detail. Signed
 - Validate the Firebase ID Token and resolve the caller's real account/role on the Backend.
 - Check asset ownership, intended usage, and consuming-resource eligibility; for Booking media, verify the relevant Booking participant and applicable action context.
 - A signed URL is a narrow, time-limited capability; it must not replace the Backend's authorization decision.
+- A same-key upload-session replay returns the original response and original `expiresAt`, even after that URL expires. The caller must use a new `Idempotency-Key` to request a fresh upload session; do not represent a replayed expired URL as live.
 - Do not allow a client to request a signed URL for an arbitrary MediaAsset or object path.
 - Keep private Booking descriptions, addresses, clarification content, and images limited to authorized Booking participants.
 - Do not expose private email/phone fields through media metadata.
@@ -185,7 +187,7 @@ Do not treat the media direction as operationally proven until the PoC evidence 
 
 - Supabase free-tier quota, privacy, reliability, and no-billing fit: **Not Verified** until `POC-MEDIA-01` evidence is accepted.
 - Runtime bucket/path and URL lifetimes: **Decided 17 Dec 2026; provider configuration and runtime expiry/access-denial evidence remain Not Verified.**
-- Upload URL replay: current idempotency response persists the signed URL for 24 hours, while the provider URL expires after 2 hours. **Behavior after expiry requires a targeted test and client/API handling evidence.**
+- Upload URL replay: current idempotency response persists the signed URL for 24 hours, while the provider URL expires after 2 hours. The API replay behavior after expiry is covered by a clock-controlled test; provider acceptance of an expired URL and client handling remain **Not Verified** until live Flask-to-Supabase evidence is recorded.
 - Final media metadata fields, object-key generation, and completion validation contract: **Open** where not frozen by the approved schema/API artifacts.
 - Compression defaults: **Decided 17 Dec 2026; Flutter implementation and image-quality/output validation remain Not Verified.**
 - Cleanup cadence: immediate eligible deletion plus daily idempotent orphan cleanup; scheduler mechanism and Free-hosting compatibility remain **Not Verified**.

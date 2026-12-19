@@ -5282,7 +5282,7 @@
             "$ref": "#/components/responses/DefaultError"
           }
         },
-        "description": "Requires Idempotency-Key. Signed URL lifetime is returned as expiresAt; no fixed duration is promised until storage validation is complete.",
+        "description": "Requires Idempotency-Key. Provider and Customer profile-picture purposes are restricted to the matching trusted account role. Supabase upload URLs use the provider-native two-hour lifetime; expiresAt is authoritative. Same-key replay returns the original response, including its original expiry.",
         "security": [
           {
             "FirebaseBearer": []
@@ -5495,9 +5495,6 @@
           "401": {
             "$ref": "#/components/responses/Http401Error"
           },
-          "403": {
-            "$ref": "#/components/responses/Http403Error"
-          },
           "404": {
             "$ref": "#/components/responses/Http404Error"
           },
@@ -5517,6 +5514,7 @@
             "$ref": "#/components/responses/DefaultError"
           }
         },
+        "description": "Returns 404 for missing, not-ready, or inaccessible MediaAssets to avoid revealing whether another account's asset exists. Download URLs expire after 600 seconds and are issued only after fresh authorization.",
         "security": [
           {
             "FirebaseBearer": []
@@ -7570,6 +7568,7 @@
             "type": "string",
             "enum": [
               "providerProfilePicture",
+              "customerProfilePicture",
               "bookingRequest",
               "bookingClarificationRequest",
               "bookingClarificationResponse"
@@ -7600,7 +7599,7 @@
           "contentType",
           "sizeBytes"
         ],
-        "description": "bookingId is required when purpose is bookingClarificationRequest or bookingClarificationResponse; it is omitted for a new bookingRequest and provider profile picture."
+        "description": "bookingId is required when purpose is bookingClarificationRequest or bookingClarificationResponse; it is omitted for bookingRequest and either profile-picture purpose. providerProfilePicture requires a Provider account; customerProfilePicture requires a Customer account."
       },
       "MediaUploadSession": {
         "type": "object",
@@ -7640,6 +7639,7 @@
             "type": "string",
             "enum": [
               "providerProfilePicture",
+              "customerProfilePicture",
               "bookingRequest",
               "bookingClarificationRequest",
               "bookingClarificationResponse"
@@ -7663,6 +7663,7 @@
             "type": "string",
             "enum": [
               "providerProfilePicture",
+              "customerProfilePicture",
               "bookingRequest",
               "bookingClarificationRequest",
               "bookingClarificationResponse"

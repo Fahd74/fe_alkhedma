@@ -5,8 +5,13 @@ from __future__ import annotations
 from datetime import datetime, timezone
 
 from firebase_admin import firestore
+from google.cloud.firestore_v1 import FieldFilter
 
-from alkhedma_backend.modules.discovery.projection import PROJECTIONS, name_search_prefixes
+from alkhedma_backend.modules.discovery.projection import (
+    MAX_PROVIDER_DISCOVERY_ENTRIES,
+    PROJECTIONS,
+    name_search_prefixes,
+)
 
 
 USER_ACCOUNTS = "userAccounts"
@@ -32,6 +37,10 @@ class ProfileNotFound(Exception):
 
 class ProfileInvariantViolation(Exception):
     """Both role profiles exist for one UserAccount."""
+
+
+class DiscoveryProjectionLimitExceeded(RuntimeError):
+    """The Provider has more Discovery entries than the approved governorate bound."""
 
 
 class FirestoreAccountProfileStore:
@@ -73,7 +82,7 @@ class FirestoreAccountProfileStore:
                 raise ProfileNotFound()
             picture_id = fields.get("profilePictureMediaAssetId")
             if picture_id is not None and media_validator is not None:
-                media_validator(tx, account_id, picture_id)
+                media_validator(tx, account_id, picture_id, account["role"])
             changes = dict(fields)
             for field in ("phoneNumber", "profilePictureMediaAssetId"):
                 if changes.get(field, object()) is None:
@@ -101,9 +110,12 @@ class FirestoreAccountProfileStore:
             return []
         snapshots = (
             self._db.collection(PROJECTIONS)
-            .where("providerId", "==", account_id)
+            .where(filter=FieldFilter("providerId", "==", account_id))
+            .limit(MAX_PROVIDER_DISCOVERY_ENTRIES + 1)
             .get(transaction=tx)
         )
+        if len(snapshots) > MAX_PROVIDER_DISCOVERY_ENTRIES:
+            raise DiscoveryProjectionLimitExceeded()
         return list(snapshots)
 
     def get_profile(self, account_id: str, role: str) -> dict:

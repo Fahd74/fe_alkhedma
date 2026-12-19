@@ -11,6 +11,8 @@ from __future__ import annotations
 
 
 PROJECTIONS = "providerDiscoveryEntries"
+# One projection per Egyptian governorate; Architecture §18.6 bounds fan-out at 27.
+MAX_PROVIDER_DISCOVERY_ENTRIES = 27
 
 
 def name_search_prefixes(name: str) -> list[str]:

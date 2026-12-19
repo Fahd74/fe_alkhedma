@@ -37,6 +37,7 @@ class MediaRepositoryStub:
         self.assets = {}
         self.idempotency = {}
         self.allowed_bookings = {("provider-1", "booking-1"), ("customer-1", "booking-1")}
+        self.allowed_profile_pairs = {("provider-1", "customer-1")}
         self.in_use = set()
         self.fail_delete_cleanup = False
 
@@ -87,6 +88,12 @@ class MediaRepositoryStub:
             return True
         if asset.get("purpose") == "providerProfilePicture":
             return asset.get("ownerRole") == "provider" and caller.role == "customer"
+        if asset.get("purpose") == "customerProfilePicture":
+            return (
+                asset.get("ownerRole") == "customer"
+                and caller.role == "provider"
+                and (caller.account_id, asset.get("ownerAccountId")) in self.allowed_profile_pairs
+            )
         if asset.get("purpose") in {"bookingClarificationRequest", "bookingClarificationResponse"}:
             return (caller.account_id, asset.get("bookingId")) in self.allowed_bookings
         return False
@@ -119,6 +126,7 @@ class StorageStub:
         self.uploads = []
         self.deleted = []
         self.download_ttl_seconds = 12
+        self.upload_expires_at = NOW + timedelta(hours=2)
 
     def object_path(self, media_asset_id, content_type):
         suffix = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[content_type]
@@ -128,8 +136,8 @@ class StorageStub:
         self.uploads.append((object_path, content_type))
         self.object_types[object_path] = content_type
         return {
-            "uploadUrl": "https://storage.example.test/signed-upload?token=redacted-test-token",
-            "expiresAt": NOW + timedelta(hours=2),
+            "uploadUrl": f"https://storage.example.test/signed-upload?token=redacted-test-token&session={len(self.uploads)}",
+            "expiresAt": self.upload_expires_at,
             "requiredHeaders": {"content-type": content_type},
         }
 
@@ -155,10 +163,10 @@ def make_png() -> bytes:
     return output.getvalue()
 
 
-def build_app():
+def build_app(clock=None):
     repository = MediaRepositoryStub()
     storage = StorageStub()
-    service = MediaService(repository, storage, clock=lambda: NOW)
+    service = MediaService(repository, storage, clock=clock or (lambda: NOW))
 
     class TestConfig:
         TESTING = True
@@ -218,6 +226,81 @@ def test_upload_session_is_authenticated_validated_idempotent_and_matches_openap
     assert mismatch.status_code == 409
     assert mismatch.get_json()["error"]["code"] == "IDEMPOTENCY_KEY_REUSED"
     assert len(storage.uploads) == 1
+
+
+def test_upload_session_replay_after_url_expiry_returns_original_expired_result():
+    now = [NOW]
+    app, _, storage = build_app(clock=lambda: now[0])
+    client = app.test_client()
+    body = {"purpose": "bookingRequest", "contentType": "image/png", "sizeBytes": 70}
+    first = client.post("/api/v1/media/upload-sessions", json=body, headers=_headers()).get_json()["data"]
+
+    now[0] = NOW + timedelta(hours=2, seconds=1)
+    replay = client.post("/api/v1/media/upload-sessions", json=body, headers=_headers())
+    assert replay.status_code == 201
+    assert replay.get_json()["data"] == first
+    assert replay.get_json()["data"]["expiresAt"] < now[0].isoformat().replace("+00:00", "Z")
+    assert len(storage.uploads) == 1
+
+    storage.upload_expires_at = now[0] + timedelta(hours=2)
+    fresh = client.post(
+        "/api/v1/media/upload-sessions", json=body,
+        headers=_headers(key="a49d4e52-a2d7-4f2a-9efc-81d4f0256a0d"),
+    )
+    assert fresh.status_code == 201
+    fresh_data = fresh.get_json()["data"]
+    assert fresh_data["mediaAssetId"] != first["mediaAssetId"]
+    assert fresh_data["expiresAt"] > now[0].isoformat().replace("+00:00", "Z")
+    assert len(storage.uploads) == 2
+
+
+def test_profile_picture_upload_purpose_is_restricted_to_matching_role():
+    app, repository, _ = build_app()
+    client = app.test_client()
+    base = {"contentType": "image/png", "sizeBytes": 70}
+    provider_upload = client.post(
+        "/api/v1/media/upload-sessions",
+        json={**base, "purpose": "providerProfilePicture"},
+        headers=_headers("provider-token", "40000000-0000-4000-8000-000000000011"),
+    )
+    customer_upload = client.post(
+        "/api/v1/media/upload-sessions",
+        json={**base, "purpose": "customerProfilePicture"},
+        headers=_headers("customer-token", "40000000-0000-4000-8000-000000000012"),
+    )
+    wrong_provider_role = client.post(
+        "/api/v1/media/upload-sessions",
+        json={**base, "purpose": "customerProfilePicture"},
+        headers=_headers("provider-token", "40000000-0000-4000-8000-000000000013"),
+    )
+    wrong_customer_role = client.post(
+        "/api/v1/media/upload-sessions",
+        json={**base, "purpose": "providerProfilePicture"},
+        headers=_headers("customer-token", "40000000-0000-4000-8000-000000000014"),
+    )
+
+    assert provider_upload.status_code == 201
+    assert customer_upload.status_code == 201
+    assert wrong_provider_role.status_code == 403
+    assert wrong_customer_role.status_code == 403
+    assert {asset["purpose"] for asset in repository.assets.values()} == {
+        "providerProfilePicture", "customerProfilePicture"
+    }
+
+
+def test_openapi_documents_role_scoped_profile_pictures_and_non_oracular_downloads():
+    contract = _contract()
+    upload_schema = contract["components"]["schemas"]["MediaUploadCreate"]
+    assert {
+        "providerProfilePicture", "customerProfilePicture"
+    } <= set(upload_schema["properties"]["purpose"]["enum"])
+    assert "providerProfilePicture requires a Provider account" in upload_schema["description"]
+    assert "customerProfilePicture requires a Customer account" in upload_schema["description"]
+
+    download_operation = contract["paths"]["/media/{mediaAssetId}/download-url"]["get"]
+    assert "404" in download_operation["responses"]
+    assert "403" not in download_operation["responses"]
+    assert "inaccessible MediaAssets" in download_operation["description"]
 
 
 def test_upload_requires_valid_identity_key_and_allowed_actor_context():
@@ -348,6 +431,22 @@ def test_download_requires_ready_asset_and_eligible_owner_or_participant_and_ret
     assert data["expiresAt"] == "2026-12-16T10:00:12Z"
     assert data["downloadUrl"].startswith("https://storage.example.test/")
 
+    customer_picture = client.post(
+        "/api/v1/media/upload-sessions",
+        json={"purpose": "customerProfilePicture", "contentType": "image/png", "sizeBytes": len(storage.content)},
+        headers=_headers("customer-token", "70000000-0000-4000-8000-000000000002"),
+    ).get_json()["data"]["mediaAssetId"]
+    repository.assets[customer_picture]["ownerRole"] = "customer"
+    repository.assets[customer_picture]["status"] = "ready"
+    provider_can_read_customer_picture = client.get(
+        f"/api/v1/media/{customer_picture}/download-url", headers=_headers("provider-token")
+    )
+    customer_cannot_read_other_customer_picture = client.get(
+        f"/api/v1/media/{customer_picture}/download-url", headers=_headers("other-token")
+    )
+    assert provider_can_read_customer_picture.status_code == 200
+    assert customer_cannot_read_other_customer_picture.status_code == 404
+
     request_key = "70000000-0000-4000-8000-000000000001"
     customer_body = {
         "purpose": "bookingClarificationResponse",
@@ -363,7 +462,9 @@ def test_download_requires_ready_asset_and_eligible_owner_or_participant_and_ret
     participant = client.get(f"/api/v1/media/{clarification}/download-url", headers=_headers("provider-token"))
     assert participant.status_code == 200
     denied = client.get(f"/api/v1/media/{clarification}/download-url", headers=_headers("other-token"))
-    assert denied.status_code == 403
+    missing = client.get("/api/v1/media/missing-media-asset/download-url", headers=_headers("other-token"))
+    assert denied.status_code == missing.status_code == 404
+    assert denied.get_json()["error"] == missing.get_json()["error"]
     assert path
 
 
@@ -373,25 +474,26 @@ def test_delete_is_owner_only_checks_reference_and_retries_after_storage_failure
     created = client.post(
         "/api/v1/media/upload-sessions",
         json={"purpose": "providerProfilePicture", "contentType": "image/png", "sizeBytes": len(storage.content)},
-        headers=_headers(),
+        headers=_headers("provider-token"),
     ).get_json()["data"]
     media_id = created["mediaAssetId"]
     path = repository.assets[media_id]["storagePath"]
     repository.assets[media_id]["status"] = "ready"
     repository.in_use.add(media_id)
-    assert client.delete(f"/api/v1/media/{media_id}", headers=_headers()).status_code == 409
+    owner_headers = _headers("provider-token")
+    assert client.delete(f"/api/v1/media/{media_id}", headers=owner_headers).status_code == 409
     repository.in_use.clear()
 
     denied = client.delete(f"/api/v1/media/{media_id}", headers=_headers("other-token"))
     assert denied.status_code == 404
 
     storage.delete_object = lambda _: (_ for _ in ()).throw(RuntimeError("provider failure"))
-    failed = client.delete(f"/api/v1/media/{media_id}", headers=_headers())
+    failed = client.delete(f"/api/v1/media/{media_id}", headers=owner_headers)
     assert failed.status_code == 503
     assert repository.assets[media_id]["status"] == "deleting"
 
     storage.delete_object = lambda value: storage.deleted.append(value)
-    deleted = client.delete(f"/api/v1/media/{media_id}", headers=_headers())
+    deleted = client.delete(f"/api/v1/media/{media_id}", headers=owner_headers)
     assert deleted.status_code == 200
     assert deleted.get_json()["data"] == {"accepted": True}
     assert storage.deleted[-1] == path

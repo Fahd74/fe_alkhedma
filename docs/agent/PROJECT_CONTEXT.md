@@ -195,7 +195,7 @@ Backend integrations:
     Firebase Cloud Messaging
     Email delivery provider (Brevo initial PoC direction)
     Supabase Storage (selected MVP direction, subject to proof)
-    Candidate free hosting: Render Free; PythonAnywhere Free fallback
+    Current test/demo free hosting: PythonAnywhere Free (Render Free blocked — payment-card requirement)
 </escape>
 
 ### 5.1 Flutter application
@@ -253,7 +253,7 @@ The architecture specifies directions and boundaries; selection does not mean th
 | Email / OTP | Brevo is the initial email-provider testing direction | Sender/domain setup, free-tier suitability, deliverability, rate limits, and failure behavior need evidence. |
 | Push | FCM, initiated by trusted Backend code after business commit | Physical device receipt, token lifecycle, invalid-token handling, and permission behavior require tests. |
 | File storage | Supabase Storage Free selected as MVP direction | Free-tier quota, privacy, bucket/path policies, signed URL behavior, reliability, and no-billing fit need proof. |
-| Backend hosting | Render Free candidate; PythonAnywhere Free fallback | Cold starts, connectivity, runtime limits, persistence, workers/schedulers, and free-tier constraints need a PoC. |
+| Backend hosting | PythonAnywhere Free is the current test/demo host; Render Free route blocked (payment-card requirement) | PoC verified for the health-check deployment only ([POC-HOST-01](../ops/POC-HOST-01.md)); monthly expiry/renewal, one web worker, outbound allowlist, partial cold-start evidence; not production approval. |
 | Offline database | Drift/SQLite with SQLCipher + Android Keystore design | Encryption integration, migration behavior, key handling, account isolation, and device compatibility need tests. |
 | Firestore security | Rules-protected permitted reads; business writes through Backend | Executable positive/negative Emulator tests and the Security Gate must pass. |
 | API contracts | Flask HTTPS APIs with shared mutation semantics | Capability DTOs, validation, error catalogue, pagination, idempotency, and expectedVersion contracts must be frozen and tested before dependent integration. |

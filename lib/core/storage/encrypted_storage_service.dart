@@ -232,6 +232,37 @@ class EncryptedStorageService {
         .get();
   }
 
+  Future<void> deleteDraft({
+    required String ownerUid,
+    required String draftId,
+  }) async {
+    _requireOwnerUid(ownerUid);
+    _requireIdentifier(draftId, 'draftId');
+    final mediaReferences =
+        await (database.select(database.draftMediaEntries)..where(
+              (row) =>
+                  row.ownerUid.equals(ownerUid) & row.draftId.equals(draftId),
+            ))
+            .get();
+
+    await database.transaction(() async {
+      await (database.delete(database.draftMediaEntries)..where(
+            (row) =>
+                row.ownerUid.equals(ownerUid) & row.draftId.equals(draftId),
+          ))
+          .go();
+      await (database.delete(database.draftEntries)..where(
+            (row) =>
+                row.ownerUid.equals(ownerUid) & row.draftId.equals(draftId),
+          ))
+          .go();
+    });
+
+    for (final reference in mediaReferences) {
+      await _draftMediaStore.delete(reference.encryptedFileName);
+    }
+  }
+
   Future<void> saveDraftMedia({
     required String ownerUid,
     required String draftId,

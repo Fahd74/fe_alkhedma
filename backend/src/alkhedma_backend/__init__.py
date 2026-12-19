@@ -269,23 +269,25 @@ class _ProfilePictureMediaValidator:
     def __init__(self, app: Flask) -> None:
         self._app = app
 
-    def assert_usable(self, account_id: str, media_asset_id: str) -> None:
+    def assert_usable(self, account_id: str, media_asset_id: str, role: str) -> None:
         service = self._app.extensions.get("media_service")
         if service is None:
             raise RuntimeError("Media service unavailable")
         try:
-            service.assert_usable(account_id, media_asset_id)
+            service.assert_usable(account_id, media_asset_id, role)
         except MediaAssetNotUsable:
             from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
 
             raise ProfilePictureNotUsable() from None
 
-    def assert_usable_in_transaction(self, tx, account_id: str, media_asset_id: str) -> None:
-        repository = self._app.extensions.get("media_repository")
-        if repository is None:
-            raise RuntimeError("Media repository unavailable")
+    def assert_usable_in_transaction(
+        self, tx, account_id: str, media_asset_id: str, role: str
+    ) -> None:
+        service = self._app.extensions.get("media_service")
+        if service is None:
+            raise RuntimeError("Media service unavailable")
         try:
-            repository.assert_usable_in_transaction(tx, account_id, media_asset_id)
+            service.assert_usable_in_transaction(tx, media_asset_id, account_id, role)
         except MediaAssetNotUsable:
             from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
 

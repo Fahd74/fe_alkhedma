@@ -8,8 +8,11 @@ import pytest
 from firebase_admin import firestore
 from google.auth.credentials import AnonymousCredentials
 
-from alkhedma_backend.application.media import MediaConflict, MediaForbidden
-from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
+from alkhedma_backend.application.media import MediaAssetNotUsable, MediaConflict, MediaForbidden
+from alkhedma_backend.modules.authentication.firestore_idempotency import (
+    FirestoreIdempotencyStore,
+    IdempotencyState,
+)
 from alkhedma_backend.modules.identity_access.service import Caller
 from alkhedma_backend.modules.media.firestore_media import FirestoreMediaRepository
 
@@ -97,7 +100,23 @@ def test_upload_session_and_idempotency_are_atomic_and_identity_scoped():
         first = _create(repo, customer, key, payload, asset, now)
         replay = _create(repo, customer, key, payload, asset, now)
         assert replay == first
-        assert db.collection("mediaAssets").document(asset["mediaAssetId"]).get().exists
+        stored_asset = db.collection("mediaAssets").document(asset["mediaAssetId"]).get().to_dict()
+        assert stored_asset is not None
+        assert "uploadUrl" not in stored_asset
+        record_ref = db.collection("idempotencyRecords").document(
+            repo._idempotency._record_id("media.uploadSession", customer.firebase_uid, key)
+        )
+        stored_idempotency = record_ref.get().to_dict()
+        assert stored_idempotency["response"] == first
+        assert stored_idempotency["response"]["uploadUrl"] == first["uploadUrl"]
+
+        state, after_upload_expiry = repo.lookup_idempotency(
+            scope="media.uploadSession", caller=customer, key=key, payload=payload,
+            now=now + timedelta(hours=2, seconds=1),
+        )
+        assert state == IdempotencyState.REPLAY
+        assert after_upload_expiry == first
+        assert after_upload_expiry["expiresAt"] == first["expiresAt"]
 
         with pytest.raises(MediaConflict, match="IDEMPOTENCY_KEY_REUSED"):
             _create(repo, customer, key, {**payload, "sizeBytes": 129}, asset, now)
@@ -106,9 +125,7 @@ def test_upload_session_and_idempotency_are_atomic_and_identity_scoped():
         assert repo.new_media_asset_id(customer.firebase_uid, key) != repo.new_media_asset_id(other.firebase_uid, key)
     finally:
         db.collection("mediaAssets").document(asset["mediaAssetId"]).delete()
-        db.collection("idempotencyRecords").document(
-            repo._idempotency._record_id("media.uploadSession", customer.firebase_uid, key)
-        ).delete()
+        record_ref.delete()
         db.collection("bookings").document(booking_id).delete()
         _delete_account_records(db, customer)
         _delete_account_records(db, provider)
@@ -166,6 +183,59 @@ def test_media_validation_requires_matching_owner_purpose_and_ready_state():
         assert transaction_check(tx, asset["mediaAssetId"], customer_id, "bookingRequest") is False
     finally:
         ref.delete()
+        db.collection("bookings").document(booking_id).delete()
+        _delete_account_records(db, customer)
+        _delete_account_records(db, provider)
+
+
+def test_profile_picture_media_is_role_scoped_and_access_follows_owner_role():
+    db, repo, booking_id, customer_id, provider_id, customer, provider, now = _fixture()
+    provider_key = str(uuid.uuid4())
+    customer_key = str(uuid.uuid4())
+    provider_asset = _asset(
+        repo, provider, provider_key, now, purpose="providerProfilePicture", status="ready"
+    )
+    customer_asset = _asset(
+        repo, customer, customer_key, now, purpose="customerProfilePicture", status="ready"
+    )
+    provider_ref = db.collection("mediaAssets").document(provider_asset["mediaAssetId"])
+    customer_ref = db.collection("mediaAssets").document(customer_asset["mediaAssetId"])
+    provider_ref.set(provider_asset)
+    customer_ref.set(customer_asset)
+    outsider_id = f"media-outsider-{uuid.uuid4().hex}"
+    outsider_uid = f"media-uid-outsider-{uuid.uuid4().hex}"
+    db.collection("firebaseUidMappings").document(outsider_uid).set({"accountId": outsider_id})
+    db.collection("userAccounts").document(outsider_id).set({
+        "accountId": outsider_id, "firebaseUid": outsider_uid,
+        "role": "provider", "status": "active", "fullName": "Other Provider",
+    })
+    outsider = Caller(outsider_id, "provider", "active", outsider_uid)
+
+    @firestore.transactional
+    def assert_picture_usable(tx, caller, media_id):
+        repo.assert_usable_in_transaction(tx, caller.account_id, media_id, caller.role)
+
+    try:
+        assert repo.can_access_asset(customer, provider_asset)
+        assert repo.can_access_asset(provider, customer_asset)
+        assert repo.can_access_asset(customer, customer_asset)
+        unrelated_customer = Caller(
+            f"media-unrelated-customer-{uuid.uuid4().hex}",
+            "customer", "active", f"media-uid-unrelated-customer-{uuid.uuid4().hex}",
+        )
+        assert not repo.can_access_asset(unrelated_customer, customer_asset)
+        assert not repo.can_access_asset(outsider, customer_asset)
+        assert_picture_usable(db.transaction(), provider, provider_asset["mediaAssetId"])
+        assert_picture_usable(db.transaction(), customer, customer_asset["mediaAssetId"])
+        with pytest.raises(MediaAssetNotUsable):
+            assert_picture_usable(db.transaction(), customer, provider_asset["mediaAssetId"])
+        with pytest.raises(MediaAssetNotUsable):
+            assert_picture_usable(db.transaction(), provider, customer_asset["mediaAssetId"])
+    finally:
+        provider_ref.delete()
+        customer_ref.delete()
+        db.collection("firebaseUidMappings").document(outsider_uid).delete()
+        db.collection("userAccounts").document(outsider_id).delete()
         db.collection("bookings").document(booking_id).delete()
         _delete_account_records(db, customer)
         _delete_account_records(db, provider)

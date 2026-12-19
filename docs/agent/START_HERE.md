@@ -128,7 +128,7 @@ The v1.2 Handoff Pack records the following statuses as of **07 December 2026**.
 | Supabase Storage | Selected MVP direction; free-tier suitability, privacy, bucket/path policies, and operational proof require verification. |
 | Brevo email delivery | Free-tier, sender/domain, and delivery proof not verified in the handoff snapshot. |
 | FCM physical delivery | Physical push receipt and token lifecycle not verified. Follow Architecture v1.0.1: direct post-commit best-effort attempt only; no queue/worker/scheduled retry. |
-| Hosting | Render Free recorded as a testing candidate; PythonAnywhere Free as fallback. Verify cold starts and operational constraints with evidence. |
+| Hosting | PythonAnywhere Free is the current test/demo host (PoC health-verified; Render Free route blocked on payment-card requirement). Monthly expiry/renewal, one web worker, outbound allowlist; cold-start evidence partial; not production approval. Evidence: [POC-HOST-01](../ops/POC-HOST-01.md). |
 | Offline implementation | Drift schema/migrations, SQLCipher/Keystore integration, account isolation, refresh, drafts, conflicts, and device tests require implementation/verification. |
 | Performance and device regression | 25-user performance evidence and Android physical-device/network regression were not evidenced in the handoff snapshot. |
 | Repository baseline | README v1.2 says repository setup/connection was not part of producing the handoff pack. Inspect the current repository; do not assume it remains empty. Repository baseline is included in WBS `SH-BE-01` (Owner: Fahd). |
