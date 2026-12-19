@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/tokens/app_colors.dart';
@@ -79,9 +79,9 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     if (state.errorMessage != null && state.historyBookings.isEmpty) {
       return AppErrorState(
         message: state.errorMessage!,
-        onRetry: () => context
-            .read<BookingCubit>()
-            .loadHistory(statusFilter: state.historyStatusFilter),
+        onRetry: () => context.read<BookingCubit>().loadHistory(
+          statusFilter: state.historyStatusFilter,
+        ),
       );
     }
     if (state.historyBookings.isEmpty) {
@@ -94,7 +94,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     return ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.md),
       itemCount: state.historyBookings.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppSpacing.sm),
+      separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final booking = state.historyBookings[index];
         return AppCard(
@@ -121,12 +121,14 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          booking.serviceCategory,
+                          booking.serviceCategory.isEmpty
+                              ? 'الخدمة'
+                              : booking.serviceCategory,
                           style: AppTypography.headingSection,
                         ),
                         const SizedBox(height: AppSpacing.xs),
                         Text(
-                          '${booking.customerName} • ${booking.currentPricePiastres} قرش',
+                          '${booking.otherPartyDisplayName} • ${booking.currentPricePiastres} قرش',
                           style: AppTypography.bodySmall.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -144,4 +146,3 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
     );
   }
 }
-
