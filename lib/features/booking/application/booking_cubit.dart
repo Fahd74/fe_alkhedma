@@ -1,4 +1,4 @@
-﻿import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
 import '../domain/booking_models.dart';
@@ -6,8 +6,13 @@ import '../domain/booking_repository.dart';
 import 'booking_state.dart';
 
 class BookingCubit extends Cubit<BookingState> {
-  BookingCubit(this._repository)
-    : super(BookingState(selectedScheduleDate: DateTime.now()));
+  BookingCubit(this._repository, {Booking? initialBooking})
+    : super(
+        BookingState(
+          selectedScheduleDate: DateTime.now(),
+          selectedBooking: initialBooking,
+        ),
+      );
 
   final BookingRepository _repository;
 
@@ -389,4 +394,3 @@ class BookingCubit extends Cubit<BookingState> {
     return 'حدث خطأ غير متوقع، حاول مرة أخرى.';
   }
 }
-

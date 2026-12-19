@@ -395,4 +395,3 @@ const _providerAccount = AuthAccount(
   email: 'mona@example.com',
   role: 'provider',
 );
-
