@@ -6,13 +6,12 @@ import 'api_exceptions.dart';
 import 'api_models.dart';
 import 'auth_token_interceptor.dart';
 
-typedef HttpRequestExecutor =
-    Future<HttpClientResponse> Function(
-      String method,
-      Uri uri,
-      Map<String, String> headers,
-      Object? body,
-    );
+typedef HttpRequestExecutor = Future<HttpClientResponse> Function(
+  String method,
+  Uri uri,
+  Map<String, String> headers,
+  Object? body,
+);
 
 class ApiClient {
   final String baseUrl;
@@ -90,6 +89,50 @@ class ApiClient {
     );
   }
 
+  Future<dynamic> _resolveHeaders({
+    required Map<String, String> baseHeaders,
+    required String? idempotencyKey,
+    required bool requiresAuth,
+    required bool forceRefresh,
+  }) async {
+    final headers = <String, String>{
+      'Content-Type': 'application/json',
+      'Accept': 'application/json',
+      ...baseHeaders,
+    };
+
+    if (idempotencyKey != null && idempotencyKey.isNotEmpty) {
+      headers['Idempotency-Key'] = idempotencyKey;
+    }
+
+    final Map<String, String> authedHeaders;
+    try {
+      authedHeaders = await authInterceptor.attachAuthHeader(
+        headers: headers,
+        requiresAuth: requiresAuth,
+        forceRefresh: forceRefresh,
+      );
+    } on ApiException {
+      rethrow;
+    } catch (_) {
+      throw const ApiException(
+        message: 'تعذر التحقق من رمز المصادقة أو تجديد الجلسة',
+        statusCode: 401,
+        code: 'TOKEN_ERROR',
+      );
+    }
+
+    if (requiresAuth && !authedHeaders.containsKey('Authorization')) {
+      throw const ApiException(
+        message: 'يلزم تسجيل الدخول أو تجديد الجلسة',
+        statusCode: 401,
+        code: 'UNAUTHENTICATED',
+      );
+    }
+
+    return authedHeaders;
+  }
+
   Future<dynamic> _send(
     String method,
     String path, {
@@ -102,30 +145,18 @@ class ApiClient {
     final requestBody = _bodyWithExpectedVersion(body, options.expectedVersion);
 
     int attempt = 0;
+    bool refreshedAfter401 = false;
+    bool forceRefreshNextToken = false;
+
     while (true) {
       try {
-        final headers = <String, String>{
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
-          ...options.headers,
-        };
-
-        if (stableIdempotencyKey != null && stableIdempotencyKey.isNotEmpty) {
-          headers['Idempotency-Key'] = stableIdempotencyKey;
-        }
-
-        final authedHeaders = await authInterceptor.attachAuthHeader(
-          headers: headers,
+        final authedHeaders = await _resolveHeaders(
+          baseHeaders: options.headers,
+          idempotencyKey: stableIdempotencyKey,
           requiresAuth: options.requiresAuth,
-        );
-        if (options.requiresAuth &&
-            !authedHeaders.containsKey('Authorization')) {
-          throw const ApiException(
-            message: 'يلزم تسجيل الدخول أو تجديد الجلسة',
-            statusCode: 401,
-            code: 'UNAUTHENTICATED',
-          );
-        }
+          forceRefresh: forceRefreshNextToken,
+        ).timeout(timeoutDuration);
+        forceRefreshNextToken = false;
 
         final response = await _executeRequestAndReadBody(
           method,
@@ -140,6 +171,19 @@ class ApiClient {
         if (statusCode >= 200 && statusCode < 300) {
           if (rawBody.trim().isEmpty) return null;
           return jsonDecode(rawBody);
+        }
+
+        final canSafelyRetryAfter401 =
+            method == 'GET' ||
+            (stableIdempotencyKey != null &&
+                stableIdempotencyKey.trim().isNotEmpty);
+        if (statusCode == 401 &&
+            options.requiresAuth &&
+            canSafelyRetryAfter401 &&
+            !refreshedAfter401) {
+          refreshedAfter401 = true;
+          forceRefreshNextToken = true;
+          continue;
         }
 
         throw _mapHttpError(statusCode, rawBody);
@@ -166,7 +210,7 @@ class ApiClient {
       } on ApiException {
         rethrow;
       } catch (e) {
-        throw ApiException(
+        throw const ApiException(
           message: 'حدث خطأ غير متوقع أثناء الاتصال بالخادم',
           code: 'UNKNOWN_ERROR',
         );
@@ -193,7 +237,7 @@ class ApiClient {
 
       if (body != null) {
         final encoded = body is String ? body : jsonEncode(body);
-        request.write(encoded);
+        request.add(utf8.encode(encoded));
       }
 
       return await request.close();

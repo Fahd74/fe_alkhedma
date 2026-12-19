@@ -11,16 +11,53 @@ import 'features/authentication/application/auth_cubit.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Bloc.observer = const AppBlocObserver();
-  await FirebaseConfiguration.initialize();
-  await initDependencies(includeBookingDependencies: true);
-  runApp(const FeAlkhedmaApp());
+  Object? startupError;
+  try {
+    await FirebaseConfiguration.initialize();
+    await initDependencies(includeBookingDependencies: true);
+  } catch (error) {
+    startupError = error;
+  }
+
+  runApp(FeAlkhedmaApp(startupError: startupError));
 }
 
 class FeAlkhedmaApp extends StatelessWidget {
-  const FeAlkhedmaApp({super.key});
+  const FeAlkhedmaApp({super.key, this.startupError});
+
+  final Object? startupError;
 
   @override
   Widget build(BuildContext context) {
+    if (startupError != null || !sl.isRegistered<AuthCubit>()) {
+      return MaterialApp(
+        title: 'سوق الخدمات المنزلية',
+        debugShowCheckedModeBanner: false,
+        locale: const Locale('ar'),
+        supportedLocales: const [Locale('ar')],
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        theme: AppTheme.light,
+        home: const Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
+            body: Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text(
+                  'تعذر بدء تشغيل التطبيق حاليًا. يرجى التحقق من إعدادات البيئة والمحاولة مرة أخرى.',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return BlocProvider.value(
       value: sl<AuthCubit>(),
       child: MaterialApp.router(
