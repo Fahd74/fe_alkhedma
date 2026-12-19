@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
+import '../../../core/network/api_models.dart';
 import '../data/booking_draft_conflict_handler.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
@@ -259,10 +260,10 @@ class BookingCubit extends Cubit<BookingState> {
   Future<void> requestClarification({
     required Booking booking,
     String? text,
-    List<String> mediaIds = const [],
+    List<String> mediaAssetIds = const [],
   }) async {
     final cleanText = text?.trim() ?? '';
-    if (cleanText.isEmpty && mediaIds.isEmpty) {
+    if (cleanText.isEmpty && mediaAssetIds.isEmpty) {
       emit(
         state.copyWith(
           validationMessage: 'أدخل نص الاستفسار أو أرفق صورة قبل الإرسال.',
@@ -277,7 +278,7 @@ class BookingCubit extends Cubit<BookingState> {
         expectedVersion: booking.version,
         idempotencyKey: key,
         text: cleanText.isEmpty ? null : cleanText,
-        mediaIds: mediaIds,
+        mediaAssetIds: mediaAssetIds,
       ),
     );
   }
@@ -361,8 +362,7 @@ class BookingCubit extends Cubit<BookingState> {
     required Booking booking,
     required Future<Booking> Function(String idempotencyKey) action,
   }) async {
-    final key =
-        'bk-${booking.id}-v${booking.version}-${DateTime.now().microsecondsSinceEpoch}';
+    final key = RequestOptions.generateIdempotencyKey();
     emit(
       state.copyWith(
         isSubmitting: true,
