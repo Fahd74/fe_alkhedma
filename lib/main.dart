@@ -12,16 +12,10 @@ import 'core/di/injection_container.dart';
 import 'core/firebase/firebase_configuration.dart';
 import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
-import 'core/widgets/app_dialog.dart';
 import 'features/authentication/application/auth_cubit.dart';
-import 'features/authentication/application/auth_notification_lifecycle.dart';
 import 'features/booking/data/booking_remote_data_source.dart';
 import 'features/booking/data/booking_repository_impl.dart';
 import 'features/booking/presentation/booking_notification_details_page.dart';
-import 'features/notifications/application/firebase_notification_permission_session.dart';
-import 'features/notifications/application/notification_auth_lifecycle_factory.dart';
-import 'features/notifications/application/notification_auth_lifecycle_adapter.dart';
-import 'features/notifications/application/notification_permission_login_adapter.dart';
 import 'features/notifications/application/notification_tap_coordinator.dart';
 import 'features/notifications/application/notification_tap_handler.dart';
 import 'features/notifications/application/notification_tap_navigator.dart';
@@ -31,17 +25,6 @@ Future<void> main() async {
   Bloc.observer = const AppBlocObserver();
   await FirebaseConfiguration.initialize();
   await initDependencies();
-  final lifecycle = NotificationAuthLifecycleFactory.create(
-    apiClient: sl<ApiClient>(),
-    permissionAdapter: NotificationPermissionLoginAdapter(
-      FirebaseNotificationPermissionSession(),
-    ),
-    showPermissionExplanation: _showNotificationPermissionExplanation,
-  );
-  sl<AuthCubit>().attachNotificationLifecycle(
-    _AuthNotificationLifecycleBridge(lifecycle),
-  );
-
   runApp(
     FeAlkhedmaApp(
       notificationTapCoordinator: FirebaseAppConfiguration.isConfigured
@@ -49,20 +32,6 @@ Future<void> main() async {
           : null,
     ),
   );
-}
-
-Future<bool> _showNotificationPermissionExplanation() async {
-  final context = appNavigatorKey.currentContext;
-  if (context == null) return false;
-  final result = await showAppDialog<bool>(
-    context: context,
-    title: 'تحديثات الحجز',
-    content: const Text('فعّل الإشعارات لتصلك تحديثات مهمة عن حجوزاتك.'),
-    confirmLabel: 'تفعيل الإشعارات',
-    cancelLabel: 'لاحقًا',
-    onConfirm: () => Navigator.of(context).pop(true),
-  );
-  return result ?? false;
 }
 
 NotificationTapCoordinator _createNotificationTapCoordinator() {
@@ -74,7 +43,7 @@ NotificationTapCoordinator _createNotificationTapCoordinator() {
     ),
     destination: NotificationTapNavigator(
       router: appRouter,
-      restoreSession: sl<AuthCubit>().restoreSession,
+        restoreSession: _restoreAuthSessionForNotification,
       loadBookingPage: (bookingId) async => BookingNotificationDetailsPage(
         booking: await repository.getBookingDetails(bookingId),
         repository: repository,
@@ -83,19 +52,11 @@ NotificationTapCoordinator _createNotificationTapCoordinator() {
   );
 }
 
-class _AuthNotificationLifecycleBridge implements AuthNotificationLifecycle {
-  const _AuthNotificationLifecycleBridge(this._adapter);
-
-  final NotificationAuthLifecycleAdapter _adapter;
-
-  @override
-  Future<void> onLoginCompleted() async {
-    await _adapter.onLoginCompleted();
-  }
-
-  @override
-  Future<void> onLogoutCompleted() async {
-    await _adapter.onLogoutCompleted();
+Future<void> _restoreAuthSessionForNotification() async {
+  final authCubit = sl<AuthCubit>();
+  await authCubit.restoreSession();
+  if (authCubit.state.isCheckingSession) {
+    await authCubit.stream.firstWhere((state) => !state.isCheckingSession);
   }
 }
 

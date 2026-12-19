@@ -1,5 +1,4 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/config/firebase_app_configuration.dart';
@@ -7,7 +6,6 @@ import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
-import 'auth_notification_lifecycle.dart';
 
 class AuthState {
   const AuthState({
@@ -59,15 +57,9 @@ class AuthState {
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit(
-    this._repository, {
-    AuthNotificationLifecycle? notificationLifecycle,
-  }) : _notificationLifecycle = notificationLifecycle,
-       super(const AuthState());
+  AuthCubit(this._repository) : super(const AuthState());
 
   final AuthOperations _repository;
-  AuthNotificationLifecycle? _notificationLifecycle;
-  Future<void>? _sessionRestoreRequest;
   RegistrationDraft? _registrationDraft;
   String? _registrationIdempotencyKey;
   String? _registrationOperationCode;
@@ -79,25 +71,8 @@ class AuthCubit extends Cubit<AuthState> {
   bool get hasPasswordResetChallenge => _passwordResetEmail != null;
   String? get registrationEmail => _registrationDraft?.email;
 
-  void attachNotificationLifecycle(AuthNotificationLifecycle lifecycle) {
-    _notificationLifecycle = lifecycle;
-  }
-
-  Future<void> restoreSession() {
-    if (state.account != null) return Future<void>.value();
-    final pendingRequest = _sessionRestoreRequest;
-    if (pendingRequest != null) return pendingRequest;
-    if (state.isCheckingSession) return Future<void>.value();
-    final request = _restoreSession();
-    _sessionRestoreRequest = request;
-    return request.whenComplete(() {
-      if (identical(_sessionRestoreRequest, request)) {
-        _sessionRestoreRequest = null;
-      }
-    });
-  }
-
-  Future<void> _restoreSession() async {
+  Future<void> restoreSession() async {
+    if (state.isCheckingSession || state.account != null) return;
     emit(
       state.copyWith(
         isCheckingSession: true,
@@ -115,7 +90,6 @@ class AuthCubit extends Cubit<AuthState> {
           clearError: true,
         ),
       );
-      if (account != null) await _notifyLoginCompleted();
     } catch (error) {
       emit(
         state.copyWith(
@@ -143,7 +117,6 @@ class AuthCubit extends Cubit<AuthState> {
           clearError: true,
         ),
       );
-      await _notifyLoginCompleted();
     } catch (error) {
       emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
     }
@@ -216,7 +189,6 @@ class AuthCubit extends Cubit<AuthState> {
           clearError: true,
         ),
       );
-      await _notifyLoginCompleted();
     } catch (error) {
       emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
     }
@@ -334,7 +306,6 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> signOut() async {
-    await _notifyLogoutCompleted();
     await _repositorySignOut();
     _clearRegistration();
     _passwordResetEmail = null;
@@ -353,34 +324,6 @@ class AuthCubit extends Cubit<AuthState> {
       await _repository.signOut();
     } catch (_) {
       // The public route remains locked even if Firebase sign-out is unavailable.
-    }
-  }
-
-  Future<void> _notifyLoginCompleted() async {
-    try {
-      await _notificationLifecycle?.onLoginCompleted();
-    } catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'notification login integration',
-        ),
-      );
-    }
-  }
-
-  Future<void> _notifyLogoutCompleted() async {
-    try {
-      await _notificationLifecycle?.onLogoutCompleted();
-    } catch (error, stackTrace) {
-      FlutterError.reportError(
-        FlutterErrorDetails(
-          exception: error,
-          stack: stackTrace,
-          library: 'notification logout integration',
-        ),
-      );
     }
   }
 

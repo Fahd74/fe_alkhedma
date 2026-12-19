@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fe_alkhedma/core/theme/app_theme.dart';
 import 'package:fe_alkhedma/features/authentication/application/auth_cubit.dart';
-import 'package:fe_alkhedma/features/authentication/application/auth_notification_lifecycle.dart';
 import 'package:fe_alkhedma/features/authentication/data/auth_repository.dart';
 import 'package:fe_alkhedma/features/authentication/domain/auth_models.dart';
 import 'package:fe_alkhedma/features/authentication/presentation/auth_gate_screen.dart';
@@ -17,74 +16,6 @@ import 'package:go_router/go_router.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-
-  test(
-    'registers notifications on login and deactivates before sign out',
-    () async {
-      final events = <String>[];
-      final repository = _FakeAuthOperations()..lifecycleEvents = events;
-      final cubit = AuthCubit(
-        repository,
-        notificationLifecycle: _FakeNotificationLifecycle(events),
-      );
-      addTearDown(cubit.close);
-
-      await cubit.signIn('mona@example.com', 'password123');
-      await cubit.signOut();
-
-      expect(events, ['login', 'logout', 'firebase-sign-out']);
-    },
-  );
-
-  test('restored and verified accounts activate notifications', () async {
-    final events = <String>[];
-    final repository = _FakeAuthOperations()
-      ..restoredAccount = _customerAccount
-      ..lifecycleEvents = events;
-    final cubit = AuthCubit(
-      repository,
-      notificationLifecycle: _FakeNotificationLifecycle(events),
-    );
-    addTearDown(cubit.close);
-
-    await cubit.restoreSession();
-    await cubit.restoreSession();
-    expect(events, ['login']);
-
-    await cubit.signOut();
-    await cubit.startRegistration(
-      const RegistrationDraft(
-        fullName: 'منى حسن',
-        email: 'mona@example.com',
-        password: 'password123',
-        role: 'customer',
-      ),
-    );
-    await cubit.verifyRegistrationCode('123456');
-    expect(events, ['login', 'logout', 'firebase-sign-out', 'login']);
-  });
-
-  test('notification route shares an in-flight session restoration', () async {
-    final completion = Completer<AuthAccount?>();
-    final events = <String>[];
-    final repository = _FakeAuthOperations()
-      ..restoreBehavior = () => completion.future;
-    final cubit = AuthCubit(
-      repository,
-      notificationLifecycle: _FakeNotificationLifecycle(events),
-    );
-    addTearDown(cubit.close);
-
-    final authGateRestore = cubit.restoreSession();
-    final notificationTapRestore = cubit.restoreSession();
-    expect(cubit.state.isCheckingSession, isTrue);
-
-    completion.complete(_customerAccount);
-    await Future.wait([authGateRestore, notificationTapRestore]);
-
-    expect(cubit.state.account, _customerAccount);
-    expect(events, ['login']);
-  });
 
   testWidgets('sign-in form validates required email and password', (
     tester,
@@ -389,9 +320,7 @@ class _FakeAuthOperations implements AuthOperations {
   final List<String> verificationKeys = [];
   final List<String> passwordResetEmails = [];
   final List<Map<String, String>> completedPasswordResets = [];
-  List<String>? lifecycleEvents;
   AuthAccount? restoredAccount;
-  Future<AuthAccount?> Function()? restoreBehavior;
   Future<void> Function(RegistrationDraft draft)? registrationBehavior;
   Future<AuthAccount?> Function(String email, String password)? signInBehavior;
   Future<AuthAccount> Function(
@@ -402,13 +331,10 @@ class _FakeAuthOperations implements AuthOperations {
   verifyRegistrationBehavior;
 
   @override
-  Future<void> signOut() async {
-    lifecycleEvents?.add('firebase-sign-out');
-  }
+  Future<void> signOut() async {}
 
   @override
-  Future<AuthAccount?> restoreSession() =>
-      restoreBehavior?.call() ?? Future.value(restoredAccount);
+  Future<AuthAccount?> restoreSession() async => restoredAccount;
 
   @override
   Future<AuthAccount?> signIn(String email, String password) {
@@ -453,22 +379,6 @@ class _FakeAuthOperations implements AuthOperations {
       'code': code,
       'newPassword': newPassword,
     });
-  }
-}
-
-class _FakeNotificationLifecycle implements AuthNotificationLifecycle {
-  _FakeNotificationLifecycle(this.events);
-
-  final List<String> events;
-
-  @override
-  Future<void> onLoginCompleted() async {
-    events.add('login');
-  }
-
-  @override
-  Future<void> onLogoutCompleted() async {
-    events.add('logout');
   }
 }
 

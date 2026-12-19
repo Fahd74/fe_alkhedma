@@ -1,7 +1,5 @@
-﻿import 'package:dio/dio.dart';
-
 import '../../../core/network/api_client.dart';
-import '../../../core/network/api_exceptions.dart';
+import '../../../core/network/api_models.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
 
@@ -57,14 +55,8 @@ class BookingRemoteDataSource implements BookingRepository {
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
-    try {
-      final response = await _apiClient.get>(
-        '/api/v1/bookings/$bookingId',
-      );
-      return Booking.fromJson(_extractBookingMap(response.data));
-    } on DioException catch (e) {
-      throw _mapDioException(e);
-    }
+    final response = await _apiClient.get('/api/v1/bookings/$bookingId');
+    return Booking.fromJson(_extractBookingMap(response));
   }
 
   @override
@@ -213,52 +205,47 @@ class BookingRemoteDataSource implements BookingRepository {
     required String idempotencyKey,
     Map<String, dynamic>? body,
   }) async {
-    try {
-      final response = await _apiClient.post>(
-        path,
-        data: body ?? const <String, dynamic>{},
-        options: Options(
-          headers: {
-            'If-Match': '"$expectedVersion"',
-            'X-Expected-Version': expectedVersion.toString(),
-            'Idempotency-Key': idempotencyKey,
-          },
-        ),
-      );
-      return Booking.fromJson(_extractBookingMap(response.data));
-    } on DioException catch (e) {
-      throw _mapDioException(e);
-    }
+    final response = await _apiClient.post(
+      path,
+      body: body ?? const <String, dynamic>{},
+      options: RequestOptions(
+        headers: {
+          'If-Match': '"$expectedVersion"',
+          'X-Expected-Version': expectedVersion.toString(),
+        },
+        expectedVersion: expectedVersion,
+        idempotencyKey: idempotencyKey,
+      ),
+    );
+    return Booking.fromJson(_extractBookingMap(response));
   }
 
   Future<List<Booking>> _fetchBookingList({
     required String path,
     required Map<String, dynamic> queryParameters,
   }) async {
-    try {
-      final response = await _apiClient.get>(
-        path,
-        queryParameters: queryParameters,
-      );
-      final rawList = _extractList(response.data);
-      return rawList
-          .whereType>()
-          .map(Booking.fromJson)
-          .toList();
-    } on DioException catch (e) {
-      throw _mapDioException(e);
-    }
+    final response = await _apiClient.get(
+      path,
+      options: RequestOptions(queryParameters: queryParameters),
+    );
+    final rawList = _extractList(response);
+    return rawList
+        .whereType<Map<String, dynamic>>()
+        .map(Booking.fromJson)
+        .toList();
   }
 
-  Map<String, dynamic> _extractBookingMap(Map<String, dynamic>? data) {
-    if (data == null) return const <String, dynamic>{};
+  Map<String, dynamic> _extractBookingMap(Object? response) {
+    if (response is! Map) return const <String, dynamic>{};
+    final data = Map<String, dynamic>.from(response);
     final nested = data['data'] ?? data['booking'];
     if (nested is Map<String, dynamic>) return nested;
     return data;
   }
 
-  List<dynamic> _extractList(Map<String, dynamic>? data) {
-    if (data == null) return const <dynamic>[];
+  List<dynamic> _extractList(Object? response) {
+    if (response is! Map) return const <dynamic>[];
+    final data = Map<String, dynamic>.from(response);
     final candidate = data['items'] ?? data['data'] ?? data['bookings'];
     if (candidate is List<dynamic>) return candidate;
     if (candidate is Map<String, dynamic>) {
@@ -266,23 +253,5 @@ class BookingRemoteDataSource implements BookingRepository {
       if (inner is List<dynamic>) return inner;
     }
     return const <dynamic>[];
-  }
-
-  ApiException _mapDioException(DioException e) {
-    final responseData = e.response?.data;
-    String? code;
-    String message = e.message ?? 'تعذر الاتصال بالخادم.';
-    if (responseData is Map<String, dynamic>) {
-      code = (responseData['code'] ?? responseData['errorCode'])?.toString();
-      final serverMessage = responseData['message'] ?? responseData['error'];
-      if (serverMessage != null && serverMessage.toString().isNotEmpty) {
-        message = serverMessage.toString();
-      }
-    }
-    return ApiException(
-      message: message,
-      statusCode: e.response?.statusCode,
-      code: code,
-    );
   }
 }
