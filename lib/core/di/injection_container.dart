@@ -1,4 +1,5 @@
 import 'package:get_it/get_it.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../network/auth_token_interceptor.dart';
@@ -12,6 +13,8 @@ import '../../features/booking/domain/booking_repository.dart';
 import '../../features/chat/chat_repository_factory.dart';
 import '../../features/reviews/data/api_review_repository.dart';
 import '../../features/reviews/domain/review_repository.dart';
+import '../storage/cache_refresh_coordinator.dart';
+import '../storage/encrypted_storage_service.dart';
 
 final sl = GetIt.instance;
 
@@ -43,12 +46,28 @@ Future<void> initDependencies({
       ),
     );
   }
+  if (!sl.isRegistered<Connectivity>()) {
+    sl.registerLazySingleton<Connectivity>(Connectivity.new);
+  }
+  if (!sl.isRegistered<Future<EncryptedStorageService>>()) {
+    sl.registerLazySingleton<Future<EncryptedStorageService>>(
+      EncryptedStorageService.open,
+    );
+  }
+  if (!sl.isRegistered<CacheRefreshCoordinator>()) {
+    sl.registerLazySingleton<CacheRefreshCoordinator>(
+      () => CacheRefreshCoordinator(
+        storage: sl<Future<EncryptedStorageService>>(),
+      ),
+    );
+  }
   if (!sl.isRegistered<AuthRepository>()) {
     sl.registerLazySingleton<AuthRepository>(
       () => AuthRepository(
         apiClient: sl<ApiClient>(),
         config: sl<AppConfig>(),
         identity: sl<FirebaseAuthIdentityProvider>(),
+        cacheRefreshCoordinator: sl<CacheRefreshCoordinator>(),
       ),
     );
   }
