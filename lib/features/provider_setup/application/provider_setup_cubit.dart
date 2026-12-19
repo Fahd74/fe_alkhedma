@@ -166,8 +166,9 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
       return const {};
     }
 
-    // Keep only fields the Provider form can render. Unknown server keys remain
-    // covered by the section-level error message rather than being guessed.
+    // Translate API/wire field names to the Provider form's local keys. Unknown
+    // server keys remain covered by the section-level message instead of being
+    // guessed or rendered as raw transport names.
     const supportedFields = {
       'fullName',
       'bio',
@@ -180,22 +181,74 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
     };
     final messages = <String, String>{};
     for (final entry in error.fieldErrors!.entries) {
-      if (!supportedFields.contains(entry.key)) continue;
-      final value = entry.value;
-      final message = value is String
-          ? value
-          : value is List
-          ? value
-                .whereType<String>()
-                .where((item) => item.isNotEmpty)
-                .join('، ')
-          : null;
-      if (message != null && message.isNotEmpty) {
-        messages[entry.key] = message;
-      }
+      final field = _uiFieldFor(entry.key);
+      if (field == null || !supportedFields.contains(field)) continue;
+      final message = _arabicFieldMessage(entry.value);
+      messages[field] = message;
     }
     return messages;
   }
+
+  String? _uiFieldFor(String wireField) {
+    if (wireField == 'startingPricePiastres') return 'startingPriceEgp';
+    if (wireField == 'workingDays' ||
+        wireField.startsWith('workingDays[')) {
+      return wireField.contains('.periods') ? 'periods' : 'weekdays';
+    }
+    const supportedFields = {
+      'fullName',
+      'bio',
+      'yearsOfExperience',
+      'serviceCategoryId',
+      'startingPriceEgp',
+      'governorateIds',
+      'weekdays',
+      'periods',
+    };
+    return supportedFields.contains(wireField) ? wireField : null;
+  }
+
+  String _arabicFieldMessage(Object? value) {
+    final values = value is List ? value : [value];
+    final messages = values
+        .map(_arabicValidationCode)
+        .where((message) => message != null)
+        .cast<String>()
+        .toSet();
+    return messages.isEmpty
+        ? 'راجعي البيانات المدخلة.'
+        : messages.join('، ');
+  }
+
+  String? _arabicValidationCode(Object? value) {
+    if (value is! String || value.isEmpty) return null;
+    if (_containsArabic(value)) return value;
+    const messages = {
+      'unknown_service_category': 'اختاري خدمة متاحة من القائمة.',
+      'minimum_30000_piastres': 'الحد الأدنى لسعر الخدمة ٣٠٠ جنيه.',
+      'one_to_27_required': 'اختاري محافظة واحدة على الأقل.',
+      'invalid_governorate_id': 'اختاري محافظات صحيحة.',
+      'duplicates_not_allowed': 'لا يمكن تكرار المحافظة.',
+      'unknown_governorate': 'اختاري محافظات متاحة.',
+      'one_to_seven_required': 'اختاري يوم عمل واحدًا على الأقل.',
+      'invalid_working_day': 'راجعي يوم العمل المحدد.',
+      'must_be_1_to_7': 'اختاري يوم عمل صحيحًا.',
+      'duplicate_weekday': 'لا يمكن تكرار يوم العمل.',
+      'at_least_one_required': 'أضيفي فترة عمل واحدة على الأقل.',
+      'invalid_period': 'راجعي فترة العمل.',
+      'invalid_time': 'أدخلي وقتًا صحيحًا.',
+      'start_must_precede_end': 'تأكدي أن وقت البداية قبل وقت النهاية.',
+      'overlap_not_allowed': 'فترات العمل لا يمكن أن تتداخل.',
+      'periods_must_match_all_working_days':
+        'يجب أن تتطابق الفترات في أيام العمل.',
+      'required_or_unexpected_field': 'راجعي البيانات المطلوبة.',
+      'invalid_object': 'راجعي بيانات الطلب.',
+    };
+    return messages[value];
+  }
+
+  bool _containsArabic(String value) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(value);
 
   String _messageFor(Object error) {
     if (error is ApiException) {
@@ -206,8 +259,22 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
         return 'الحساب الحالي غير مسموح له بتعديل ملف مقدم الخدمة.';
       }
       if (error.isNetworkError || error.isTimeout) return error.message;
-      return error.message;
+      return _arabicApiMessage(error);
     }
     return 'تعذر حفظ البيانات الآن. حاولي مرة أخرى.';
+  }
+
+  String _arabicApiMessage(ApiException error) {
+    const messages = {
+      'VALIDATION_ERROR': 'راجعي البيانات المدخلة ثم حاولي مرة أخرى.',
+      'NOT_FOUND': 'بيانات مقدم الخدمة غير موجودة.',
+      'SERVICE_UNAVAILABLE': 'الخدمة غير متاحة حاليًا. حاولي مرة أخرى لاحقًا.',
+      'CONFLICT':
+          'تعذر حفظ التعديل لأن البيانات تغيّرت. راجعيها ثم حاولي مرة أخرى.',
+    };
+    return messages[error.code] ??
+        (error.isValidationError
+            ? 'راجعي البيانات المدخلة ثم حاولي مرة أخرى.'
+            : 'تعذر حفظ بيانات مقدم الخدمة الآن. حاولي مرة أخرى.');
   }
 }

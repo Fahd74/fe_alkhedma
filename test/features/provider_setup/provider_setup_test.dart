@@ -168,7 +168,10 @@ void main() {
       expect(await cubit.continueOrSave(), isTrue);
       cubit.update(cubit.state.data.copyWith(weekdays: const {6}));
       expect(await cubit.continueOrSave(), isFalse);
-      expect(cubit.state.errorMessage, 'تعذر الحفظ');
+      expect(
+        cubit.state.errorMessage,
+        'الخدمة غير متاحة حاليًا. حاولي مرة أخرى لاحقًا.',
+      );
       expect(cubit.state.data.fullName, 'مقدم خدمة');
       expect(repository.savedSections, ProviderSetupSection.values);
       await cubit.close();
@@ -259,18 +262,24 @@ void main() {
     'API validation, permission, network and timeout failures keep inputs',
     () async {
       final cases =
-          <({ApiException error, String message, String? fieldError})>[
+          <({
+            ApiException error,
+            String message,
+            String fieldName,
+            String? fieldError,
+          })>[
             (
               error: const ApiException(
-                message: 'راجعي بيانات الخدمة',
+                message: 'The request fields are invalid.',
                 statusCode: 422,
                 code: 'VALIDATION_ERROR',
                 fieldErrors: {
-                  'serviceCategoryId': ['الخدمة غير متاحة'],
+                  'startingPricePiastres': ['minimum_30000_piastres'],
                 },
               ),
-              message: 'راجعي بيانات الخدمة',
-              fieldError: 'الخدمة غير متاحة',
+              message: 'راجعي البيانات المدخلة ثم حاولي مرة أخرى.',
+              fieldName: 'startingPriceEgp',
+              fieldError: 'الحد الأدنى لسعر الخدمة ٣٠٠ جنيه.',
             ),
             (
               error: const ApiException(
@@ -279,6 +288,7 @@ void main() {
                 code: 'FORBIDDEN',
               ),
               message: 'الحساب الحالي غير مسموح له بتعديل ملف مقدم الخدمة.',
+              fieldName: 'serviceCategoryId',
               fieldError: null,
             ),
             (
@@ -288,6 +298,7 @@ void main() {
                 isNetworkError: true,
               ),
               message: 'تعذر الاتصال بالشبكة',
+              fieldName: 'serviceCategoryId',
               fieldError: null,
             ),
             (
@@ -297,6 +308,7 @@ void main() {
                 isTimeout: true,
               ),
               message: 'انتهت مهلة الاتصال بالخادم',
+              fieldName: 'serviceCategoryId',
               fieldError: null,
             ),
           ];
@@ -319,13 +331,44 @@ void main() {
         expect(await cubit.continueOrSave(), isFalse);
         expect(cubit.state.errorMessage, testCase.message);
         expect(
-          cubit.state.fieldErrors['serviceCategoryId'],
+          cubit.state.fieldErrors[testCase.fieldName],
           testCase.fieldError,
         );
         expect(cubit.state.data.startingPriceEgp, '475');
         expect(repository.data.startingPriceEgp, original.startingPriceEgp);
         await cubit.close();
       }
+    },
+  );
+
+  test(
+    'maps backend schedule fields and validation codes to Arabic UI errors',
+    () async {
+    final original = _validProviderData(catalogue);
+    final repository = _FakeRepository()
+      ..data = original
+      ..failOnSection = ProviderSetupSection.schedule
+      ..failure = const ApiException(
+        message: 'The request fields are invalid.',
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        fieldErrors: {
+          'workingDays[0].weekday': ['must_be_1_to_7'],
+          'workingDays[0].periods': ['overlap_not_allowed'],
+        },
+      );
+    final cubit = ProviderSetupCubit(
+      repository: repository,
+      catalogue: catalogue,
+    );
+    await cubit.load();
+    cubit.editSection(ProviderSetupSection.schedule);
+
+    expect(await cubit.continueOrSave(), isFalse);
+    expect(cubit.state.errorMessage, 'راجعي البيانات المدخلة ثم حاولي مرة أخرى.');
+    expect(cubit.state.fieldErrors['weekdays'], 'اختاري يوم عمل صحيحًا.');
+    expect(cubit.state.fieldErrors['periods'], 'فترات العمل لا يمكن أن تتداخل.');
+    await cubit.close();
     },
   );
 
