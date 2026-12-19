@@ -31,3 +31,17 @@ PR #82 remains Draft until the live API and visual/device evidence are recorded.
 - The focused Booking command passed all 19 tests.
 - The full `flutter test` suite passed all 108 tests.
 - `flutter analyze --no-pub` remains a repository-baseline failure with 109 issues, including stale Booking remote-data symbols and the missing `dio` dependency outside this cleanup.
+
+## Recheck after syncing main — 19 Dec 2026
+
+Base: `origin/main` at `8878f80` (`chore(FL-BOOK-01): remove unused Dio dependency (#99)`). The PR branch was merged with this base; the prior analyzer errors caused by stale Booking symbols and the removed `dio` dependency no longer reproduce.
+
+| Check | Result | Evidence / limitation |
+|---|---|---|
+| Focused Booking + DI tests: `flutter test --no-pub --reporter expanded test/core/di/api_client_injection_test.dart test/features/booking` | Passed | 26 tests passed, including encrypted-storage startup failure, draft save/restore, image limit, form validation and Booking lifecycle UI. |
+| Full Flutter suite: `flutter test --no-pub` | Passed | 120 tests passed. SQLCipher emitted expected test-harness HMAC diagnostics while exercising the wrong-key case; the test passed. |
+| Scoped analysis: `flutter analyze --no-pub lib/features/booking lib/core/di/injection_container.dart lib/main.dart test/features/booking test/core/di/api_client_injection_test.dart` | No errors | 13 info-level Flutter Material/localization deprecation notices under Flutter 3.50.3; command exits 1 because infos are enabled as findings. |
+| Live Booking API | Not Run | No authenticated non-production API account/environment was available in this run. |
+| Android/RTL visual review | Not Run | No Android device/emulator screenshot evidence was captured in this run. |
+
+The remaining live API and device checks are documented limitations; they are not prerequisites in the FL-BOOK-01 Definition of Done. The submitted image picker remains dependent on the approved Media integration; draft validation continues to enforce the one-image limit.
