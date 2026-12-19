@@ -36,7 +36,8 @@ class BookingAddress {
     'cityArea': cityArea.trim(),
     'street': street.trim(),
     'buildingNumber': buildingNumber.trim(),
-    if (floorApartment.trim().isNotEmpty) 'floorApartment': floorApartment.trim(),
+    if (floorApartment.trim().isNotEmpty)
+      'floorApartment': floorApartment.trim(),
     if (landmark.trim().isNotEmpty) 'landmark': landmark.trim(),
   };
 }
@@ -68,7 +69,9 @@ class BookingRequestDraft {
 
   factory BookingRequestDraft.fromJson(Map<String, dynamic> json) {
     final rawOffer = json['initialOffer'];
-    final offer = rawOffer is Map ? Map<String, dynamic>.from(rawOffer) : const <String, dynamic>{};
+    final offer = rawOffer is Map
+        ? Map<String, dynamic>.from(rawOffer)
+        : const <String, dynamic>{};
     final rawAddress = json['serviceAddress'];
     final address = rawAddress is Map
         ? BookingAddress(
@@ -94,7 +97,9 @@ class BookingRequestDraft {
       requestedAppointmentAt: json['requestedAppointmentAt'] is String
           ? DateTime.tryParse(json['requestedAppointmentAt'] as String)
           : null,
-      mediaAssetIds: rawMedia is List ? rawMedia.whereType<String>().toList() : const [],
+      mediaAssetIds: rawMedia is List
+          ? rawMedia.whereType<String>().toList()
+          : const [],
       draftMediaContentType: json['draftMediaContentType'] as String?,
       draftMediaSourceName: json['draftMediaSourceName'] as String?,
       serviceAddress: address,
@@ -131,8 +136,7 @@ class BookingRequestDraft {
     requestedAppointmentAt:
         requestedAppointmentAt ?? this.requestedAppointmentAt,
     mediaAssetIds: mediaAssetIds ?? this.mediaAssetIds,
-    draftMediaContentType:
-        draftMediaContentType ?? this.draftMediaContentType,
+    draftMediaContentType: draftMediaContentType ?? this.draftMediaContentType,
     draftMediaSourceName: draftMediaSourceName ?? this.draftMediaSourceName,
     serviceAddress: clearServiceAddress
         ? null
@@ -148,7 +152,8 @@ class BookingRequestDraft {
     'providerId': providerId.trim(),
     'providerServiceId': providerServiceId.trim(),
     'problemDescription': problemDescription.trim(),
-    if (mediaAssetIds.isNotEmpty) 'mediaAssetIds': List<String>.from(mediaAssetIds),
+    if (mediaAssetIds.isNotEmpty)
+      'mediaAssetIds': List<String>.from(mediaAssetIds),
     if (includeDraftMediaMetadata && draftMediaContentType != null)
       'draftMediaContentType': draftMediaContentType,
     if (includeDraftMediaMetadata && draftMediaSourceName != null)
@@ -159,6 +164,8 @@ class BookingRequestDraft {
       if (initialOfferNote.trim().isNotEmpty) 'note': initialOfferNote.trim(),
     },
     if (requestedAppointmentAt != null)
-      'requestedAppointmentAt': requestedAppointmentAt!.toUtc().toIso8601String(),
+      'requestedAppointmentAt': requestedAppointmentAt!
+          .toUtc()
+          .toIso8601String(),
   };
 }

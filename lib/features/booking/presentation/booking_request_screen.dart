@@ -131,8 +131,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
 
   EncryptedStorageService? get _draftMediaStorage =>
       sl.isRegistered<EncryptedStorageService>()
-          ? sl<EncryptedStorageService>()
-          : null;
+      ? sl<EncryptedStorageService>()
+      : null;
 
   @override
   void initState() {
@@ -201,7 +201,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
             );
             _draftImagePersisted = true;
           } else {
-            _mediaError = 'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.';
+            _mediaError =
+                'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.';
           }
         } catch (_) {
           _mediaError = 'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.';
@@ -322,7 +323,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
   Future<bool> _persistDraftImage() async {
     final selection = _draftImage;
     final storage = _draftMediaStorage;
-    if (selection == null || storage == null || _draftImagePersisted) return true;
+    if (selection == null || storage == null || _draftImagePersisted)
+      return true;
     try {
       await storage.saveDraftMedia(
         ownerUid: widget.ownerUid,
@@ -361,7 +363,8 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
         draft.draftMediaContentType != null &&
         draft.mediaAssetIds.isEmpty) {
       setState(
-        () => _mediaError = 'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.',
+        () => _mediaError =
+            'تعذر استعادة صورة المسودة. أعد اختيارها قبل الإرسال.',
       );
       return;
     }

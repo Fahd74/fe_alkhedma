@@ -75,7 +75,6 @@ class MediaImageService {
     XFile file,
     MediaCompressionPolicy policy,
   ) async {
-
     final sourceBytes = await file.readAsBytes();
     if (sourceBytes.isEmpty || sourceBytes.length > maxSourceBytes) {
       throw const ApiException(
@@ -140,9 +139,9 @@ class MediaImageService {
       CompressFormat.png => MediaContentType.png,
       CompressFormat.webp => MediaContentType.webp,
       _ => throw const ApiException(
-          message: 'صيغة الضغط غير مدعومة للرفع.',
-          code: 'MEDIA_TYPE_INVALID',
-        ),
+        message: 'صيغة الضغط غير مدعومة للرفع.',
+        code: 'MEDIA_TYPE_INVALID',
+      ),
     };
   }
 }

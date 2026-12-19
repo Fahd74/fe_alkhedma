@@ -54,8 +54,7 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
     this._validator = const BookingRequestValidator(),
     DateTime Function()? now,
     String? draftId,
-  }) :
-       _now = now ?? DateTime.now,
+  }) : _now = now ?? DateTime.now,
        _draftId = draftId ?? RequestOptions.generateIdempotencyKey(),
        super(BookingRequestState(draft: initialDraft));
 

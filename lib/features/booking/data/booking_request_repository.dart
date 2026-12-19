@@ -48,8 +48,10 @@ class BookingCreationResult {
     final bookingId = json['bookingId'];
     final status = json['status'];
     final version = json['version'];
-    if (bookingId is! String || bookingId.trim().isEmpty ||
-        status is! String || version is! int) {
+    if (bookingId is! String ||
+        bookingId.trim().isEmpty ||
+        status is! String ||
+        version is! int) {
       throw const FormatException('بيانات الحجز المنشأ غير متوافقة مع العقد.');
     }
     return BookingCreationResult(
