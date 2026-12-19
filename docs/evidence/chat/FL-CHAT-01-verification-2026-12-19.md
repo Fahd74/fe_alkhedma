@@ -29,15 +29,16 @@ This is a source-to-design structural comparison only. No current Chat APK scree
 ## Verification and blockers
 
 - PR #73 records its earlier Chat and regression test results; they were not rerun in this follow-up because the installed Flutter CLI cannot open `C:\Users\flutter_windows_3.41.4-stable\flutter\bin\cache\lockfile` in this environment.
-- The Android device was listed by ADB as `unauthorized`; no Chat login, accepted-booking conversation, message send, or realtime-update scenario was executed.
-- This checkout has no `backend/.env` or `android/app/google-services.json`; no non-production app/backend/Firebase configuration or accepted test booking was available here.
+- The attached device is now authorized (`CPH1823`). A local Firebase Auth/Firestore Emulator is running under demo project `demo-fl-auth-chat` on host ports `9199` and `8180`; `adb reverse --list` confirms both ports are forwarded to the device. The app has no `useAuthEmulator` or `useFirestoreEmulator` wiring, so it is not connected to these services. No Chat login, accepted-booking conversation, message send, or realtime-update scenario was executed.
+- This checkout has no `backend/.env` or `android/app/google-services.json`; the local Backend is not running and no Accepted test booking is seeded. The installed APK's update time predates PR #73's merge, so it cannot be identified as a build of the merged Chat implementation.
+- The local Firebase emulators do not prove live email OTP delivery. The project's custom registration OTP is sent through the Backend email provider; `POC-EMAIL-01`/`EXT-02` still need an authorized inbox and verified sender/provider setup.
 - TEST-SEC-01 evidence on `main` records passing emulator and backend suites, but the overall Firestore Security Gate remains open in the project register. No external Firestore data was accessed.
 
 ## Required follow-up before verification
 
 1. Implement bounded latest-message listening and cursor-based older-page loading aligned with the frozen Chat GET contract, after the required Security Gate is evidenced as ready.
-2. Run the query against the non-production Firebase project with authenticated CLI access and retain the exact query/index result.
-3. Install and run the Chat screen on an authorized Android device/emulator using an authorized Customer/Provider test pair and an Accepted booking; capture a current screenshot and verify that a second message appears without reopening the screen.
-4. Compare that screenshot with the Figma frame and record visible differences.
+2. After the Security Gate is ready, add test-only app emulator wiring and a current build, then use the forwarded ports for the Android run. The temporary emulator config used to start the local services was removed from the repository.
+3. Seed an authorized Customer/Provider pair and an Accepted booking in the demo environment; then verify login, message send, and that a second message appears without reopening the screen.
+4. Compare a screenshot from that run with the Figma frame and record visible differences. Query against the non-production Cloud Firestore project only if a deployed-index listing is still required; CLI authentication is not available currently.
 
 No task or gate status is self-accepted by this report.
