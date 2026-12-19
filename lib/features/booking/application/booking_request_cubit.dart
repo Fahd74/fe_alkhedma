@@ -47,16 +47,13 @@ class BookingRequestState {
 class BookingRequestCubit extends Cubit<BookingRequestState> {
   BookingRequestCubit({
     required BookingRequestDraft initialDraft,
-    required BookingRequestRepository repository,
-    required BookingDraftPersistence draftPersistence,
-    required String ownerUid,
-    BookingRequestValidator validator = const BookingRequestValidator(),
+    required this._repository,
+    required this._draftPersistence,
+    required this._ownerUid,
+    this._validator = const BookingRequestValidator(),
     DateTime Function()? now,
     String? draftId,
-  }) : _repository = repository,
-       _draftPersistence = draftPersistence,
-       _ownerUid = ownerUid,
-       _validator = validator,
+  }) :
        _now = now ?? DateTime.now,
        _draftId = draftId ?? RequestOptions.generateIdempotencyKey(),
        super(BookingRequestState(draft: initialDraft));
@@ -135,13 +132,13 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   String _messageFor(Object error) {
     if (error is ApiException) return error.message;
     if (error is FormatException) return error.message;
-    return 'تعذر تنفيذ الطلب الآن. حاولي مرة أخرى.';
+    return '???? ????? ????? ????. ????? ??? ????.';
   }
 
   Map<String, String> _fieldErrors(Map<String, dynamic> rawErrors) => {
     for (final entry in rawErrors.entries)
       entry.key: entry.value is List
-          ? (entry.value as List).join('، ')
+          ? (entry.value as List).join('? ')
           : '${entry.value}',
   };
 }

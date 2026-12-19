@@ -1,4 +1,4 @@
-import 'package:fe_alkhedma/core/network/api_models.dart';
+﻿import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_request_repository.dart';
 import 'package:fe_alkhedma/features/booking/domain/booking_request.dart';
@@ -27,10 +27,23 @@ void main() {
 
     expect(find.text('طلب خدمة'), findsOneWidget);
     expect(find.text('وصف المشكلة'), findsOneWidget);
-    expect(find.text('إرسال طلب الحجز'), findsOneWidget);
 
-    await tester.tap(find.text('إرسال طلب الحجز'));
-    await tester.pump();
+    final submitButton = find.text('إرسال طلب الحجز');
+    await tester.scrollUntilVisible(
+      submitButton,
+      250,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(submitButton, findsOneWidget);
+
+    await tester.tap(submitButton);
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('وصف المشكلة'),
+      -250,
+      scrollable: find.byType(Scrollable).first,
+    );
     expect(find.text('اكتبي وصف المشكلة.'), findsOneWidget);
   });
 }
