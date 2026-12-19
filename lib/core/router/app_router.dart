@@ -1,6 +1,12 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import '../../features/booking/application/booking_cubit.dart';
+import '../../features/booking/presentation/booking_history_screen.dart';
 import '../../features/booking/presentation/booking_request_screen.dart';
+import '../../features/booking/presentation/provider_booking_inbox_screen.dart';
+import '../../features/booking/presentation/provider_schedule_screen.dart';
+import '../di/injection_container.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/authentication/presentation/auth_gate_screen.dart';
 import '../../features/authentication/presentation/otp_screens.dart';
@@ -24,6 +30,9 @@ class AppRoutes {
   static const String fcmPoc = '/fcm-poc';
   static const String providerSetup = '/provider-setup';
   static const String bookingRequest = '/bookings/new';
+  static const String bookingHistory = '/bookings/history';
+  static const String providerBookingInbox = '/provider/bookings';
+  static const String providerSchedule = '/provider/schedule';
   static const String bookingDetails = BookingDetailsRoute.pattern;
   static const String bookingChat = '/bookings/:bookingId/chat';
   static const String bookingChatName = 'booking-chat';
@@ -86,23 +95,59 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) {
         final args = state.extra;
         if (args is! BookingRequestRouteArgs) {
-          return const Scaffold(
-            body: AppErrorState(message: 'بيانات طلب الحجز غير متاحة.'),
+          return const AuthenticatedAppRoute(
+            child: Scaffold(
+              body: AppErrorState(message: 'الصفحة المطلوبة غير متاحة.'),
+            ),
           );
         }
-        return BookingRequestScreen(
-          providerId: args.providerId,
-          providerServiceId: args.providerServiceId,
-          providerName: args.providerName,
-          serviceName: args.serviceName,
-          ownerUid: args.ownerUid,
-          repository: args.repository,
-          draftPersistence: args.draftPersistence,
-          defaultAddress: args.defaultAddress,
-          pickImage: args.pickImage,
-          onSubmitted: args.onSubmitted,
+        return AuthenticatedAppRoute(
+          child: BookingRequestScreen(
+            providerId: args.providerId,
+            providerServiceId: args.providerServiceId,
+            providerName: args.providerName,
+            serviceName: args.serviceName,
+            ownerUid: args.ownerUid,
+            repository: args.repository,
+            draftPersistence: args.draftPersistence,
+            defaultAddress: args.defaultAddress,
+            pickImage: args.pickImage,
+            onSubmitted: args.onSubmitted,
+          ),
         );
       },
+    ),
+    GoRoute(
+      path: AppRoutes.bookingHistory,
+      name: 'booking-history',
+      builder: (context, state) => AuthenticatedAppRoute(
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const BookingHistoryScreen(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.providerBookingInbox,
+      name: 'provider-booking-inbox',
+      builder: (context, state) => AuthenticatedAppRoute(
+        providerOnly: true,
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const ProviderBookingInboxScreen(),
+        ),
+      ),
+    ),
+    GoRoute(
+      path: AppRoutes.providerSchedule,
+      name: 'provider-schedule',
+      builder: (context, state) => AuthenticatedAppRoute(
+        providerOnly: true,
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const ProviderScheduleScreen(),
+        ),
+      ),
     ),
     GoRoute(
       path: AppRoutes.bookingDetails,
@@ -113,11 +158,15 @@ final GoRouter appRouter = GoRouter(
         if (bookingId == null ||
             args is! BookingDetailsRouteArgs ||
             args.bookingId != bookingId) {
-          return const Scaffold(
-            body: Center(child: Text('بيانات الحجز غير متاحة.')),
+          return const AuthenticatedAppRoute(
+            child: Scaffold(
+              body: Center(child: Text('بيانات الحجز غير متاحة.')),
+            ),
           );
         }
-        return BookingDetailsRouteScreen(args: args);
+        return AuthenticatedAppRoute(
+          child: BookingDetailsRouteScreen(args: args),
+        );
       },
     ),
     GoRoute(
@@ -138,3 +187,4 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+
