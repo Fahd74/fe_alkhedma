@@ -56,6 +56,53 @@ void main() {
       expect(paths, ['/api/v1/accounts/me', '/api/v1/auth/registration-otp']);
     });
 
+    test(
+      'rejects registration when currentEmail already matches an active account',
+      () async {
+        final paths = <String>[];
+        final server = await _startServer(
+          paths,
+          accountHttpStatus: HttpStatus.ok,
+          accountStatus: 'active',
+        );
+        addTearDown(() => server.close(force: true));
+        final identity = _ExistingIdentity(currentEmail: _draft.email);
+        final repository = _repository(server, identity);
+
+        await expectLater(
+          repository.startRegistration(_draft),
+          throwsA(
+            isA<AuthRepositoryException>().having(
+              (error) => error.code,
+              'code',
+              'REGISTRATION_ACCOUNT_EXISTS',
+            ),
+          ),
+        );
+
+        expect(identity.signInCalls, 0);
+        expect(identity.signOutCalls, 1);
+        expect(paths, ['/api/v1/accounts/me']);
+      },
+    );
+
+    test('requests OTP when currentEmail matches a pending identity', () async {
+      final paths = <String>[];
+      final server = await _startServer(
+        paths,
+        accountHttpStatus: HttpStatus.notFound,
+      );
+      addTearDown(() => server.close(force: true));
+      final identity = _ExistingIdentity(currentEmail: _draft.email);
+      final repository = _repository(server, identity);
+
+      await repository.startRegistration(_draft);
+
+      expect(identity.signInCalls, 0);
+      expect(identity.signOutCalls, 0);
+      expect(paths, ['/api/v1/accounts/me', '/api/v1/auth/registration-otp']);
+    });
+
     test('signs out if the existing account check fails', () async {
       final paths = <String>[];
       final server = await _startServer(
@@ -141,6 +188,8 @@ AuthRepository _repository(HttpServer server, _ExistingIdentity identity) {
 }
 
 class _ExistingIdentity implements AuthIdentityProvider {
+  _ExistingIdentity({String? currentEmail}) : _currentEmail = currentEmail;
+
   int signInCalls = 0;
   int signOutCalls = 0;
   String? _currentEmail;
@@ -175,4 +224,3 @@ const _draft = RegistrationDraft(
   password: 'password123',
   role: 'provider',
 );
-
