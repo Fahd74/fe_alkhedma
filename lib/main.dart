@@ -14,11 +14,10 @@ import 'features/authentication/application/auth_cubit.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Bloc.observer = const AppBlocObserver();
-
   Object? startupError;
   try {
     await FirebaseConfiguration.initialize();
-    await initDependencies();
+    await initDependencies(includeBookingDependencies: true);
   } catch (error) {
     startupError = error;
   }

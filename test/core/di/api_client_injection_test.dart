@@ -5,6 +5,7 @@ import 'package:fe_alkhedma/core/di/injection_container.dart';
 import 'package:fe_alkhedma/core/network/api_client.dart';
 import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/auth_token_interceptor.dart';
+import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
 import 'package:fe_alkhedma/core/storage/cache_refresh_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -67,6 +68,26 @@ void main() {
 
     expect(requestCount, 0);
   });
+
+  test(
+    'booking storage failure does not block dependency initialization',
+    () async {
+      await initDependencies(
+        config: const AppConfig(
+          apiBaseUrl: 'http://localhost',
+          environment: 'test',
+        ),
+        includeBookingDependencies: true,
+        openStorage: () async => throw StateError('storage unavailable'),
+      );
+
+      expect(sl.isRegistered<BookingDraftPersistence>(), isTrue);
+      expect(
+        sl<BookingDraftPersistence>(),
+        isA<UnavailableBookingDraftPersistence>(),
+      );
+    },
+  );
 }
 
 Future<String?> _testTokenProvider({bool forceRefresh = false}) async =>

@@ -4,11 +4,14 @@ import '../config/app_config.dart';
 import '../network/api_client.dart';
 import '../network/auth_token_interceptor.dart';
 import '../network/firebase_auth_token_provider.dart';
+import '../storage/encrypted_storage_service.dart';
 import '../../features/authentication/application/auth_cubit.dart';
 import '../../features/authentication/data/auth_repository.dart';
 import '../../features/booking/application/booking_cubit.dart';
 import '../../features/booking/data/booking_remote_data_source.dart';
 import '../../features/booking/data/booking_repository_impl.dart';
+import '../../features/booking/data/booking_draft_repository.dart';
+import '../../features/booking/data/booking_request_repository.dart';
 import '../../features/booking/domain/booking_repository.dart';
 import '../../features/chat/chat_repository_factory.dart';
 import '../storage/cache_refresh_coordinator.dart';
@@ -19,6 +22,8 @@ final sl = GetIt.instance;
 Future<void> initDependencies({
   AppConfig? config,
   TokenProvider? tokenProvider,
+  bool includeBookingDependencies = false,
+  Future<EncryptedStorageService> Function()? openStorage,
 }) async {
   if (!sl.isRegistered<AppConfig>()) {
     sl.registerLazySingleton<AppConfig>(
@@ -72,6 +77,35 @@ Future<void> initDependencies({
   if (!sl.isRegistered<AuthCubit>()) {
     sl.registerLazySingleton<AuthCubit>(() => AuthCubit(sl<AuthRepository>()));
   }
+  if (includeBookingDependencies) {
+    if (!sl.isRegistered<EncryptedStorageService>()) {
+      try {
+        sl.registerSingleton<EncryptedStorageService>(
+          await (openStorage ?? EncryptedStorageService.open)(),
+        );
+      } catch (_) {
+        // Keep startup alive, but do not silently downgrade to plaintext.
+      }
+    }
+    if (!sl.isRegistered<BookingRequestRepository>()) {
+      sl.registerLazySingleton<BookingRequestRepository>(
+        () => BookingRequestRepository(
+          ApiBookingRequestRemoteDataSource(sl<ApiClient>()),
+        ),
+      );
+    }
+    if (!sl.isRegistered<BookingDraftPersistence>()) {
+      if (sl.isRegistered<EncryptedStorageService>()) {
+        sl.registerLazySingleton<BookingDraftPersistence>(
+          () => EncryptedBookingDraftPersistence(sl<EncryptedStorageService>()),
+        );
+      } else {
+        sl.registerSingleton<BookingDraftPersistence>(
+          const UnavailableBookingDraftPersistence(),
+        );
+      }
+    }
+  }
   if (!sl.isRegistered<BookingRemoteDataSource>()) {
     sl.registerLazySingleton<BookingRemoteDataSource>(
       () => BookingRemoteDataSource(sl<ApiClient>()),
@@ -83,7 +117,9 @@ Future<void> initDependencies({
     );
   }
   if (!sl.isRegistered<BookingCubit>()) {
-    sl.registerFactory<BookingCubit>(() => BookingCubit(sl<BookingRepository>()));
+    sl.registerFactory<BookingCubit>(
+      () => BookingCubit(sl<BookingRepository>()),
+    );
   }
   if (!sl.isRegistered<ChatRepositoryFactory>()) {
     sl.registerLazySingleton<ChatRepositoryFactory>(

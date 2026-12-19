@@ -23,6 +23,35 @@ abstract interface class BookingDraftPersistence {
     required String ownerUid,
     required String providerId,
   });
+
+  Future<void> delete({required String ownerUid, required String draftId});
+}
+
+/// Keeps app startup alive when encrypted local storage cannot initialize.
+/// Draft actions fail explicitly instead of falling back to plaintext storage.
+class UnavailableBookingDraftPersistence implements BookingDraftPersistence {
+  const UnavailableBookingDraftPersistence();
+
+  static const _message = 'التخزين المحلي المشفر غير متاح حاليًا.';
+
+  @override
+  Future<void> save({
+    required String ownerUid,
+    required String draftId,
+    required BookingRequestDraft draft,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) => Future<void>.error(StateError(_message));
+
+  @override
+  Future<StoredBookingDraft?> loadLatest({
+    required String ownerUid,
+    required String providerId,
+  }) => Future<StoredBookingDraft?>.error(StateError(_message));
+
+  @override
+  Future<void> delete({required String ownerUid, required String draftId}) =>
+      Future<void>.error(StateError(_message));
 }
 
 class EncryptedBookingDraftPersistence implements BookingDraftPersistence {
@@ -64,11 +93,13 @@ class EncryptedBookingDraftPersistence implements BookingDraftPersistence {
       if (payload is! Map) continue;
       return StoredBookingDraft(
         draftId: entry.draftId,
-        draft: BookingRequestDraft.fromJson(
-          Map<String, dynamic>.from(payload),
-        ),
+        draft: BookingRequestDraft.fromJson(Map<String, dynamic>.from(payload)),
       );
     }
     return null;
   }
+
+  @override
+  Future<void> delete({required String ownerUid, required String draftId}) =>
+      _storage.deleteDraft(ownerUid: ownerUid, draftId: draftId);
 }

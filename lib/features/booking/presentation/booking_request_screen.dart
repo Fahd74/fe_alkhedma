@@ -105,6 +105,28 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       draftPersistence: widget.draftPersistence,
       ownerUid: widget.ownerUid,
     );
+    WidgetsBinding.instance.addPostFrameCallback((_) => _restoreDraft());
+  }
+
+  Future<void> _restoreDraft() async {
+    final stored = await _cubit.restoreDraft();
+    if (!mounted || stored == null) return;
+    final draft = stored.draft;
+    _descriptionController.text = draft.problemDescription;
+    _offerController.text = draft.initialOfferEgp;
+    _noteController.text = draft.initialOfferNote;
+    _appointment = draft.requestedAppointmentAt;
+    final address = draft.serviceAddress;
+    if (address != null) {
+      _governorateController.text = address.governorateId;
+      _cityController.text = address.cityArea;
+      _streetController.text = address.street;
+      _buildingController.text = address.buildingNumber;
+      _floorController.text = address.floorApartment;
+      _landmarkController.text = address.landmark;
+      _useCustomAddress = widget.defaultAddress == null;
+    }
+    setState(() {});
   }
 
   @override
@@ -318,20 +340,22 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
                   onChanged: (_) => _updateCustomAddress(),
                 ),
               ],
-              if (widget.pickImage != null) ...[
-                const SizedBox(height: AppSpacing.lg),
-                OutlinedButton.icon(
-                  onPressed: state.isBusy ? null : _pickImage,
-                  icon: const Icon(Icons.image_outlined),
-                  label: Text(
-                    state.draft.mediaAssetIds.isEmpty
-                        ? 'إضافة صورة واحدة اختيارية'
-                        : 'تمت إضافة صورة واحدة',
-                  ),
+              const SizedBox(height: AppSpacing.lg),
+              OutlinedButton.icon(
+                onPressed: state.isBusy || widget.pickImage == null
+                    ? null
+                    : _pickImage,
+                icon: const Icon(Icons.image_outlined),
+                label: Text(
+                  state.draft.mediaAssetIds.isEmpty
+                      ? 'إضافة صورة واحدة اختيارية'
+                      : 'تمت إضافة صورة واحدة',
                 ),
-                if (state.validationErrors['mediaAssetIds'] != null)
-                  _InlineError(state.validationErrors['mediaAssetIds']!),
-              ],
+              ),
+              if (widget.pickImage == null)
+                const _InlineError('اختيار الصور سيتاح بعد ربط خدمة الوسائط.'),
+              if (state.validationErrors['mediaAssetIds'] != null)
+                _InlineError(state.validationErrors['mediaAssetIds']!),
               const SizedBox(height: AppSpacing.xl),
               AppButton(
                 label: 'حفظ كمسودة',

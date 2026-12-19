@@ -42,13 +42,52 @@ void main() {
     await cubit.close();
   });
 
+  test(
+    'generates a new idempotency key after a successful submission',
+    () async {
+      final remote = _FakeRemote();
+      final drafts = _FakeDraftPersistence();
+      final cubit = _createCubit(remote, drafts);
+      cubit.updateDraft(_validDraft());
+
+      expect(await cubit.submit(), isTrue);
+      cubit.updateDraft(
+        _validDraft().copyWith(problemDescription: 'مشكلة جديدة'),
+      );
+      expect(await cubit.submit(), isTrue);
+      expect(remote.idempotencyKeys, hasLength(2));
+      expect(remote.idempotencyKeys.first, isNot(remote.idempotencyKeys.last));
+      expect(drafts.deleteCalls, 2);
+      await cubit.close();
+    },
+  );
+
+  test('restores the latest persisted draft without submitting', () async {
+    final drafts = _FakeDraftPersistence()
+      ..stored = StoredBookingDraft(
+        draftId: 'draft-1',
+        draft: _validDraft().copyWith(problemDescription: 'مسودة محفوظة'),
+      );
+    final cubit = _createCubit(_FakeRemote(), drafts);
+
+    final restored = await cubit.restoreDraft();
+
+    expect(restored?.draftId, 'draft-1');
+    expect(cubit.state.draft.problemDescription, 'مسودة محفوظة');
+    expect(drafts.loadCalls, 1);
+    await cubit.close();
+  });
+
   test('maps server field errors to the form', () async {
     final remote = _FakeRemote()..fieldError = true;
     final cubit = _createCubit(remote, _FakeDraftPersistence());
     cubit.updateDraft(_validDraft());
 
     expect(await cubit.submit(), isFalse);
-    expect(cubit.state.validationErrors['problemDescription'], 'الوصف غير صالح');
+    expect(
+      cubit.state.validationErrors['problemDescription'],
+      'الوصف غير صالح',
+    );
     await cubit.close();
   });
 }
@@ -105,6 +144,9 @@ class _FakeRemote implements BookingRequestRemoteDataSource {
 
 class _FakeDraftPersistence implements BookingDraftPersistence {
   final saved = <BookingRequestDraft>[];
+  StoredBookingDraft? stored;
+  int loadCalls = 0;
+  int deleteCalls = 0;
 
   @override
   Future<void> save({
@@ -121,5 +163,16 @@ class _FakeDraftPersistence implements BookingDraftPersistence {
   Future<StoredBookingDraft?> loadLatest({
     required String ownerUid,
     required String providerId,
-  }) async => null;
+  }) async {
+    loadCalls++;
+    return stored;
+  }
+
+  @override
+  Future<void> delete({
+    required String ownerUid,
+    required String draftId,
+  }) async {
+    deleteCalls++;
+  }
 }
