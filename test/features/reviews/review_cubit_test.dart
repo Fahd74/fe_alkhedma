@@ -1,0 +1,247 @@
+import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+import 'package:fe_alkhedma/core/network/api_models.dart';
+import 'package:fe_alkhedma/features/booking/domain/booking_models.dart';
+import 'package:fe_alkhedma/features/reviews/application/review_cubit.dart';
+import 'package:fe_alkhedma/features/reviews/domain/review_models.dart';
+import 'package:fe_alkhedma/features/reviews/domain/review_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('ReviewCubit customer flow', () {
+    test('blocks publication before Completed', () async {
+      final repository = _FakeReviewRepository();
+      final cubit = ReviewCubit.customer(
+        repository: repository,
+        bookingId: 'booking-1',
+        bookingStatus: BookingStatus.accepted,
+      );
+
+      cubit.selectRating(5);
+      await cubit.submit();
+
+      expect(repository.reviewCalls, 0);
+      expect(cubit.state.errorMessage, 'المراجعة متاحة بعد إتمام الحجز فقط.');
+      await cubit.close();
+    });
+
+    test('validates rating and the 1000-character comment limit', () async {
+      final repository = _FakeReviewRepository();
+      final cubit = ReviewCubit.customer(
+        repository: repository,
+        bookingId: 'booking-1',
+        bookingStatus: BookingStatus.completed,
+      );
+
+      cubit.updateComment('أ' * 1001);
+      await cubit.submit();
+
+      expect(repository.reviewCalls, 0);
+      expect(
+        cubit.state.fieldErrors.keys,
+        containsAll(<String>['rating', 'comment']),
+      );
+      expect(cubit.state.errorMessage, 'راجعي البيانات المدخلة قبل الإرسال.');
+      await cubit.close();
+    });
+
+    test(
+      'publishes a completed booking review and becomes immutable',
+      () async {
+        final repository = _FakeReviewRepository();
+        final cubit = ReviewCubit.customer(
+          repository: repository,
+          bookingId: 'booking-1',
+          bookingStatus: BookingStatus.completed,
+        );
+
+        cubit.selectRating(5);
+        cubit.updateComment('خدمة ممتازة');
+        await cubit.submit();
+
+        expect(cubit.state.isPublished, isTrue);
+        expect(repository.reviewCalls, 1);
+        expect(repository.lastRating, 5);
+        expect(repository.lastComment, 'خدمة ممتازة');
+
+        cubit.selectRating(1);
+        cubit.updateComment('تعديل غير مسموح');
+        await cubit.submit();
+
+        expect(cubit.state.rating, 5);
+        expect(cubit.state.comment, 'خدمة ممتازة');
+        expect(repository.reviewCalls, 1);
+        await cubit.close();
+      },
+    );
+
+    test('reuses the idempotency key for an explicit retry', () async {
+      final repository = _FakeReviewRepository()..failFirstReview = true;
+      final cubit = ReviewCubit.customer(
+        repository: repository,
+        bookingId: 'booking-1',
+        bookingStatus: BookingStatus.completed,
+      );
+      cubit.selectRating(4);
+
+      await cubit.submit();
+      expect(cubit.state.isPublished, isFalse);
+      expect(repository.reviewCalls, 1);
+
+      await cubit.retry();
+      expect(cubit.state.isPublished, isTrue);
+      expect(repository.reviewCalls, 2);
+      expect(repository.reviewKeys[0], repository.reviewKeys[1]);
+      await cubit.close();
+    });
+
+    test(
+      'shows duplicate publication as a conflict without retrying',
+      () async {
+        final repository = _FakeReviewRepository()..duplicateReview = true;
+        final cubit = ReviewCubit.customer(
+          repository: repository,
+          bookingId: 'booking-1',
+          bookingStatus: BookingStatus.completed,
+        );
+        cubit.selectRating(3);
+
+        await cubit.submit();
+
+        expect(cubit.state.isPublished, isFalse);
+        expect(
+          cubit.state.errorMessage,
+          'تم إرسال هذه المراجعة أو الرد من قبل.',
+        );
+        expect(repository.reviewCalls, 1);
+        await cubit.close();
+      },
+    );
+  });
+
+  group('ReviewCubit provider reply flow', () {
+    test('validates, publishes and then locks a provider reply', () async {
+      final repository = _FakeReviewRepository();
+      final cubit = ReviewCubit.providerReply(
+        repository: repository,
+        reviewId: 'review-1',
+      );
+
+      cubit.updateReplyText('شكرًا لتقييمك');
+      await cubit.submit();
+
+      expect(cubit.state.isPublished, isTrue);
+      expect(repository.replyCalls, 1);
+      expect(repository.lastReply, 'شكرًا لتقييمك');
+
+      cubit.updateReplyText('تعديل غير مسموح');
+      await cubit.submit();
+      expect(cubit.state.replyText, 'شكرًا لتقييمك');
+      expect(repository.replyCalls, 1);
+      await cubit.close();
+    });
+
+    test('rejects an empty or over-limit reply before the API call', () async {
+      final repository = _FakeReviewRepository();
+      final cubit = ReviewCubit.providerReply(
+        repository: repository,
+        reviewId: 'review-1',
+      );
+
+      await cubit.submit();
+      expect(repository.replyCalls, 0);
+      expect(cubit.state.fieldErrors['text'], isNotNull);
+
+      cubit.updateReplyText('أ' * 1001);
+      await cubit.submit();
+      expect(repository.replyCalls, 0);
+      expect(cubit.state.fieldErrors['text'], isNotNull);
+      await cubit.close();
+    });
+
+    test('existing reply is presented as immutable', () async {
+      final repository = _FakeReviewRepository();
+      final cubit = ReviewCubit.providerReply(
+        repository: repository,
+        reviewId: 'review-1',
+        existingReview: _review(withReply: true),
+      );
+
+      expect(cubit.state.isPublished, isTrue);
+      cubit.updateReplyText('تعديل غير مسموح');
+      await cubit.submit();
+
+      expect(cubit.state.replyText, 'شكرًا');
+      expect(repository.replyCalls, 0);
+      await cubit.close();
+    });
+  });
+}
+
+Review _review({bool withReply = false}) => Review(
+  reviewId: 'review-1',
+  bookingId: 'booking-1',
+  providerId: 'provider-1',
+  customerDisplayName: 'عميلة',
+  rating: 5,
+  comment: 'رائع',
+  createdAt: DateTime.utc(2026, 12, 18),
+  reply: withReply
+      ? ProviderReply(text: 'شكرًا', createdAt: DateTime.utc(2026, 12, 18))
+      : null,
+);
+
+class _FakeReviewRepository implements ReviewRepository {
+  int reviewCalls = 0;
+  int replyCalls = 0;
+  bool failFirstReview = false;
+  bool duplicateReview = false;
+  final reviewKeys = <String>[];
+  int? lastRating;
+  String? lastComment;
+  String? lastReply;
+
+  @override
+  Future<Review> submitReview({
+    required String bookingId,
+    required int rating,
+    required String? comment,
+    required String idempotencyKey,
+  }) async {
+    reviewCalls++;
+    reviewKeys.add(idempotencyKey);
+    lastRating = rating;
+    lastComment = comment;
+    if (duplicateReview) {
+      throw const ApiException(
+        message: 'Duplicate review',
+        statusCode: 409,
+        code: 'DUPLICATE_REVIEW',
+      );
+    }
+    if (failFirstReview && reviewCalls == 1) {
+      throw const ApiException(
+        message: 'Network failure',
+        isNetworkError: true,
+      );
+    }
+    return _review();
+  }
+
+  @override
+  Future<Review> submitProviderReply({
+    required String reviewId,
+    required String text,
+    required String idempotencyKey,
+  }) async {
+    replyCalls++;
+    lastReply = text;
+    return _review(withReply: true);
+  }
+
+  @override
+  Future<PaginatedResponse<Review>> listProviderReviews({
+    required String providerId,
+    String? cursor,
+    int limit = 20,
+  }) async => PaginatedResponse<Review>(items: [_review()], hasMore: false);
+}

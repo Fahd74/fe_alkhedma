@@ -14,6 +14,8 @@ import '../../features/booking/data/booking_draft_repository.dart';
 import '../../features/booking/data/booking_request_repository.dart';
 import '../../features/booking/domain/booking_repository.dart';
 import '../../features/chat/chat_repository_factory.dart';
+import '../../features/reviews/data/api_review_repository.dart';
+import '../../features/reviews/domain/review_repository.dart';
 import '../storage/cache_refresh_coordinator.dart';
 import '../storage/encrypted_storage_service.dart';
 
@@ -124,6 +126,11 @@ Future<void> initDependencies({
   if (!sl.isRegistered<ChatRepositoryFactory>()) {
     sl.registerLazySingleton<ChatRepositoryFactory>(
       () => ChatRepositoryFactory(apiClient: sl<ApiClient>()),
+    );
+  }
+  if (!sl.isRegistered<ReviewRepository>()) {
+    sl.registerLazySingleton<ReviewRepository>(
+      () => ApiReviewRepository(sl<ApiClient>()),
     );
   }
 }

@@ -1,0 +1,278 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+
+import '../../../core/network/api_exceptions.dart';
+import '../../../core/network/api_models.dart';
+import '../../booking/domain/booking_models.dart';
+import '../domain/review_models.dart';
+import '../domain/review_repository.dart';
+
+enum ReviewMode { customer, providerReply }
+
+class ReviewState {
+  const ReviewState({
+    required this.mode,
+    this.bookingStatus,
+    this.rating,
+    this.comment = '',
+    this.replyText = '',
+    this.isSubmitting = false,
+    this.publishedReview,
+    this.errorMessage,
+    this.fieldErrors = const {},
+  });
+
+  final ReviewMode mode;
+  final BookingStatus? bookingStatus;
+  final int? rating;
+  final String comment;
+  final String replyText;
+  final bool isSubmitting;
+  final Review? publishedReview;
+  final String? errorMessage;
+  final Map<String, String> fieldErrors;
+
+  bool get isPublished => publishedReview != null;
+
+  ReviewState copyWith({
+    int? rating,
+    String? comment,
+    String? replyText,
+    bool? isSubmitting,
+    Review? publishedReview,
+    String? errorMessage,
+    bool clearError = false,
+    Map<String, String>? fieldErrors,
+  }) {
+    return ReviewState(
+      mode: mode,
+      bookingStatus: bookingStatus,
+      rating: rating ?? this.rating,
+      comment: comment ?? this.comment,
+      replyText: replyText ?? this.replyText,
+      isSubmitting: isSubmitting ?? this.isSubmitting,
+      publishedReview: publishedReview ?? this.publishedReview,
+      errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
+      fieldErrors: fieldErrors ?? this.fieldErrors,
+    );
+  }
+}
+
+class ReviewCubit extends Cubit<ReviewState> {
+  ReviewCubit.customer({
+    required ReviewRepository repository,
+    required String bookingId,
+    required BookingStatus bookingStatus,
+    Review? existingReview,
+  }) : _repository = repository,
+       _bookingId = bookingId,
+       _reviewId = null,
+       _mode = ReviewMode.customer,
+       super(
+         ReviewState(
+           mode: ReviewMode.customer,
+           bookingStatus: bookingStatus,
+           rating: existingReview?.rating,
+           comment: existingReview?.comment ?? '',
+           publishedReview: existingReview,
+         ),
+       );
+
+  ReviewCubit.providerReply({
+    required ReviewRepository repository,
+    required String reviewId,
+    Review? existingReview,
+  }) : _repository = repository,
+       _bookingId = null,
+       _reviewId = reviewId,
+       _mode = ReviewMode.providerReply,
+       super(
+         ReviewState(
+           mode: ReviewMode.providerReply,
+           replyText: existingReview?.reply?.text ?? '',
+           publishedReview: existingReview?.hasReply == true
+               ? existingReview
+               : null,
+         ),
+       );
+
+  final ReviewRepository _repository;
+  final String? _bookingId;
+  final String? _reviewId;
+  final ReviewMode _mode;
+  String? _idempotencyKey;
+
+  void selectRating(int value) {
+    if (_mode != ReviewMode.customer ||
+        state.isPublished ||
+        value < 1 ||
+        value > 5) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        rating: value,
+        clearError: true,
+        fieldErrors: _withoutField(state.fieldErrors, 'rating'),
+      ),
+    );
+  }
+
+  void updateComment(String value) {
+    if (_mode != ReviewMode.customer || state.isPublished) return;
+    emit(
+      state.copyWith(
+        comment: value,
+        clearError: true,
+        fieldErrors: _withoutField(state.fieldErrors, 'comment'),
+      ),
+    );
+  }
+
+  void updateReplyText(String value) {
+    if (_mode != ReviewMode.providerReply || state.isPublished) return;
+    emit(
+      state.copyWith(
+        replyText: value,
+        clearError: true,
+        fieldErrors: _withoutField(state.fieldErrors, 'text'),
+      ),
+    );
+  }
+
+  Future<void> submit() async {
+    if (state.isSubmitting || state.isPublished) return;
+    if (_mode == ReviewMode.customer) {
+      await _submitReview();
+    } else {
+      await _submitReply();
+    }
+  }
+
+  Future<void> retry() => submit();
+
+  Future<void> _submitReview() async {
+    final errors = <String, String>{};
+    if (state.bookingStatus != BookingStatus.completed) {
+      emit(
+        state.copyWith(
+          errorMessage: 'المراجعة متاحة بعد إتمام الحجز فقط.',
+          fieldErrors: errors,
+        ),
+      );
+      return;
+    }
+    if (state.rating == null || state.rating! < 1 || state.rating! > 5) {
+      errors['rating'] = 'اختاري تقييمًا من نجمة إلى 5 نجوم.';
+    }
+    if (state.comment.length > 1000) {
+      errors['comment'] = 'التعليق لا يمكن أن يتجاوز 1000 حرف.';
+    }
+    if (errors.isNotEmpty) {
+      emit(
+        state.copyWith(
+          errorMessage: 'راجعي البيانات المدخلة قبل الإرسال.',
+          fieldErrors: errors,
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isSubmitting: true,
+        clearError: true,
+        fieldErrors: const {},
+      ),
+    );
+    _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
+    try {
+      final review = await _repository.submitReview(
+        bookingId: _bookingId!,
+        rating: state.rating!,
+        comment: state.comment.trim().isEmpty ? null : state.comment.trim(),
+        idempotencyKey: _idempotencyKey!,
+      );
+      _idempotencyKey = null;
+      emit(state.copyWith(isSubmitting: false, publishedReview: review));
+    } on Object catch (error) {
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: _friendlyMessage(error),
+          fieldErrors: _fieldErrors(error),
+        ),
+      );
+    }
+  }
+
+  Future<void> _submitReply() async {
+    final text = state.replyText.trim();
+    if (text.isEmpty || text.length > 1000) {
+      emit(
+        state.copyWith(
+          errorMessage: 'اكتبي ردًا من 1 إلى 1000 حرف.',
+          fieldErrors: {'text': 'الرد مطلوب ولا يتجاوز 1000 حرف.'},
+        ),
+      );
+      return;
+    }
+
+    emit(
+      state.copyWith(
+        isSubmitting: true,
+        clearError: true,
+        fieldErrors: const {},
+      ),
+    );
+    _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
+    try {
+      final review = await _repository.submitProviderReply(
+        reviewId: _reviewId!,
+        text: text,
+        idempotencyKey: _idempotencyKey!,
+      );
+      _idempotencyKey = null;
+      emit(state.copyWith(isSubmitting: false, publishedReview: review));
+    } on Object catch (error) {
+      emit(
+        state.copyWith(
+          isSubmitting: false,
+          errorMessage: _friendlyMessage(error),
+          fieldErrors: _fieldErrors(error),
+        ),
+      );
+    }
+  }
+
+  Map<String, String> _fieldErrors(Object error) {
+    if (error is! ApiException || error.fieldErrors == null) return const {};
+    return {
+      for (final entry in error.fieldErrors!.entries)
+        entry.key: _firstError(entry.value),
+    };
+  }
+
+  String _friendlyMessage(Object error) {
+    if (error is ApiException) {
+      if (error.isUnauthorized) return 'انتهت الجلسة. سجّلي الدخول مرة أخرى.';
+      if (error.isForbidden) return 'هذا الحساب غير مسموح له بهذا الإجراء.';
+      if (error.isConflict) return 'تم إرسال هذه المراجعة أو الرد من قبل.';
+      return error.message.isNotEmpty ? error.message : 'تعذر إتمام الطلب.';
+    }
+    return 'تعذر إتمام الطلب. حاولي مرة أخرى.';
+  }
+
+  String _firstError(Object? value) {
+    if (value is List && value.isNotEmpty && value.first is String) {
+      return value.first as String;
+    }
+    if (value is String) return value;
+    return 'البيانات المدخلة غير صحيحة.';
+  }
+
+  Map<String, String> _withoutField(Map<String, String> fields, String field) =>
+      {
+        for (final entry in fields.entries)
+          if (entry.key != field) entry.key: entry.value,
+      };
+}

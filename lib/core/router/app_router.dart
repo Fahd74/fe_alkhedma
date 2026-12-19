@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/booking/application/booking_cubit.dart';
@@ -16,6 +16,7 @@ import '../../features/notifications/domain/booking_details_route.dart';
 import '../../features/notifications/presentation/booking_details_route_screen.dart';
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
 import '../../features/provider_setup/presentation/provider_setup_screen.dart';
+import '../../features/reviews/presentation/review_screens.dart';
 
 import '../storage/cache_refresh_lifecycle.dart';
 import '../widgets/app_state_view.dart';
@@ -30,6 +31,10 @@ class AppRoutes {
   static const String fcmPoc = '/fcm-poc';
   static const String providerSetup = '/provider-setup';
   static const String bookingRequest = '/bookings/new';
+  static const String customerReview = '/bookings/:bookingId/review';
+  static const String providerReply = '/reviews/:reviewId/reply';
+  static const String customerReviewName = 'customer-review';
+  static const String providerReplyName = 'provider-reply';
   static const String bookingHistory = '/bookings/history';
   static const String providerBookingInbox = '/provider/bookings';
   static const String providerSchedule = '/provider/schedule';
@@ -118,6 +123,54 @@ final GoRouter appRouter = GoRouter(
       },
     ),
     GoRoute(
+      path: AppRoutes.customerReview,
+      name: AppRoutes.customerReviewName,
+      builder: (context, state) {
+        final bookingId = state.pathParameters['bookingId'];
+        final args = state.extra;
+        if (bookingId == null ||
+            args is! CustomerReviewRouteArgs ||
+            args.bookingId != bookingId) {
+          return const Scaffold(
+            body: AppErrorState(message: 'بيانات المراجعة غير متاحة.'),
+          );
+        }
+        return AuthenticatedAppRoute(
+          child: CustomerReviewScreen(
+            repository: sl(),
+            bookingId: args.bookingId,
+            bookingStatus: args.bookingStatus,
+            providerName: args.providerName,
+            existingReview: args.existingReview,
+          ),
+        );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.providerReply,
+      name: AppRoutes.providerReplyName,
+      builder: (context, state) {
+        final reviewId = state.pathParameters['reviewId'];
+        final args = state.extra;
+        if (reviewId == null ||
+            args is! ProviderReplyRouteArgs ||
+            args.reviewId != reviewId) {
+          return const Scaffold(
+            body: AppErrorState(message: 'بيانات الرد غير متاحة.'),
+          );
+        }
+        return AuthenticatedAppRoute(
+          providerOnly: true,
+          child: ProviderReplyScreen(
+            repository: sl(),
+            reviewId: args.reviewId,
+            customerName: args.customerName,
+            existingReview: args.existingReview,
+          ),
+        );
+      },
+    ),
+    GoRoute(
       path: AppRoutes.bookingHistory,
       name: 'booking-history',
       builder: (context, state) => AuthenticatedAppRoute(
@@ -187,4 +240,3 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
-
