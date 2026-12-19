@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
+import '../data/booking_draft_conflict_handler.dart';
 import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
 import 'booking_state.dart';
@@ -11,6 +12,17 @@ class BookingCubit extends Cubit<BookingState> {
     : super(BookingState(selectedScheduleDate: DateTime.now()));
 
   final BookingRepository _repository;
+  final Map<String, Future<void>> _bookingRefreshes = {};
+
+  void dismissConflictReview() {
+    emit(
+      state.copyWith(
+        conflictKind: BookingConflictKind.none,
+        clearConflictSnapshot: true,
+        clearError: true,
+      ),
+    );
+  }
 
   Future<void> loadProviderRequests({String? cursor}) async {
     emit(
@@ -19,6 +31,7 @@ class BookingCubit extends Cubit<BookingState> {
         clearError: true,
         clearValidation: true,
         conflictKind: BookingConflictKind.none,
+        clearConflictSnapshot: true,
       ),
     );
     try {
@@ -44,6 +57,7 @@ class BookingCubit extends Cubit<BookingState> {
         clearError: true,
         clearValidation: true,
         conflictKind: BookingConflictKind.none,
+        clearConflictSnapshot: true,
       ),
     );
     try {
@@ -125,20 +139,39 @@ class BookingCubit extends Cubit<BookingState> {
     }
   }
 
-  Future<void> openBookingDetails(Booking initial) async {
+  Future<void> openBookingDetails(Booking initial) {
     emit(
       state.copyWith(
         selectedBooking: initial,
         clearError: true,
         clearValidation: true,
         conflictKind: BookingConflictKind.none,
+        clearConflictSnapshot: true,
       ),
     );
+    return Future<void>.value();
+  }
+
+  Future<void> refreshBookingDetails(String bookingId) {
+    final existing = _bookingRefreshes[bookingId];
+    if (existing != null) return existing;
+    final refresh = _refreshBookingDetails(bookingId);
+    _bookingRefreshes[bookingId] = refresh;
+    return refresh.whenComplete(() {
+      if (identical(_bookingRefreshes[bookingId], refresh)) {
+        _bookingRefreshes.remove(bookingId);
+      }
+    });
+  }
+
+  Future<void> _refreshBookingDetails(String bookingId) async {
     try {
-      final fresh = await _repository.getBookingDetails(initial.id);
-      emit(state.copyWith(selectedBooking: fresh));
+      final fresh = await _repository.getBookingDetails(bookingId);
+      if (!isClosed && state.selectedBooking?.id == bookingId) {
+        emit(state.copyWith(selectedBooking: fresh));
+      }
     } catch (_) {
-      // Keep initial booking if refresh fails in offline or test context.
+      // Keep the last rendered snapshot when a read refresh fails.
     }
   }
 
@@ -336,6 +369,7 @@ class BookingCubit extends Cubit<BookingState> {
         clearError: true,
         clearValidation: true,
         conflictKind: BookingConflictKind.none,
+        clearConflictSnapshot: true,
       ),
     );
     try {
@@ -356,13 +390,29 @@ class BookingCubit extends Cubit<BookingState> {
         try {
           refreshed = await _repository.getBookingDetails(booking.id);
         } catch (_) {}
+        final latest = refreshed ?? booking;
+        final comparison = const BookingDraftConflictHandler().compareVersions(
+          baseBookingVersion: booking.version,
+          serverBookingVersion: latest.version,
+          serverBookingStatus: latest.status.wireValue,
+          changedFields: [
+            if (booking.version != latest.version) 'version',
+            if (booking.status != latest.status) 'status',
+          ],
+        );
         emit(
           state.copyWith(
             isSubmitting: false,
-            selectedBooking: refreshed ?? booking,
+            selectedBooking: latest,
             conflictKind: isStateConflict
                 ? BookingConflictKind.stateConflict
                 : BookingConflictKind.versionConflict,
+            conflictSnapshot: BookingConflictSnapshot(
+              baseVersion: comparison.baseVersion,
+              baseStatus: booking.status,
+              latestVersion: comparison.serverVersion,
+              latestStatus: latest.status,
+            ),
             errorMessage: isStateConflict
                 ? 'تغيرت حالة الحجز ولا يمكن إتمام هذا الإجراء. راجع الحالة الحالية.'
                 : 'تم تحديث الحجز من طرف آخر. راجع أحدث نسخة قبل إعادة المحاولة.',
