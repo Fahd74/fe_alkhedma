@@ -81,13 +81,17 @@ Future<void> initDependencies({
   }
   if (includeNotificationDependencies &&
       !sl.isRegistered<NotificationAuthLifecycleAdapter>()) {
-    final preferences = await SharedPreferences.getInstance();
-    sl.registerSingleton<NotificationAuthLifecycleAdapter>(
-      NotificationAuthLifecycleFactory.create(
-        apiClient: sl<ApiClient>(),
-        preferences: preferences,
-      ),
-    );
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      sl.registerSingleton<NotificationAuthLifecycleAdapter>(
+        NotificationAuthLifecycleFactory.create(
+          apiClient: sl<ApiClient>(),
+          preferences: preferences,
+        ),
+      );
+    } catch (_) {
+      // Notifications are optional; keep authentication and app startup alive.
+    }
   }
   if (!sl.isRegistered<AuthCubit>()) {
     sl.registerLazySingleton<AuthCubit>(
