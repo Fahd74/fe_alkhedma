@@ -11,6 +11,7 @@ import '../../features/notifications/presentation/booking_details_route_screen.d
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
 import '../../features/provider_setup/presentation/provider_setup_screen.dart';
 
+import '../storage/cache_refresh_lifecycle.dart';
 import '../widgets/app_state_view.dart';
 
 class AppRoutes {
@@ -30,6 +31,7 @@ class AppRoutes {
 
 final GoRouter appRouter = GoRouter(
   initialLocation: AppRoutes.home,
+  observers: [CacheRefreshRouteObserver()],
   errorBuilder: (context, state) => const Scaffold(
     body: AppErrorState(message: 'الصفحة المطلوبة غير متاحة.'),
   ),

@@ -1,4 +1,4 @@
-﻿enum CacheDataCategory {
+enum CacheDataCategory {
   discoverySearch,
   providerDetails,
   providerReviews,
@@ -9,11 +9,7 @@
   draftMedia,
 }
 
-enum CacheFreshnessState {
-  missing,
-  fresh,
-  stale,
-}
+enum CacheFreshnessState { missing, fresh, stale }
 
 class CacheFreshnessEvaluation {
   const CacheFreshnessEvaluation({
@@ -77,13 +73,23 @@ class CacheFreshnessPolicy {
         expiresAt?.toUtc() ??
         (utcFetchedAt != null && ttl != null ? utcFetchedAt.add(ttl) : null);
 
-    if (!hasSnapshot || utcFetchedAt == null) {
+    if (!hasSnapshot) {
       return CacheFreshnessEvaluation(
         state: CacheFreshnessState.missing,
         isExpired: true,
         hasSnapshot: false,
         ttl: ttl,
         fetchedAt: utcFetchedAt,
+        expiresAt: effectiveExpiresAt,
+      );
+    }
+
+    if (utcFetchedAt == null) {
+      return CacheFreshnessEvaluation(
+        state: CacheFreshnessState.stale,
+        isExpired: true,
+        hasSnapshot: true,
+        ttl: ttl,
         expiresAt: effectiveExpiresAt,
       );
     }

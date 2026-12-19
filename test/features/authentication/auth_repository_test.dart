@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,6 +6,8 @@ import 'package:fe_alkhedma/core/config/app_config.dart';
 import 'package:fe_alkhedma/core/network/api_client.dart';
 import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/auth_token_interceptor.dart';
+import 'package:fe_alkhedma/core/storage/cache_refresh_coordinator.dart';
+import 'package:fe_alkhedma/core/storage/encrypted_storage_service.dart';
 import 'package:fe_alkhedma/features/authentication/data/auth_repository.dart';
 import 'package:fe_alkhedma/features/authentication/domain/auth_models.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -123,6 +126,27 @@ void main() {
       expect(paths, ['/api/v1/accounts/me']);
     });
   });
+
+  test('invalidates the old cache session before Firebase sign-out', () async {
+    final identity = _ExistingIdentity(currentUid: 'owner-a');
+    final coordinator = _RecordingCacheRefreshCoordinator();
+    final repository = AuthRepository(
+      apiClient: ApiClient(
+        baseUrl: 'http://localhost',
+        authInterceptor: AuthTokenInterceptor(
+          tokenProvider: ({forceRefresh = false}) async => 'test-token',
+        ),
+      ),
+      config: AppConfig(apiBaseUrl: 'http://localhost', environment: 'test'),
+      identity: identity,
+      cacheRefreshCoordinator: coordinator,
+    );
+
+    await repository.signOut();
+
+    expect(coordinator.invalidatedOwnerUid, 'owner-a');
+    expect(identity.signOutCalls, 1);
+  });
 }
 
 Future<HttpServer> _startServer(
@@ -188,11 +212,12 @@ AuthRepository _repository(HttpServer server, _ExistingIdentity identity) {
 }
 
 class _ExistingIdentity implements AuthIdentityProvider {
-  _ExistingIdentity({String? currentEmail}) : _currentEmail = currentEmail;
+  _ExistingIdentity({this._currentEmail, this._currentUid});
 
   int signInCalls = 0;
   int signOutCalls = 0;
   String? _currentEmail;
+  String? _currentUid;
 
   @override
   Future<void> createAccount(String email, String password) async {
@@ -203,19 +228,37 @@ class _ExistingIdentity implements AuthIdentityProvider {
   Future<void> signIn(String email, String password) async {
     signInCalls++;
     _currentEmail = email;
+    _currentUid = email;
   }
 
   @override
   Future<void> signOut() async {
     signOutCalls++;
     _currentEmail = null;
+    _currentUid = null;
   }
 
   @override
   Future<String?> get currentEmail async => _currentEmail;
 
   @override
+  Future<String?> get currentUid async => _currentUid;
+
+  @override
   Future<String?> getIdToken({bool forceRefresh = false}) async => 'test-token';
+}
+
+class _RecordingCacheRefreshCoordinator extends CacheRefreshCoordinator {
+  _RecordingCacheRefreshCoordinator()
+    : super(storage: Completer<EncryptedStorageService>().future);
+
+  String? invalidatedOwnerUid;
+
+  @override
+  void invalidateSession({String? ownerUid}) {
+    invalidatedOwnerUid = ownerUid;
+    super.invalidateSession(ownerUid: ownerUid);
+  }
 }
 
 const _draft = RegistrationDraft(

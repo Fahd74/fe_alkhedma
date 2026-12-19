@@ -6,6 +6,9 @@ import 'core/bloc/app_bloc_observer.dart';
 import 'core/di/injection_container.dart';
 import 'core/firebase/firebase_configuration.dart';
 import 'core/router/app_router.dart';
+import 'core/storage/cache_refresh_lifecycle.dart';
+import 'core/storage/cache_refresh_coordinator.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'features/authentication/application/auth_cubit.dart';
 
 Future<void> main() async {
@@ -38,7 +41,11 @@ class FeAlkhedmaApp extends StatelessWidget {
         builder: (context, child) {
           return Directionality(
             textDirection: TextDirection.rtl,
-            child: child ?? const SizedBox.shrink(),
+            child: CacheRefreshLifecycle(
+              coordinator: sl<CacheRefreshCoordinator>(),
+              connectivity: sl<Connectivity>(),
+              child: child ?? const SizedBox.shrink(),
+            ),
           );
         },
       ),

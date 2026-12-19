@@ -5,6 +5,7 @@ import '../../../core/config/firebase_app_configuration.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
+import '../../../core/storage/cache_refresh_coordinator.dart';
 import '../domain/auth_models.dart';
 
 abstract interface class AuthIdentityProvider {
@@ -12,6 +13,7 @@ abstract interface class AuthIdentityProvider {
   Future<void> signIn(String email, String password);
   Future<void> signOut();
   Future<String?> get currentEmail;
+  Future<String?> get currentUid;
   Future<String?> getIdToken({bool forceRefresh = false});
 }
 
@@ -51,6 +53,12 @@ class FirebaseAuthIdentityProvider implements AuthIdentityProvider {
   }
 
   @override
+  Future<String?> get currentUid async {
+    await _ensureInitialized();
+    return FirebaseAuth.instance.currentUser?.uid;
+  }
+
+  @override
   Future<String?> getIdToken({bool forceRefresh = false}) async {
     await _ensureInitialized();
     return FirebaseAuth.instance.currentUser?.getIdToken(forceRefresh);
@@ -80,19 +88,19 @@ abstract interface class AuthOperations {
 
 class AuthRepository implements AuthOperations {
   AuthRepository({
-    required ApiClient apiClient,
-    required AppConfig config,
-    required AuthIdentityProvider identity,
-  }) : _apiClient = apiClient,
-       _config = config,
-       _identity = identity;
+    required this._apiClient,
+    required this._config,
+    required this._identity,
+    this._cacheRefreshCoordinator,
+  });
 
   final ApiClient _apiClient;
   final AppConfig _config;
   final AuthIdentityProvider _identity;
+  final CacheRefreshCoordinator? _cacheRefreshCoordinator;
 
   @override
-  Future<void> signOut() => _identity.signOut();
+  Future<void> signOut() => _signOutIdentity();
 
   @override
   Future<AuthAccount?> restoreSession() async {
@@ -103,7 +111,7 @@ class AuthRepository implements AuthOperations {
       return await _loadCurrentAccount();
     } on AuthRepositoryException catch (error) {
       if (error.code != 'ACCOUNT_NOT_READY') rethrow;
-      await _identity.signOut();
+      await _signOutIdentity();
       return null;
     }
   }
@@ -112,12 +120,13 @@ class AuthRepository implements AuthOperations {
   Future<AuthAccount?> signIn(String email, String password) async {
     _requireApiConfiguration();
     final normalizedEmail = _normalizeEmail(email);
+    await _invalidateCurrentSession();
     await _identity.signIn(normalizedEmail, password);
     try {
       return await _loadCurrentAccount();
     } on AuthRepositoryException catch (error) {
       if (error.code != 'ACCOUNT_NOT_READY') rethrow;
-      await _identity.signOut();
+      await _signOutIdentity();
       throw const AuthRepositoryException('ACCOUNT_NOT_READY');
     }
   }
@@ -130,18 +139,20 @@ class AuthRepository implements AuthOperations {
     if (currentEmail == email) {
       final existingAccount = await _accountForExistingIdentity();
       if (existingAccount != null) {
-        await _identity.signOut();
+        await _signOutIdentity();
         throw const AuthRepositoryException('REGISTRATION_ACCOUNT_EXISTS');
       }
     } else {
       try {
+        await _invalidateCurrentSession();
         await _identity.createAccount(email, draft.password);
       } on FirebaseAuthException catch (error) {
         if (error.code != 'email-already-in-use') rethrow;
+        await _invalidateCurrentSession();
         await _identity.signIn(email, draft.password);
         final existingAccount = await _accountForExistingIdentity();
         if (existingAccount != null) {
-          await _identity.signOut();
+          await _signOutIdentity();
           throw const AuthRepositoryException('REGISTRATION_ACCOUNT_EXISTS');
         }
       }
@@ -202,7 +213,7 @@ class AuthRepository implements AuthOperations {
     );
     if (FirebaseAppConfiguration.isConfigured &&
         await _identity.currentEmail == _normalizeEmail(email)) {
-      await _identity.signOut();
+      await _signOutIdentity();
     }
   }
 
@@ -211,10 +222,10 @@ class AuthRepository implements AuthOperations {
       return await _loadCurrentAccount();
     } on AuthRepositoryException catch (error) {
       if (error.code == 'ACCOUNT_NOT_READY') return null;
-      await _identity.signOut();
+      await _signOutIdentity();
       rethrow;
     } catch (_) {
-      await _identity.signOut();
+      await _signOutIdentity();
       rethrow;
     }
   }
@@ -232,6 +243,18 @@ class AuthRepository implements AuthOperations {
       }
       rethrow;
     }
+  }
+
+  Future<void> _invalidateCurrentSession() async {
+    final ownerUid = await _identity.currentUid;
+    if (ownerUid != null) {
+      _cacheRefreshCoordinator?.invalidateSession(ownerUid: ownerUid);
+    }
+  }
+
+  Future<void> _signOutIdentity() async {
+    await _invalidateCurrentSession();
+    await _identity.signOut();
   }
 
   AuthAccount _accountFromResponse(dynamic response) {
@@ -262,4 +285,3 @@ class AuthRepository implements AuthOperations {
 
   String _normalizeEmail(String value) => value.trim().toLowerCase();
 }
-
