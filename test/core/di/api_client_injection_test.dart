@@ -5,6 +5,7 @@ import 'package:fe_alkhedma/core/di/injection_container.dart';
 import 'package:fe_alkhedma/core/network/api_client.dart';
 import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/auth_token_interceptor.dart';
+import 'package:fe_alkhedma/core/storage/cache_refresh_coordinator.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -35,6 +36,7 @@ void main() {
 
     expect(authorization, 'Bearer test-firebase-token');
     expect(sl.isRegistered<AuthTokenInterceptor>(), isTrue);
+    expect(sl.isRegistered<CacheRefreshCoordinator>(), isTrue);
   });
 
   test('shared client fails closed when the provider has no token', () async {

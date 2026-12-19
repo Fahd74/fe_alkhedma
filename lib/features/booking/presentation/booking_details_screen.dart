@@ -3,7 +3,9 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../core/di/injection_container.dart';
 import '../../../core/router/app_router.dart';
+import '../../../core/storage/cache_refresh_coordinator.dart';
 import '../../../core/tokens/app_colors.dart';
 import '../../../core/tokens/app_spacing.dart';
 import '../../../core/tokens/app_typography.dart';
@@ -39,9 +41,41 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
   BookingCancellationReason _selectedCancellationReason =
       BookingCancellationReason.providerSchedulingConflict;
   DateTime? _proposedAppointment;
+  VoidCallback? _unregisterRefreshTarget;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _registerRefreshTarget();
+  }
+
+  void _registerRefreshTarget() {
+    if (_unregisterRefreshTarget != null) return;
+    try {
+      final ownerUid = FirebaseAuth.instance.currentUser?.uid;
+      if (ownerUid == null || !sl.isRegistered<CacheRefreshCoordinator>()) {
+        return;
+      }
+      final bookingCubit = context.read<BookingCubit>();
+      _unregisterRefreshTarget = sl<CacheRefreshCoordinator>()
+          .registerRefreshTarget(
+            ownerUid: ownerUid,
+            cacheKey: 'booking-details:${widget.bookingId}',
+            refresh: (_, _) {
+              if (!mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) {
+                return Future<void>.value();
+              }
+              return bookingCubit.refreshBookingDetails(widget.bookingId);
+            },
+          );
+    } catch (_) {
+      // Tests and unauthenticated routes may not have Firebase initialized.
+    }
+  }
 
   @override
   void dispose() {
+    _unregisterRefreshTarget?.call();
     _counterOfferController.dispose();
     _noteController.dispose();
     _clarificationController.dispose();
@@ -74,6 +108,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   _AlertBanner(
                     message: state.errorMessage!,
                     backgroundColor: AppColors.tintWarning,
+                  ),
+                if (state.conflictSnapshot != null)
+                  _BookingConflictReviewCard(
+                    snapshot: state.conflictSnapshot!,
+                    onDismiss: () =>
+                        context.read<BookingCubit>().dismissConflictReview(),
                   ),
                 if (state.validationMessage != null)
                   _AlertBanner(
@@ -610,6 +650,63 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       ),
     );
   }
+}
+
+class _BookingConflictReviewCard extends StatelessWidget {
+  const _BookingConflictReviewCard({
+    required this.snapshot,
+    required this.onDismiss,
+  });
+
+  final BookingConflictSnapshot snapshot;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: AppSpacing.md),
+    child: AppCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('مراجعة تعارض المسودة', style: AppTypography.headingSection),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'النسخة المحفوظة: v${snapshot.baseVersion} — ${_statusLabel(snapshot.baseStatus)}',
+            style: AppTypography.bodySmall,
+          ),
+          const SizedBox(height: AppSpacing.xs),
+          Text(
+            'النسخة الحالية: v${snapshot.latestVersion} — ${_statusLabel(snapshot.latestStatus)}',
+            style: AppTypography.bodySmallStrong,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          Text(
+            'راجع التغييرات قبل إعادة الإجراء. لم يتم إرسال المسودة تلقائياً.',
+            style: AppTypography.bodySmall.copyWith(
+              color: AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          AppButton(
+            label: 'إغلاق المراجعة',
+            variant: AppButtonVariant.secondary,
+            onPressed: onDismiss,
+          ),
+        ],
+      ),
+    ),
+  );
+
+  String _statusLabel(BookingStatus status) => switch (status) {
+    BookingStatus.pending => 'قيد الانتظار',
+    BookingStatus.clarification => 'بحاجة إلى توضيح',
+    BookingStatus.accepted => 'مقبول',
+    BookingStatus.onTheWay => 'في الطريق',
+    BookingStatus.inProgress => 'قيد التنفيذ',
+    BookingStatus.completed => 'مكتمل',
+    BookingStatus.rejected => 'مرفوض',
+    BookingStatus.cancelled => 'ملغي',
+  };
 }
 
 class _AlertBanner extends StatelessWidget {

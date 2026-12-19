@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +14,8 @@ class _FakeBookingRepository implements BookingRepository {
 
   Booking initialBooking;
   bool throwVersionConflictOnNextMutation = false;
+  bool conflictHasOccurred = false;
+  Booking? bookingAfterConflict;
 
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
@@ -45,7 +47,9 @@ class _FakeBookingRepository implements BookingRepository {
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
-    return initialBooking;
+    return conflictHasOccurred
+        ? bookingAfterConflict ?? initialBooking
+        : initialBooking;
   }
 
   @override
@@ -56,6 +60,7 @@ class _FakeBookingRepository implements BookingRepository {
     required String idempotencyKey,
   }) async {
     if (throwVersionConflictOnNextMutation) {
+      conflictHasOccurred = true;
       throw const ApiException(
         message: 'Version conflict',
         statusCode: 409,
@@ -226,35 +231,43 @@ void main() {
     expect(find.text('مقبول'), findsNothing);
   });
 
-  testWidgets('Accepting price alone shows notice that appointment is required', (
-    tester,
-  ) async {
-    final booking = sampleBooking(isPriceAgreed: true, isAppointmentAgreed: false);
-    final repo = _FakeBookingRepository(initialBooking: booking);
-    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+  testWidgets(
+    'Accepting price alone shows notice that appointment is required',
+    (tester) async {
+      final booking = sampleBooking(
+        isPriceAgreed: true,
+        isAppointmentAgreed: false,
+      );
+      final repo = _FakeBookingRepository(initialBooking: booking);
+      final cubit = BookingCubit(repo)..openBookingDetails(booking);
 
-    await tester.pumpWidget(
-      MaterialApp(
-        home: BlocProvider.value(
-          value: cubit,
-          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const BookingDetailsScreen(bookingId: 'bk-101'),
+          ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
+      );
+      await tester.pumpAndSettle();
 
-    expect(
-      find.text('تم قبول السعر فقط — يلزم الاتفاق على الموعد لاعتماد الحجز.'),
-      findsOneWidget,
-    );
-  });
+      expect(
+        find.text('تم قبول السعر فقط — يلزم الاتفاق على الموعد لاعتماد الحجز.'),
+        findsOneWidget,
+      );
+    },
+  );
 
   testWidgets('409 VERSION_CONFLICT surfaces review banner on details screen', (
     tester,
   ) async {
     final booking = sampleBooking();
     final repo = _FakeBookingRepository(initialBooking: booking)
-      ..throwVersionConflictOnNextMutation = true;
+      ..throwVersionConflictOnNextMutation = true
+      ..bookingAfterConflict = booking.copyWith(
+        version: booking.version + 1,
+        status: BookingStatus.clarification,
+      );
     final cubit = BookingCubit(repo)..openBookingDetails(booking);
 
     await tester.pumpWidget(
@@ -272,6 +285,9 @@ void main() {
 
     expect(find.textContaining('VERSION_CONFLICT'), findsNothing);
     expect(find.textContaining('تم تحديث الحجز من طرف آخر'), findsOneWidget);
+    expect(find.textContaining('النسخة المحفوظة: v1'), findsOneWidget);
+    expect(find.textContaining('النسخة الحالية: v2'), findsOneWidget);
+    expect(find.textContaining('بحاجة إلى توضيح'), findsOneWidget);
   });
 }
 

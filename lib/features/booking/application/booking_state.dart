@@ -1,9 +1,19 @@
-﻿import '../domain/booking_models.dart';
+import '../domain/booking_models.dart';
 
-enum BookingConflictKind {
-  none,
-  versionConflict,
-  stateConflict,
+enum BookingConflictKind { none, versionConflict, stateConflict }
+
+class BookingConflictSnapshot {
+  const BookingConflictSnapshot({
+    required this.baseVersion,
+    required this.baseStatus,
+    required this.latestVersion,
+    required this.latestStatus,
+  });
+
+  final int baseVersion;
+  final BookingStatus baseStatus;
+  final int latestVersion;
+  final BookingStatus latestStatus;
 }
 
 class BookingState {
@@ -18,6 +28,7 @@ class BookingState {
   final String? errorMessage;
   final String? validationMessage;
   final BookingConflictKind conflictKind;
+  final BookingConflictSnapshot? conflictSnapshot;
 
   const BookingState({
     required this.selectedScheduleDate,
@@ -31,6 +42,7 @@ class BookingState {
     this.errorMessage,
     this.validationMessage,
     this.conflictKind = BookingConflictKind.none,
+    this.conflictSnapshot,
   });
 
   BookingState copyWith({
@@ -49,6 +61,8 @@ class BookingState {
     String? validationMessage,
     bool clearValidation = false,
     BookingConflictKind? conflictKind,
+    BookingConflictSnapshot? conflictSnapshot,
+    bool clearConflictSnapshot = false,
   }) {
     return BookingState(
       isLoading: isLoading ?? this.isLoading,
@@ -68,6 +82,9 @@ class BookingState {
           ? null
           : (validationMessage ?? this.validationMessage),
       conflictKind: conflictKind ?? this.conflictKind,
+      conflictSnapshot: clearConflictSnapshot
+          ? null
+          : (conflictSnapshot ?? this.conflictSnapshot),
     );
   }
 }
