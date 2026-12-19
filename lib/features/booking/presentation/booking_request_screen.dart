@@ -375,6 +375,14 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       return;
     }
 
+    final storage = _draftMediaStorage;
+    if (storage == null) {
+      setState(
+        () => _mediaError = 'التخزين المحلي المشفر غير متاح لحفظ صورة المسودة.',
+      );
+      return;
+    }
+
     final repository = _resolvedMediaRepository;
     if (repository == null) {
       setState(() => _mediaError = 'خدمة رفع الصور غير متاحة حاليًا.');
@@ -386,10 +394,7 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       _mediaError = null;
     });
     try {
-      final storage = _draftMediaStorage;
-      if (storage != null) {
-        if (!await _cubit.saveDraft() || !await _persistDraftImage()) return;
-      }
+      if (!await _cubit.saveDraft() || !await _persistDraftImage()) return;
 
       final asset = await repository.uploadSelection(
         selection: selection,
@@ -398,7 +403,7 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       _cubit.updateDraft(
         _cubit.state.draft.copyWith(mediaAssetIds: [asset.mediaAssetId]),
       );
-      if (storage != null && !await _cubit.saveDraft()) return;
+      if (!await _cubit.saveDraft()) return;
       await _cubit.submit();
     } on ApiException catch (error) {
       if (mounted) setState(() => _mediaError = error.message);
