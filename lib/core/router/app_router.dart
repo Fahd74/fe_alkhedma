@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+
 import '../../features/booking/presentation/booking_request_screen.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/authentication/presentation/auth_gate_screen.dart';
@@ -28,7 +29,10 @@ class AppRoutes {
   static const String bookingChatName = 'booking-chat';
 }
 
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 final GoRouter appRouter = GoRouter(
+  navigatorKey: appNavigatorKey,
   initialLocation: AppRoutes.home,
   errorBuilder: (context, state) => const Scaffold(
     body: AppErrorState(message: 'الصفحة المطلوبة غير متاحة.'),
