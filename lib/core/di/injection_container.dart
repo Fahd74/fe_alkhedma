@@ -23,6 +23,8 @@ import '../../features/notifications/application/notification_auth_lifecycle_fac
 import '../../features/notifications/application/notification_permission_login_adapter.dart';
 import '../../features/reviews/data/api_review_repository.dart';
 import '../../features/reviews/domain/review_repository.dart';
+import '../../features/discovery/data/api_discovery_repository.dart';
+import '../../features/discovery/domain/discovery_repository.dart';
 import '../storage/cache_refresh_coordinator.dart';
 
 final sl = GetIt.instance;
@@ -108,6 +110,7 @@ Future<void> initDependencies({
             sl.isRegistered<NotificationAuthLifecycleAdapter>()
             ? sl<NotificationAuthLifecycleAdapter>()
             : null,
+        currentOwnerUid: () => sl<FirebaseAuthIdentityProvider>().currentUid,
       ),
     );
   }
@@ -181,6 +184,14 @@ Future<void> initDependencies({
   if (!sl.isRegistered<ReviewRepository>()) {
     sl.registerLazySingleton<ReviewRepository>(
       () => ApiReviewRepository(sl<ApiClient>()),
+    );
+  }
+  if (!sl.isRegistered<DiscoveryRepository>()) {
+    sl.registerLazySingleton<DiscoveryRepository>(
+      () => ApiDiscoveryRepository(
+        sl<ApiClient>(),
+        reviewRepository: sl<ReviewRepository>(),
+      ),
     );
   }
 }

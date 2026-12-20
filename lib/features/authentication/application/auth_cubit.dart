@@ -15,6 +15,7 @@ class AuthState {
     this.isCheckingSession = false,
     this.sessionCheckFailed = false,
     this.account,
+    this.ownerUid,
     this.errorMessage,
     this.notice,
     this.registrationChallengeSent = false,
@@ -25,6 +26,9 @@ class AuthState {
   final bool isCheckingSession;
   final bool sessionCheckFailed;
   final AuthAccount? account;
+
+  /// Firebase Auth UID used as cache/draft isolation key (`ownerUid`).
+  final String? ownerUid;
   final String? errorMessage;
   final String? notice;
   final bool registrationChallengeSent;
@@ -35,6 +39,7 @@ class AuthState {
     bool? isCheckingSession,
     bool? sessionCheckFailed,
     AuthAccount? account,
+    String? ownerUid,
     bool clearAccount = false,
     String? errorMessage,
     bool clearError = false,
@@ -48,6 +53,7 @@ class AuthState {
       isCheckingSession: isCheckingSession ?? this.isCheckingSession,
       sessionCheckFailed: sessionCheckFailed ?? this.sessionCheckFailed,
       account: clearAccount ? null : account ?? this.account,
+      ownerUid: clearAccount ? null : ownerUid ?? this.ownerUid,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       notice: clearNotice ? null : notice ?? this.notice,
       registrationChallengeSent:
@@ -62,11 +68,14 @@ class AuthCubit extends Cubit<AuthState> {
   AuthCubit(
     this._repository, {
     NotificationAuthLifecycleAdapter? notificationLifecycle,
+    Future<String?> Function()? currentOwnerUid,
   }) : _notificationLifecycle = notificationLifecycle,
+       _currentOwnerUid = currentOwnerUid,
        super(const AuthState());
 
   final AuthOperations _repository;
   final NotificationAuthLifecycleAdapter? _notificationLifecycle;
+  final Future<String?> Function()? _currentOwnerUid;
   RegistrationDraft? _registrationDraft;
   String? _registrationIdempotencyKey;
   String? _registrationOperationCode;
@@ -89,10 +98,12 @@ class AuthCubit extends Cubit<AuthState> {
     );
     try {
       final account = await _repository.restoreSession();
+      final ownerUid = account == null ? null : await _resolveOwnerUid();
       emit(
         state.copyWith(
           isCheckingSession: false,
           account: account,
+          ownerUid: ownerUid,
           clearAccount: account == null,
           clearError: true,
         ),
@@ -116,11 +127,13 @@ class AuthCubit extends Cubit<AuthState> {
       if (account == null) {
         throw const AuthRepositoryException('ACCOUNT_NOT_READY');
       }
+      final ownerUid = await _resolveOwnerUid();
       emit(
         state.copyWith(
           isLoading: false,
           sessionCheckFailed: false,
           account: account,
+          ownerUid: ownerUid,
           clearError: true,
         ),
       );
@@ -186,12 +199,14 @@ class AuthCubit extends Cubit<AuthState> {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
       final account = await _repository.verifyRegistration(draft, code, key);
+      final ownerUid = await _resolveOwnerUid();
       _clearRegistration();
       emit(
         state.copyWith(
           isLoading: false,
           sessionCheckFailed: false,
           account: account,
+          ownerUid: ownerUid,
           registrationChallengeSent: false,
           clearError: true,
         ),
@@ -345,6 +360,16 @@ class AuthCubit extends Cubit<AuthState> {
     );
   }
 
+  Future<String?> _resolveOwnerUid() async {
+    final resolver = _currentOwnerUid;
+    if (resolver == null) return null;
+    try {
+      return await resolver();
+    } catch (_) {
+      return null;
+    }
+  }
+
   void _clearRegistration() {
     _registrationDraft = null;
     _registrationIdempotencyKey = null;
@@ -362,7 +387,8 @@ class AuthCubit extends Cubit<AuthState> {
         'API_NOT_CONFIGURED' => 'إعداد الاتصال بالخادم غير مكتمل.',
         'ACCOUNT_NOT_READY' =>
           'الحساب غير مكتمل أو لم يتم التحقق من البريد. أكمل التسجيل أولاً.',
-        'REGISTRATION_ACCOUNT_EXISTS' => 'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
+        'REGISTRATION_ACCOUNT_EXISTS' =>
+          'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
         'INVALID_ACCOUNT_RESPONSE' => 'تعذر التحقق من بيانات الحساب.',
         _ => 'تعذر إكمال الطلب. حاول مرة أخرى.',
       };
@@ -373,7 +399,8 @@ class AuthCubit extends Cubit<AuthState> {
         'invalid-credential' ||
         'wrong-password' ||
         'user-not-found' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
-        'email-already-in-use' => 'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
+        'email-already-in-use' =>
+          'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
         'weak-password' => 'كلمة المرور لا تحقق الحد الأدنى المطلوب.',
         'user-disabled' => 'هذا الحساب غير متاح حاليًا.',
         'too-many-requests' => 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
