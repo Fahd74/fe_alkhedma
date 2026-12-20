@@ -107,6 +107,19 @@ enum BookingCancellationReason {
   final String labelAr;
 }
 
+/// One cursor page of bookings from `GET /bookings/me/active`.
+class BookingPage {
+  const BookingPage({
+    required this.items,
+    required this.nextCursor,
+    required this.hasMore,
+  });
+
+  final List<Booking> items;
+  final String? nextCursor;
+  final bool hasMore;
+}
+
 class PriceOffer {
   final String id;
   final String senderRole;

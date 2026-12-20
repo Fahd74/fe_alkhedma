@@ -6,6 +6,7 @@ import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/features/booking/application/booking_cubit.dart';
 import 'package:fe_alkhedma/features/booking/domain/booking_models.dart';
 import 'package:fe_alkhedma/features/booking/domain/booking_repository.dart';
+import 'package:fe_alkhedma/features/booking/presentation/customer_active_bookings_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/booking_details_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/provider_booking_inbox_screen.dart';
 
@@ -16,17 +17,33 @@ class _FakeBookingRepository implements BookingRepository {
   bool throwVersionConflictOnNextMutation = false;
   bool conflictHasOccurred = false;
   Booking? bookingAfterConflict;
+  Booking? bookingDetailsResult;
+  List<Booking>? activeBookingResults;
+  int bookingDetailsCalls = 0;
+  final List<String> counterOfferKeys = [];
+  bool throwCounterOfferOnce = false;
   bool throwClarificationFailure = false;
 
   @override
-  Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
-    return [
-      initialBooking,
-      initialBooking.copyWith(
-        id: 'bk-accepted-hidden',
-        status: BookingStatus.accepted,
-      ),
-    ];
+  Future<BookingPage> getActiveBookings({String? cursor}) async => BookingPage(
+    items: activeBookingResults ?? [initialBooking],
+    nextCursor: null,
+    hasMore: false,
+  );
+
+  @override
+  Future<BookingPage> getProviderBookingRequests({String? cursor}) async {
+    return BookingPage(
+      items: [
+        initialBooking,
+        initialBooking.copyWith(
+          id: 'bk-accepted-hidden',
+          status: BookingStatus.accepted,
+        ),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    );
   }
 
   @override
@@ -48,9 +65,10 @@ class _FakeBookingRepository implements BookingRepository {
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
+    bookingDetailsCalls += 1;
     return conflictHasOccurred
         ? bookingAfterConflict ?? initialBooking
-        : initialBooking;
+        : bookingDetailsResult ?? initialBooking;
   }
 
   @override
@@ -83,6 +101,11 @@ class _FakeBookingRepository implements BookingRepository {
     required String idempotencyKey,
     String? note,
   }) async {
+    counterOfferKeys.add(idempotencyKey);
+    if (throwCounterOfferOnce) {
+      throwCounterOfferOnce = false;
+      throw StateError('The request outcome is unknown.');
+    }
     initialBooking = initialBooking.copyWith(
       version: expectedVersion + 1,
       currentPricePiastres: amountPiastres,
@@ -252,6 +275,118 @@ void main() {
     expect(find.text('مقبول'), findsNothing);
   });
 
+  testWidgets('Customer active list hides terminal bookings', (tester) async {
+    final active = sampleBooking(
+      status: BookingStatus.accepted,
+      isPriceAgreed: true,
+      isAppointmentAgreed: true,
+    ).copyWith(counterpartDisplayName: 'مقدم الخدمة');
+    final completed = active.copyWith(
+      id: 'bk-completed',
+      status: BookingStatus.completed,
+    );
+    final repo = _FakeBookingRepository(initialBooking: active)
+      ..activeBookingResults = [active, completed];
+    final cubit = BookingCubit(repo);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const CustomerActiveBookingsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('حجوزاتي النشطة'), findsOneWidget);
+    expect(find.text('مقدم الخدمة'), findsOneWidget);
+    expect(find.text('مكتمل'), findsNothing);
+    expect(find.textContaining('السعر المتفق عليه'), findsOneWidget);
+  });
+
+  test(
+    'execution transitions remove a completed booking from active state',
+    () async {
+      final booking = sampleBooking(
+        status: BookingStatus.accepted,
+        isPriceAgreed: true,
+        isAppointmentAgreed: true,
+      );
+      final repo = _FakeBookingRepository(initialBooking: booking)
+        ..activeBookingResults = [booking];
+      final cubit = BookingCubit(repo);
+      await cubit.loadActiveBookings();
+
+      await cubit.transitionStatus(
+        booking: cubit.state.activeBookings.single,
+        targetStatus: BookingStatus.onTheWay,
+      );
+      await cubit.transitionStatus(
+        booking: cubit.state.selectedBooking!,
+        targetStatus: BookingStatus.inProgress,
+      );
+      await cubit.transitionStatus(
+        booking: cubit.state.selectedBooking!,
+        targetStatus: BookingStatus.completed,
+      );
+
+      expect(cubit.state.activeBookings, isEmpty);
+      expect(cubit.state.selectedBooking?.status, BookingStatus.completed);
+    },
+  );
+
+  testWidgets('Details refreshes the full aggregate when opened', (
+    tester,
+  ) async {
+    final booking = sampleBooking();
+    final expanded = booking.copyWith(
+      offers: [
+        ...booking.offers,
+        PriceOffer(
+          id: 'off-2',
+          senderRole: 'PROVIDER',
+          amountPiastres: 52000,
+          createdAt: DateTime.now(),
+          status: 'PENDING',
+        ),
+      ],
+    );
+    final repo = _FakeBookingRepository(initialBooking: booking)
+      ..bookingDetailsResult = expanded;
+    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(repo.bookingDetailsCalls, 1);
+    expect(find.textContaining('52000'), findsOneWidget);
+  });
+
+  test(
+    'explicit retry reuses the idempotency key for the same mutation',
+    () async {
+      final booking = sampleBooking();
+      final repo = _FakeBookingRepository(initialBooking: booking)
+        ..throwCounterOfferOnce = true;
+      final cubit = BookingCubit(repo);
+
+      await cubit.submitCounterOffer(booking: booking, amountPiastres: 52000);
+      await cubit.submitCounterOffer(booking: booking, amountPiastres: 52000);
+
+      expect(repo.counterOfferKeys, hasLength(2));
+      expect(repo.counterOfferKeys.first, isNotEmpty);
+      expect(repo.counterOfferKeys.last, repo.counterOfferKeys.first);
+    },
+  );
+
   testWidgets(
     'Accepting price alone shows notice that appointment is required',
     (tester) async {
@@ -375,4 +510,3 @@ void main() {
     );
   });
 }
-

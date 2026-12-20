@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
@@ -18,6 +20,10 @@ class BookingCubit extends Cubit<BookingState> {
 
   final BookingRepository _repository;
   final Map<String, Future<void>> _bookingRefreshes = {};
+  // One retained key per unchanged mutation signature. A key is dropped
+  // only when its own operation succeeds, so an unknown-result failure
+  // keeps its key even if a different operation runs before the retry.
+  final Map<String, String> _pendingMutationKeys = {};
 
   void dismissConflictReview() {
     emit(
@@ -29,7 +35,7 @@ class BookingCubit extends Cubit<BookingState> {
     );
   }
 
-  Future<void> loadProviderRequests({String? cursor}) async {
+  Future<void> loadProviderRequests() async {
     emit(
       state.copyWith(
         isLoading: true,
@@ -40,11 +46,19 @@ class BookingCubit extends Cubit<BookingState> {
       ),
     );
     try {
-      final all = await _repository.getProviderBookingRequests(cursor: cursor);
+      final page = await _repository.getProviderBookingRequests();
       final filtered =
-          all.where((b) => b.status.isProviderRequestInbox).toList()
+          page.items.where((b) => b.status.isProviderRequestInbox).toList()
             ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      emit(state.copyWith(isLoading: false, requests: filtered));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          requests: filtered,
+          requestsNextCursor: page.nextCursor,
+          clearRequestsNextCursor: page.nextCursor == null,
+          requestsHasMore: page.hasMore,
+        ),
+      );
     } catch (e) {
       emit(
         state.copyWith(
@@ -53,6 +67,116 @@ class BookingCubit extends Cubit<BookingState> {
         ),
       );
     }
+  }
+
+  Future<void> loadMoreProviderRequests() async {
+    if (!state.requestsHasMore ||
+        state.isLoadingMoreRequests ||
+        state.requestsNextCursor == null) {
+      return;
+    }
+    emit(state.copyWith(isLoadingMoreRequests: true, clearError: true));
+    try {
+      final page = await _repository.getProviderBookingRequests(
+        cursor: state.requestsNextCursor,
+      );
+      final merged = _mergePage(
+        state.requests,
+        page.items.where((b) => b.status.isProviderRequestInbox),
+      )..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      emit(
+        state.copyWith(
+          isLoadingMoreRequests: false,
+          requests: merged,
+          requestsNextCursor: page.nextCursor,
+          clearRequestsNextCursor: page.nextCursor == null,
+          requestsHasMore: page.hasMore,
+        ),
+      );
+    } catch (e) {
+      emit(
+        state.copyWith(
+          isLoadingMoreRequests: false,
+          errorMessage: _friendlyErrorMessage(e),
+        ),
+      );
+    }
+  }
+
+  Future<void> loadActiveBookings() async {
+    emit(
+      state.copyWith(
+        isLoading: true,
+        clearError: true,
+        clearValidation: true,
+        conflictKind: BookingConflictKind.none,
+        clearConflictSnapshot: true,
+      ),
+    );
+    try {
+      final page = await _repository.getActiveBookings();
+      final active =
+          page.items.where((booking) => booking.status.isActive).toList()
+            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      emit(
+        state.copyWith(
+          isLoading: false,
+          activeBookings: active,
+          activeNextCursor: page.nextCursor,
+          clearActiveNextCursor: page.nextCursor == null,
+          activeHasMore: page.hasMore,
+        ),
+      );
+    } catch (error) {
+      emit(
+        state.copyWith(
+          isLoading: false,
+          errorMessage: _friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  Future<void> loadMoreActiveBookings() async {
+    if (!state.activeHasMore ||
+        state.isLoadingMoreActive ||
+        state.activeNextCursor == null) {
+      return;
+    }
+    emit(state.copyWith(isLoadingMoreActive: true, clearError: true));
+    try {
+      final page = await _repository.getActiveBookings(
+        cursor: state.activeNextCursor,
+      );
+      final merged = _mergePage(
+        state.activeBookings,
+        page.items.where((booking) => booking.status.isActive),
+      )..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      emit(
+        state.copyWith(
+          isLoadingMoreActive: false,
+          activeBookings: merged,
+          activeNextCursor: page.nextCursor,
+          clearActiveNextCursor: page.nextCursor == null,
+          activeHasMore: page.hasMore,
+        ),
+      );
+    } catch (error) {
+      emit(
+        state.copyWith(
+          isLoadingMoreActive: false,
+          errorMessage: _friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  List<Booking> _mergePage(List<Booking> existing, Iterable<Booking> page) {
+    final byId = {for (final booking in existing) booking.id: booking};
+    for (final booking in page) {
+      byId[booking.id] = booking;
+    }
+    return byId.values.toList();
   }
 
   Future<void> loadScheduleMonth(DateTime monthAnchor, {String? cursor}) async {
@@ -172,11 +296,49 @@ class BookingCubit extends Cubit<BookingState> {
   Future<void> _refreshBookingDetails(String bookingId) async {
     try {
       final fresh = await _repository.getBookingDetails(bookingId);
-      if (!isClosed && state.selectedBooking?.id == bookingId) {
-        emit(state.copyWith(selectedBooking: fresh));
-      }
+      if (isClosed) return;
+      // Keep every list in step with the refreshed aggregate: a booking
+      // that turned terminal leaves the active list / provider inbox and
+      // joins history instead of lingering as a stale card.
+      emit(
+        state.copyWith(
+          selectedBooking: state.selectedBooking?.id == bookingId
+              ? fresh
+              : state.selectedBooking,
+          clearError: true,
+          activeBookings: _updateList(
+            state.activeBookings,
+            fresh,
+            include: fresh.status.isActive,
+          ),
+          requests: _updateList(
+            state.requests,
+            fresh,
+            include: fresh.status.isProviderRequestInbox,
+          ),
+          scheduleBookings: _updateList(
+            state.scheduleBookings,
+            fresh,
+            include: fresh.status.isScheduled,
+          ),
+          historyBookings: _updateList(
+            state.historyBookings,
+            fresh,
+            include: fresh.status.isTerminal,
+            addIfMissing: true,
+          ),
+        ),
+      );
     } catch (_) {
-      // Keep the last rendered snapshot when a read refresh fails.
+      if (isClosed) return;
+      // Keep the last rendered snapshot, but tell the user it may be stale
+      // instead of failing silently.
+      emit(
+        state.copyWith(
+          errorMessage:
+              'تعذر تحديث تفاصيل الحجز، قد تكون البيانات المعروضة قديمة. حاول مرة أخرى.',
+        ),
+      );
     }
   }
 
@@ -186,6 +348,11 @@ class BookingCubit extends Cubit<BookingState> {
   }) async {
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('acceptOffer', {
+        'bookingId': booking.id,
+        'offerId': offerId,
+        'expectedVersion': booking.version,
+      }),
       action: (key) => _repository.acceptPriceOffer(
         bookingId: booking.id,
         offerId: offerId,
@@ -210,6 +377,12 @@ class BookingCubit extends Cubit<BookingState> {
     }
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('counterOffer', {
+        'bookingId': booking.id,
+        'amountPiastres': amountPiastres,
+        'expectedVersion': booking.version,
+        'note': note?.trim().isEmpty == true ? null : note?.trim(),
+      }),
       action: (key) => _repository.submitCounterOffer(
         bookingId: booking.id,
         amountPiastres: amountPiastres,
@@ -235,6 +408,12 @@ class BookingCubit extends Cubit<BookingState> {
     }
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('proposeAppointment', {
+        'bookingId': booking.id,
+        'appointmentAt': proposedAt.toUtc().toIso8601String(),
+        'expectedVersion': booking.version,
+        'note': note?.trim().isEmpty == true ? null : note?.trim(),
+      }),
       action: (key) => _repository.proposeAppointment(
         bookingId: booking.id,
         proposedAt: proposedAt,
@@ -252,6 +431,12 @@ class BookingCubit extends Cubit<BookingState> {
   }) async {
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('respondToAppointment', {
+        'bookingId': booking.id,
+        'proposalId': proposalId,
+        'accept': accept,
+        'expectedVersion': booking.version,
+      }),
       action: (key) => _repository.respondToAppointmentProposal(
         bookingId: booking.id,
         proposalId: proposalId,
@@ -278,6 +463,12 @@ class BookingCubit extends Cubit<BookingState> {
     }
     return _runMutation(
       booking: booking,
+      signature: _mutationSignature('requestClarification', {
+        'bookingId': booking.id,
+        'expectedVersion': booking.version,
+        'text': cleanText.isEmpty ? null : cleanText,
+        'mediaAssetIds': mediaAssetIds,
+      }),
       action: (key) => _repository.requestClarification(
         bookingId: booking.id,
         expectedVersion: booking.version,
@@ -311,6 +502,13 @@ class BookingCubit extends Cubit<BookingState> {
     }
     return _runMutation(
       booking: booking,
+      signature: _mutationSignature('respondToClarification', {
+        'bookingId': booking.id,
+        'clarificationId': clarificationId,
+        'expectedVersion': booking.version,
+        'text': cleanText.isEmpty ? null : cleanText,
+        'mediaAssetIds': mediaIds,
+      }),
       action: (key) => _repository.respondToClarification(
         bookingId: booking.id,
         clarificationId: clarificationId,
@@ -329,6 +527,12 @@ class BookingCubit extends Cubit<BookingState> {
   }) async {
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('rejectBooking', {
+        'bookingId': booking.id,
+        'expectedVersion': booking.version,
+        'reasonCode': reason.code,
+        'details': details?.trim().isEmpty == true ? null : details?.trim(),
+      }),
       action: (key) => _repository.rejectBooking(
         bookingId: booking.id,
         reason: reason,
@@ -354,6 +558,12 @@ class BookingCubit extends Cubit<BookingState> {
     }
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('cancelBooking', {
+        'bookingId': booking.id,
+        'expectedVersion': booking.version,
+        'reasonCode': reason.code,
+        'details': details?.trim().isEmpty == true ? null : details?.trim(),
+      }),
       action: (key) => _repository.cancelBooking(
         bookingId: booking.id,
         reason: reason,
@@ -388,6 +598,11 @@ class BookingCubit extends Cubit<BookingState> {
 
     await _runMutation(
       booking: booking,
+      signature: _mutationSignature('transitionStatus', {
+        'bookingId': booking.id,
+        'expectedVersion': booking.version,
+        'status': targetStatus.wireValue,
+      }),
       action: (key) => _repository.transitionExecutionStatus(
         bookingId: booking.id,
         targetStatus: targetStatus,
@@ -399,9 +614,10 @@ class BookingCubit extends Cubit<BookingState> {
 
   Future<bool> _runMutation({
     required Booking booking,
+    required String signature,
     required Future<Booking> Function(String idempotencyKey) action,
   }) async {
-    final key = RequestOptions.generateIdempotencyKey();
+    final key = _idempotencyKeyFor(signature);
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -413,13 +629,31 @@ class BookingCubit extends Cubit<BookingState> {
     );
     try {
       final updated = await action(key);
+      _pendingMutationKeys.remove(signature);
       emit(
         state.copyWith(
           isSubmitting: false,
           selectedBooking: updated,
-          requests: _replaceInList(state.requests, updated),
-          scheduleBookings: _replaceInList(state.scheduleBookings, updated),
-          historyBookings: _replaceInList(state.historyBookings, updated),
+          activeBookings: _updateList(
+            state.activeBookings,
+            updated,
+            include: updated.status.isActive,
+          ),
+          requests: _updateList(
+            state.requests,
+            updated,
+            include: updated.status.isProviderRequestInbox,
+          ),
+          scheduleBookings: _updateList(
+            state.scheduleBookings,
+            updated,
+            include: updated.status.isScheduled,
+          ),
+          historyBookings: _updateList(
+            state.historyBookings,
+            updated,
+            include: updated.status.isTerminal,
+          ),
         ),
       );
       return true;
@@ -481,6 +715,31 @@ class BookingCubit extends Cubit<BookingState> {
   List<Booking> _replaceInList(List<Booking> items, Booking updated) {
     return items.map((item) => item.id == updated.id ? updated : item).toList();
   }
+
+  List<Booking> _updateList(
+    List<Booking> items,
+    Booking updated, {
+    required bool include,
+    bool addIfMissing = false,
+  }) {
+    if (!include) {
+      return items.where((booking) => booking.id != updated.id).toList();
+    }
+    if (addIfMissing && !items.any((booking) => booking.id == updated.id)) {
+      return [...items, updated];
+    }
+    return _replaceInList(items, updated);
+  }
+
+  String _idempotencyKeyFor(String signature) {
+    return _pendingMutationKeys.putIfAbsent(
+      signature,
+      RequestOptions.generateIdempotencyKey,
+    );
+  }
+
+  String _mutationSignature(String operation, Map<String, Object?> payload) =>
+      '$operation:${jsonEncode(payload)}';
 
   String _friendlyErrorMessage(Object error) {
     if (error is ApiException) {

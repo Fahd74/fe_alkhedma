@@ -8,7 +8,6 @@ import '../../../core/storage/cache_refresh_coordinator.dart';
 import '../../../core/storage/encrypted_storage_service.dart';
 import '../../../core/tokens/app_colors.dart';
 import '../../../core/tokens/app_spacing.dart';
-import '../../../core/tokens/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../../../core/widgets/app_tab_bar.dart';
@@ -17,7 +16,7 @@ import '../../booking/application/booking_cubit.dart';
 import '../../booking/data/booking_draft_repository.dart';
 import '../../booking/data/booking_request_repository.dart';
 import '../../booking/domain/booking_request.dart';
-import '../../booking/presentation/booking_history_screen.dart';
+import '../../booking/presentation/customer_active_bookings_screen.dart';
 import '../../booking/presentation/booking_request_screen.dart';
 import '../application/discovery_cubit.dart';
 import '../application/provider_details_cubit.dart';
@@ -48,6 +47,7 @@ class CustomerShellScreen extends StatefulWidget {
     this.repository,
     this.catalogueLoader,
     this.bookingsChild,
+    this.initialTab = AppTab.home,
     this.onSignOut,
     super.key,
   });
@@ -60,6 +60,10 @@ class CustomerShellScreen extends StatefulWidget {
   final DiscoveryRepository? repository;
   final Future<ReferenceCatalogue> Function()? catalogueLoader;
   final Widget? bookingsChild;
+
+  /// Tab shown first, e.g. [AppTab.bookings] after creating a booking so
+  /// the customer lands on حجوزاتي with الرئيسية one tap away.
+  final AppTab initialTab;
   final VoidCallback? onSignOut;
 
   @override
@@ -67,7 +71,7 @@ class CustomerShellScreen extends StatefulWidget {
 }
 
 class _CustomerShellScreenState extends State<CustomerShellScreen> {
-  AppTab _selected = AppTab.home;
+  late AppTab _selected = widget.initialTab;
   DiscoveryRepository? _repository;
 
   String get _effectiveOwnerUid => widget.ownerUid ?? widget.account.accountId;
@@ -156,7 +160,7 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
               widget.bookingsChild ??
                   Column(
                     children: [
-                      const Expanded(child: _CustomerHistoryTab()),
+                      const Expanded(child: _CustomerActiveBookingsTab()),
                       Container(
                         width: double.infinity,
                         color: AppColors.brandPrimary.withValues(alpha: 0.08),
@@ -164,11 +168,11 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
                           horizontal: AppSpacing.md,
                           vertical: AppSpacing.xs,
                         ),
-                        child: Text(
-                          'يعرض حاليًا سجل الحجوزات المنتهية (المكتملة والملغاة والمرفوضة).',
-                          textAlign: TextAlign.center,
-                          style: AppTypography.captionRegular.copyWith(
-                            color: AppColors.textSecondary,
+                        child: TextButton.icon(
+                          onPressed: () => context.push('/bookings/history'),
+                          icon: const Icon(Icons.history_rounded),
+                          label: const Text(
+                            'سجل الحجوزات المنتهية (المكتملة والملغاة والمرفوضة)',
                           ),
                         ),
                       ),
@@ -202,14 +206,14 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
   };
 }
 
-class _CustomerHistoryTab extends StatelessWidget {
-  const _CustomerHistoryTab();
+class _CustomerActiveBookingsTab extends StatelessWidget {
+  const _CustomerActiveBookingsTab();
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<BookingCubit>(
       create: (_) => sl<BookingCubit>(),
-      child: const BookingHistoryScreen(),
+      child: const CustomerActiveBookingsScreen(),
     );
   }
 }
