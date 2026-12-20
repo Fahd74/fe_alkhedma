@@ -501,7 +501,7 @@ Provider search, category/governorate filtering, sorting, provider details and p
 
 **Acceptance criteria**
 
-Search matches provider name/service type; governorate is the only geographic filter; rating sort puts no-review providers last; price sort uses starting price; cursor is opaque.
+Search matches `providerName` by any-word prefix (normalized) combined with `serviceCategoryId` filter and required `governorateId` filter; governorate is the only geographic filter; rating sort puts no-review providers last; price sort uses starting price; cursor is opaque. *(Clarified 20 Dec 2026 per approved decision `D-04`.)*
 
 **Definition of Done**
 
