@@ -173,12 +173,27 @@ class FirestoreMediaRepository:
             )
         if purpose in {"bookingClarificationRequest", "bookingClarificationResponse"}:
             booking_id = asset.get("bookingId")
-            if not isinstance(booking_id, str):
+            media_asset_id = asset.get("mediaAssetId")
+            if not isinstance(booking_id, str) or not isinstance(media_asset_id, str):
                 return False
-            booking = self._db.collection("bookings").document(booking_id).get()
+            booking_ref = self._db.collection("bookings").document(booking_id)
+            booking = booking_ref.get()
             data = booking.to_dict() or {}
             participants = data.get("participantAccountIds")
-            return bool(booking.exists and isinstance(participants, list) and caller.account_id in participants)
+            if not (booking.exists and isinstance(participants, list) and caller.account_id in participants):
+                return False
+            field = (
+                "mediaAssetIds"
+                if purpose == "bookingClarificationRequest"
+                else "responseMediaAssetIds"
+            )
+            clarifications = (
+                booking_ref.collection("clarificationRequests")
+                .where(filter=FieldFilter(field, "array_contains", media_asset_id))
+                .limit(1)
+                .get()
+            )
+            return bool(list(clarifications))
         return False
 
     def is_booking_participant(self, caller, booking_id: str, purpose: str) -> bool:
