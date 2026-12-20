@@ -729,4 +729,3 @@ class _FakeAuthOperations implements AuthOperations {
     required String idempotencyKey,
   }) async {}
 }
-

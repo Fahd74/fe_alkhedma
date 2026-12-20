@@ -767,4 +767,3 @@ void main() {
     expect(cubit3.state.selectedBooking!.version, clarification.version);
   });
 }
-

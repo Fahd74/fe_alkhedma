@@ -244,4 +244,3 @@ Future<void> _completeAuthenticatedEntry(BuildContext context) async {
     },
   );
 }
-

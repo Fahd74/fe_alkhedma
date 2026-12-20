@@ -1101,4 +1101,3 @@ class _AlertBanner extends StatelessWidget {
     );
   }
 }
-

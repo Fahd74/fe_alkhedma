@@ -239,4 +239,3 @@ class _FakeHttpClientResponse extends Stream<List<int>>
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
-

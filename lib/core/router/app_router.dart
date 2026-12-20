@@ -307,4 +307,3 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
-
