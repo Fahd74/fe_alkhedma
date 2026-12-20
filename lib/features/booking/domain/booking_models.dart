@@ -194,6 +194,12 @@ class Booking {
   final DateTime updatedAt;
   final String? serviceAddress;
   final bool hasProviderResponded;
+
+  /// True when a Review already exists for this Booking (contract
+  /// `hasReview`, only possible after Completed). The Customer review
+  /// entry hides when this is true; the Backend stays the authority and
+  /// a racing submit still returns 409 DUPLICATE_REVIEW.
+  final bool hasReview;
   final String? cancellationReasonCode;
   final String? cancellationDetails;
   final String? rejectionReasonCode;
@@ -220,6 +226,7 @@ class Booking {
     this.confirmedAppointment,
     this.serviceAddress,
     this.hasProviderResponded = false,
+    this.hasReview = false,
     this.cancellationReasonCode,
     this.cancellationDetails,
     this.rejectionReasonCode,
@@ -266,6 +273,7 @@ class Booking {
     DateTime? updatedAt,
     String? serviceAddress,
     bool? hasProviderResponded,
+    bool? hasReview,
     String? cancellationReasonCode,
     String? cancellationDetails,
     String? rejectionReasonCode,
@@ -294,6 +302,7 @@ class Booking {
       updatedAt: updatedAt ?? this.updatedAt,
       serviceAddress: serviceAddress ?? this.serviceAddress,
       hasProviderResponded: hasProviderResponded ?? this.hasProviderResponded,
+      hasReview: hasReview ?? this.hasReview,
       cancellationReasonCode:
           cancellationReasonCode ?? this.cancellationReasonCode,
       cancellationDetails: cancellationDetails ?? this.cancellationDetails,

@@ -19,12 +19,12 @@ import '../../authentication/application/auth_cubit.dart';
 import '../../chat/chat_screen.dart';
 import '../../chat/domain/chat_message.dart';
 import '../../reviews/presentation/review_screens.dart';
-import '../application/booking_cubit.dart';
-import '../application/booking_state.dart';
-import '../domain/booking_models.dart';
 import '../../media/application/media_image_service.dart';
 import '../../media/data/media_repository.dart';
 import '../../media/domain/media_models.dart';
+import '../application/booking_cubit.dart';
+import '../application/booking_state.dart';
+import '../domain/booking_models.dart';
 import 'booking_status_badge.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
@@ -262,16 +262,20 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          Text(
-                            'اكتمل الحجز. شاركي تجربتك مع مقدم الخدمة.',
-                            style: AppTypography.bodySmall,
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          AppButton(
-                            label: 'تقييم مقدم الخدمة',
-                            onPressed: () =>
-                                _openCustomerReview(context, booking),
-                          ),
+                          if (booking.hasReview)
+                            const Text('تم التقييم')
+                          else ...[
+                            Text(
+                              'اكتمل الحجز. شاركي تجربتك مع مقدم الخدمة.',
+                              style: AppTypography.bodySmall,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            AppButton(
+                              label: 'تقييم مقدم الخدمة',
+                              onPressed: () =>
+                                  _openCustomerReview(context, booking),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -395,9 +399,17 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     );
   }
 
-  void _openCustomerReview(BuildContext context, Booking booking) {
-    if (!_isCustomer || booking.status != BookingStatus.completed) return;
-    context.pushNamed(
+  Future<void> _openCustomerReview(
+    BuildContext context,
+    Booking booking,
+  ) async {
+    if (!_isCustomer ||
+        booking.status != BookingStatus.completed ||
+        booking.hasReview) {
+      return;
+    }
+    final bookingCubit = context.read<BookingCubit>();
+    await context.pushNamed(
       AppRoutes.customerReviewName,
       pathParameters: {'bookingId': booking.id},
       extra: CustomerReviewRouteArgs(
@@ -408,6 +420,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             : booking.otherPartyDisplayName,
       ),
     );
+    if (!mounted) return;
+    // Reload after the form returns so a published (or racing duplicate)
+    // review replaces the entry with the rated state.
+    await bookingCubit.refreshBookingDetails(booking.id);
   }
 
   Widget _buildNegotiationSection(

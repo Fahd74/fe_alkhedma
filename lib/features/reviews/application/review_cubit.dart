@@ -19,6 +19,7 @@ class ReviewState {
     this.replyText = '',
     this.isSubmitting = false,
     this.publishedReview,
+    this.alreadyPublished = false,
     this.errorMessage,
     this.fieldErrors = const {},
   });
@@ -30,6 +31,12 @@ class ReviewState {
   final String replyText;
   final bool isSubmitting;
   final Review? publishedReview;
+
+  /// The Backend reported this Review/reply already exists (409
+  /// DUPLICATE_REVIEW, or a reply STATE_CONFLICT): terminal, like
+  /// [isPublished], so the form stops offering resubmission. The caller
+  /// reloads after returning, which hides the entry.
+  final bool alreadyPublished;
   final String? errorMessage;
   final Map<String, String> fieldErrors;
 
@@ -41,6 +48,7 @@ class ReviewState {
     String? replyText,
     bool? isSubmitting,
     Review? publishedReview,
+    bool? alreadyPublished,
     String? errorMessage,
     bool clearError = false,
     Map<String, String>? fieldErrors,
@@ -53,6 +61,7 @@ class ReviewState {
       replyText: replyText ?? this.replyText,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       publishedReview: publishedReview ?? this.publishedReview,
+      alreadyPublished: alreadyPublished ?? this.alreadyPublished,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       fieldErrors: fieldErrors ?? this.fieldErrors,
     );
@@ -107,6 +116,7 @@ class ReviewCubit extends Cubit<ReviewState> {
   void selectRating(int value) {
     if (_mode != ReviewMode.customer ||
         state.isPublished ||
+        state.alreadyPublished ||
         value < 1 ||
         value > 5) {
       return;
@@ -121,7 +131,11 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateComment(String value) {
-    if (_mode != ReviewMode.customer || state.isPublished) return;
+    if (_mode != ReviewMode.customer ||
+        state.isPublished ||
+        state.alreadyPublished) {
+      return;
+    }
     emit(
       state.copyWith(
         comment: value,
@@ -132,7 +146,11 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateReplyText(String value) {
-    if (_mode != ReviewMode.providerReply || state.isPublished) return;
+    if (_mode != ReviewMode.providerReply ||
+        state.isPublished ||
+        state.alreadyPublished) {
+      return;
+    }
     emit(
       state.copyWith(
         replyText: value,
@@ -143,7 +161,9 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   Future<void> submit() async {
-    if (state.isSubmitting || state.isPublished) return;
+    if (state.isSubmitting || state.isPublished || state.alreadyPublished) {
+      return;
+    }
     if (_mode == ReviewMode.customer) {
       await _submitReview();
     } else {
@@ -208,6 +228,7 @@ class ReviewCubit extends Cubit<ReviewState> {
       emit(
         state.copyWith(
           isSubmitting: false,
+          alreadyPublished: _isAlreadyPublished(error),
           errorMessage: _friendlyMessage(error),
           fieldErrors: _fieldErrors(error),
         ),
@@ -253,11 +274,26 @@ class ReviewCubit extends Cubit<ReviewState> {
       emit(
         state.copyWith(
           isSubmitting: false,
+          alreadyPublished: _isAlreadyPublished(error),
           errorMessage: _friendlyMessage(error),
           fieldErrors: _fieldErrors(error),
         ),
       );
     }
+  }
+
+  bool _isAlreadyPublished(Object error) {
+    if (error is! ApiException || !error.isConflict) return false;
+    if (_mode == ReviewMode.customer) {
+      // STATE_CONFLICT here can also mean "not Completed yet" or an
+      // in-flight duplicate, so only the explicit code is terminal.
+      return error.code == 'DUPLICATE_REVIEW';
+    }
+    // A reply conflict means a reply already exists (or the same command
+    // is in flight); either way resubmitting from this form cannot help —
+    // returning reloads Provider details, which shows the reply or, if
+    // nothing landed, offers the entry again.
+    return error.code == 'STATE_CONFLICT';
   }
 
   String _keyForPayload(String payload) {

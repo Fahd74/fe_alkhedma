@@ -133,10 +133,17 @@ void main() {
         await cubit.submit();
 
         expect(cubit.state.isPublished, isFalse);
+        expect(cubit.state.alreadyPublished, isTrue);
         expect(
           cubit.state.errorMessage,
           'تم إرسال هذه المراجعة أو الرد من قبل.',
         );
+        expect(repository.reviewCalls, 1);
+
+        // A duplicate is terminal: resubmitting must not hit the API again.
+        cubit.selectRating(5);
+        await cubit.submit();
+        expect(cubit.state.rating, 3);
         expect(repository.reviewCalls, 1);
         await cubit.close();
       },
@@ -200,6 +207,28 @@ void main() {
       await cubit.close();
     });
 
+    test('duplicate reply conflict is terminal without retrying', () async {
+      final repository = _FakeReviewRepository()..duplicateReply = true;
+      final cubit = ReviewCubit.providerReply(
+        repository: repository,
+        reviewId: 'review-1',
+      );
+      cubit.updateReplyText('شكرًا لتقييمك');
+
+      await cubit.submit();
+
+      expect(cubit.state.isPublished, isFalse);
+      expect(cubit.state.alreadyPublished, isTrue);
+      expect(cubit.state.errorMessage, 'تم إرسال هذه المراجعة أو الرد من قبل.');
+      expect(repository.replyCalls, 1);
+
+      cubit.updateReplyText('محاولة ثانية');
+      await cubit.submit();
+      expect(cubit.state.replyText, 'شكرًا لتقييمك');
+      expect(repository.replyCalls, 1);
+      await cubit.close();
+    });
+
     test(
       'generates a new key when the reply payload changes after failure',
       () async {
@@ -245,6 +274,7 @@ class _FakeReviewRepository implements ReviewRepository {
   bool failFirstReview = false;
   bool failFirstReply = false;
   bool duplicateReview = false;
+  bool duplicateReply = false;
   final reviewKeys = <String>[];
   final replyKeys = <String>[];
   int? lastRating;
@@ -287,6 +317,13 @@ class _FakeReviewRepository implements ReviewRepository {
     replyCalls++;
     replyKeys.add(idempotencyKey);
     lastReply = text;
+    if (duplicateReply) {
+      throw const ApiException(
+        message: 'Reply already exists',
+        statusCode: 409,
+        code: 'STATE_CONFLICT',
+      );
+    }
     if (failFirstReply && replyCalls == 1) {
       throw const ApiException(
         message: 'Network failure',

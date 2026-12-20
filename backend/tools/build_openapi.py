@@ -329,6 +329,7 @@ SCHEMAS = {
         "bookingId": ID, "customerId": ID, "providerId": ID,
         "providerServiceId": ID, "status": string(enum=["pending", "clarification", "accepted", "onTheWay", "inProgress", "completed", "rejected", "cancelled"]),
         "version": integer(minimum=1), "problemDescription": string(minimum=1, maximum=1000),
+        "hasReview": {"type": "boolean"},
         "serviceAddress": REF("Address"), "startingPricePiastres": PRICE,
         "agreedPricePiastres": integer(minimum=0),
         "latestProposedPricePiastres": integer(minimum=0),
@@ -336,7 +337,7 @@ SCHEMAS = {
         "requestedAppointmentAt": DATE_TIME,
         "confirmedAppointmentAt": DATE_TIME, "createdAt": DATE_TIME,
         "updatedAt": DATE_TIME, "latestActivityAt": DATE_TIME,
-    }, ["bookingId", "customerId", "providerId", "providerServiceId", "status", "version", "problemDescription", "serviceAddress", "startingPricePiastres", "createdAt", "updatedAt", "latestActivityAt"]),
+    }, ["bookingId", "customerId", "providerId", "providerServiceId", "status", "version", "problemDescription", "hasReview", "serviceAddress", "startingPricePiastres", "createdAt", "updatedAt", "latestActivityAt"]),
     "BookingPartyDisplayRequest": obj({
         "bookingIds": array(ID, minimum=1, maximum=50, unique=True),
     }, ["bookingIds"]),
@@ -469,7 +470,7 @@ RESPONSE_EXAMPLES = {
     "LookupItem": {"id": "gov-cairo", "name": "Cairo"},
     "ProviderCard": {"providerId": "provider-1", "providerName": "Ahmed Ali", "serviceCategory": {"id": "cat-plumbing", "name": "Plumbing"}, "startingPricePiastres": 30000, "reviewCount": 0, "hasReviews": False},
     "ProviderDetails": {"providerId": "provider-1", "providerName": "Ahmed Ali", "service": {"serviceCategoryId": "cat-plumbing", "startingPricePiastres": 30000}, "governorates": [{"id": "gov-cairo", "name": "Cairo"}], "workingDays": [{"weekday": 1, "periods": [{"startTime": "09:00", "endTime": "17:00"}]}], "reviewCount": 0, "hasReviews": False},
-    "Booking": {"bookingId": "booking-1", "customerId": "customer-1", "providerId": "provider-1", "providerServiceId": "provider-1", "status": "pending", "version": 1, "problemDescription": "Repair a leaking kitchen tap", "serviceAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}, "startingPricePiastres": 30000, "createdAt": "2026-12-08T10:00:00Z", "updatedAt": "2026-12-08T10:00:00Z", "latestActivityAt": "2026-12-08T10:00:00Z"},
+    "Booking": {"bookingId": "booking-1", "customerId": "customer-1", "providerId": "provider-1", "providerServiceId": "provider-1", "status": "pending", "version": 1, "problemDescription": "Repair a leaking kitchen tap", "hasReview": False, "serviceAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}, "startingPricePiastres": 30000, "createdAt": "2026-12-08T10:00:00Z", "updatedAt": "2026-12-08T10:00:00Z", "latestActivityAt": "2026-12-08T10:00:00Z"},
     "BookingPartyDisplayBatch": [{"bookingId": "booking-1", "counterpartDisplayName": "Ahmed Ali", "counterpartProfilePictureMediaAssetId": "media-profile-1"}],
     "Offer": {"offerId": "offer-1", "senderRole": "customer", "amountPiastres": 30000, "status": "pending", "createdAt": "2026-12-08T10:00:00Z"},
     "Clarification": {"clarificationId": "clarification-1", "mediaAssetIds": [], "status": "open", "createdAt": "2026-12-08T10:00:00Z"},
@@ -637,6 +638,7 @@ def build():
             "providerServiceId": "For the MVP's one-service-per-provider model, providerServiceId equals providerId. Discovery exposes providerId, which is sent in both BookingCreate fields; Booking verifies the equality and service ownership.",
             "errors": {"malformedRequest": "400 INVALID_REQUEST", "authentication": "401 UNAUTHENTICATED", "authorization": "403 FORBIDDEN", "resourceUnavailable": "404 NOT_FOUND", "validation": "422 VALIDATION_ERROR", "conflict": "409; use VERSION_CONFLICT for stale Booking expectedVersion and IDEMPOTENCY_KEY_REUSED for same key with a different canonical payload.", "rateLimit": "429 RATE_LIMITED", "server": "500 INTERNAL_ERROR", "dependency": "503 SERVICE_UNAVAILABLE"},
             "idempotency": "Where required by an operation, the same key with the same canonical payload replays the original outcome; the same key with a different payload returns 409 IDEMPOTENCY_KEY_REUSED. Concurrent duplicates are handled atomically. Records are retained for 24 hours; reconcile an ambiguous outcome before creating a new key after that window.",
+            "bookingHasReview": "Every Booking response carries hasReview: true only when a Review already exists for that Booking (possible only after Completed). List endpoints resolve it with one batch read per page; clients hide the Customer review entry when it is true and still handle 409 DUPLICATE_REVIEW if a Review lands between load and submit.",
             "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial Booking creation, which starts at version 1. Compare the version and write atomically; increment once per successful relevant mutation. A stale value returns 409 VERSION_CONFLICT and is never silently retried. Chat and Review are independent Aggregates and do not use Booking expectedVersion.",
         },
         "x-contract-status": {

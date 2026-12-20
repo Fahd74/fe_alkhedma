@@ -1899,6 +1899,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -2038,6 +2039,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -2256,6 +2258,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -2396,6 +2399,7 @@
                           "status": "pending",
                           "version": 1,
                           "problemDescription": "Repair a leaking kitchen tap",
+                          "hasReview": false,
                           "serviceAddress": {
                             "governorateId": "gov-cairo",
                             "cityArea": "Nasr City",
@@ -2527,6 +2531,7 @@
                           "status": "pending",
                           "version": 1,
                           "problemDescription": "Repair a leaking kitchen tap",
+                          "hasReview": false,
                           "serviceAddress": {
                             "governorateId": "gov-cairo",
                             "cityArea": "Nasr City",
@@ -2657,6 +2662,7 @@
                           "status": "pending",
                           "version": 1,
                           "problemDescription": "Repair a leaking kitchen tap",
+                          "hasReview": false,
                           "serviceAddress": {
                             "governorateId": "gov-cairo",
                             "cityArea": "Nasr City",
@@ -2776,6 +2782,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -2914,6 +2921,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -3053,6 +3061,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -3442,6 +3451,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -3589,6 +3599,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -4351,6 +4362,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -4498,6 +4510,7 @@
                         "status": "pending",
                         "version": 1,
                         "problemDescription": "Repair a leaking kitchen tap",
+                        "hasReview": false,
                         "serviceAddress": {
                           "governorateId": "gov-cairo",
                           "cityArea": "Nasr City",
@@ -7026,6 +7039,9 @@
             "minLength": 1,
             "maxLength": 1000
           },
+          "hasReview": {
+            "type": "boolean"
+          },
           "serviceAddress": {
             "$ref": "#/components/schemas/Address"
           },
@@ -7091,6 +7107,7 @@
           "status",
           "version",
           "problemDescription",
+          "hasReview",
           "serviceAddress",
           "startingPricePiastres",
           "createdAt",
@@ -8843,6 +8860,7 @@
       "dependency": "503 SERVICE_UNAVAILABLE"
     },
     "idempotency": "Where required by an operation, the same key with the same canonical payload replays the original outcome; the same key with a different payload returns 409 IDEMPOTENCY_KEY_REUSED. Concurrent duplicates are handled atomically. Records are retained for 24 hours; reconcile an ambiguous outcome before creating a new key after that window.",
+    "bookingHasReview": "Every Booking response carries hasReview: true only when a Review already exists for that Booking (possible only after Completed). List endpoints resolve it with one batch read per page; clients hide the Customer review entry when it is true and still handle 409 DUPLICATE_REVIEW if a Review lands between load and submit.",
     "bookingVersion": "expectedVersion is required for Booking Aggregate mutations except initial Booking creation, which starts at version 1. Compare the version and write atomically; increment once per successful relevant mutation. A stale value returns 409 VERSION_CONFLICT and is never silently retried. Chat and Review are independent Aggregates and do not use Booking expectedVersion."
   },
   "x-contract-status": {

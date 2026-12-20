@@ -36,6 +36,9 @@ PROVIDER_SERVICES = "providerServices"
 PROVIDER_COVERAGES = "providerCoverages"
 PROVIDER_SCHEDULES = "providerWorkingSchedules"
 BOOKINGS = "bookings"
+# Reviews-owned collection; a Review document ID equals its Booking ID
+# (FirestoreReviewsStore), so review existence is a keyed read, never a query.
+REVIEWS = "reviews"
 
 _DELETED_COUNTERPART_NAME = "مستخدم محذوف"
 
@@ -341,7 +344,9 @@ class FirestoreBookingRepository:
         booking = snapshot.to_dict() or {}
         if account_id not in booking.get("participantAccountIds", []):
             raise BookingNotFound()
-        return _booking_to_api(booking)
+        return _booking_to_api(
+            booking, has_review=self._has_review(booking_id, booking)
+        )
 
     def get_party_display_batch(self, *, account_id: str, booking_ids: list[str]) -> list[dict]:
         # Verify caller participation in every requested Booking before
@@ -963,6 +968,32 @@ class FirestoreBookingRepository:
         )
         return self._page(query, limit=limit, cursor=cursor, context=context)
 
+    def _has_review(self, booking_id: str, booking: dict) -> bool:
+        # Only a Completed Booking can have a Review (Reviews publish
+        # enforces it), so other statuses never pay for the read.
+        if booking.get("status") != "Completed" or not _is_document_id(booking_id):
+            return False
+        return self._db.collection(REVIEWS).document(booking_id).get().exists
+
+    def _reviewed_booking_ids(self, bookings: list[dict]) -> set[str]:
+        # One batch get for the whole page (no N+1), restricted to the
+        # Completed Bookings that could actually have a Review.
+        completed_ids = [
+            booking["bookingId"]
+            for booking in bookings
+            if booking.get("status") == "Completed"
+            and _is_document_id(booking.get("bookingId"))
+        ]
+        if not completed_ids:
+            return set()
+        refs = [
+            self._db.collection(REVIEWS).document(booking_id)
+            for booking_id in completed_ids
+        ]
+        return {
+            snapshot.id for snapshot in self._db.get_all(refs) if snapshot.exists
+        }
+
     def _page(self, query, *, limit: int, cursor: str | None, context: dict) -> tuple[list[dict], dict]:
         if cursor:
             document_id = self._decode_cursor(cursor, context)
@@ -974,7 +1005,14 @@ class FirestoreBookingRepository:
         has_more = len(documents) > limit
         page = documents[:limit]
         next_cursor = self._encode_cursor(page[-1].id, context) if has_more and page else None
-        return [_booking_to_api(document.to_dict() or {}) for document in page], {
+        bookings = [document.to_dict() or {} for document in page]
+        reviewed_ids = self._reviewed_booking_ids(bookings)
+        return [
+            _booking_to_api(
+                booking, has_review=booking.get("bookingId") in reviewed_ids
+            )
+            for booking in bookings
+        ], {
             "nextCursor": next_cursor,
             "hasMore": has_more,
         }
@@ -1002,7 +1040,14 @@ class FirestoreBookingRepository:
             raise BookingValidationError({"cursor": ["invalid_cursor"]}) from None
 
 
-def _booking_to_api(booking: dict) -> dict:
+def _booking_to_api(booking: dict, *, has_review: bool = False) -> dict:
+    # has_review defaults to False for the write paths: creation and every
+    # Booking mutation either produce a non-Completed Booking or the first
+    # transition into Completed, and a Review can only exist after that
+    # transition commits. Read paths pass the real value (see _has_review /
+    # _reviewed_booking_ids). An idempotency replay returns the stored
+    # response, so its hasReview reflects the original outcome; clients
+    # reload the Booking after mutations.
     service_snapshot = booking.get("providerServiceSnapshot") or {}
     result = {
         "bookingId": booking.get("bookingId"),
@@ -1010,6 +1055,7 @@ def _booking_to_api(booking: dict) -> dict:
         "providerId": booking.get("providerAccountId"),
         "providerServiceId": booking.get("providerServiceId"),
         "status": STORAGE_TO_API_STATUS.get(booking.get("status"), booking.get("status")),
+        "hasReview": bool(has_review),
         "version": booking.get("version"),
         "problemDescription": booking.get("problemDescription"),
         "serviceAddress": booking.get("serviceAddress"),
