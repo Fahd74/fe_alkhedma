@@ -4,6 +4,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../../core/config/firebase_app_configuration.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
+import '../../notifications/application/notification_auth_lifecycle_adapter.dart';
+import '../../notifications/application/notification_permission_login_adapter.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
 
@@ -57,9 +59,14 @@ class AuthState {
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit(this._repository) : super(const AuthState());
+  AuthCubit(
+    this._repository, {
+    NotificationAuthLifecycleAdapter? notificationLifecycle,
+  }) : _notificationLifecycle = notificationLifecycle,
+       super(const AuthState());
 
   final AuthOperations _repository;
+  final NotificationAuthLifecycleAdapter? _notificationLifecycle;
   RegistrationDraft? _registrationDraft;
   String? _registrationIdempotencyKey;
   String? _registrationOperationCode;
@@ -306,6 +313,9 @@ class AuthCubit extends Cubit<AuthState> {
   }
 
   Future<void> signOut() async {
+    // Deactivate while Firebase is still signed in so the protected Backend
+    // request can authenticate successfully.
+    await _notificationLifecycle?.onLogoutCompleted();
     await _repositorySignOut();
     _clearRegistration();
     _passwordResetEmail = null;
@@ -325,6 +335,14 @@ class AuthCubit extends Cubit<AuthState> {
     } catch (_) {
       // The public route remains locked even if Firebase sign-out is unavailable.
     }
+  }
+
+  Future<void> onAuthenticatedHomeShown({
+    required ShowNotificationPermissionExplanation showPermissionExplanation,
+  }) async {
+    await _notificationLifecycle?.onLoginCompleted(
+      showPermissionExplanation: showPermissionExplanation,
+    );
   }
 
   void _clearRegistration() {
@@ -384,4 +402,3 @@ class AuthCubit extends Cubit<AuthState> {
     return 'تعذر إكمال الطلب. حاول مرة أخرى.';
   }
 }
-

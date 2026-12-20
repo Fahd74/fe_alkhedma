@@ -38,6 +38,25 @@ void main() {
     expect(remote.deactivated, ['install-1']);
   });
 
+  test('reports a token timeout without blocking the Auth lifecycle', () async {
+    final errors = <StackTrace>[];
+    final adapter = NotificationAuthLifecycleAdapter(
+      NotificationRegistrationCoordinator(
+        deviceIdStore: _FakeStore(),
+        repository: DeviceRegistrationRepository(_FakeRemote()),
+        tokenSource: _HangingTokenSource(),
+        tokenFetchTimeout: const Duration(milliseconds: 10),
+      ),
+      onRegistrationError: errors.add,
+    );
+
+    final status = await adapter.onLoginCompleted();
+
+    expect(status, isNull);
+    expect(errors, hasLength(1));
+    await adapter.onLogoutCompleted();
+  });
+
   test(
     'registers refreshed FCM tokens against the same installation ID',
     () async {
@@ -99,6 +118,14 @@ class _FakeTokenSource implements FcmTokenSource {
   Stream<String> get onTokenRefresh => refreshes.stream;
 
   Future<void> dispose() => refreshes.close();
+}
+
+class _HangingTokenSource implements FcmTokenSource {
+  @override
+  Future<String?> getToken() => Completer<String?>().future;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream.empty();
 }
 
 class _FakeRemote implements DeviceRegistrationRemoteDataSource {

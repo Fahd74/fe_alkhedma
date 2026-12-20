@@ -1,5 +1,6 @@
 import 'package:get_it/get_it.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_image_compress/flutter_image_compress.dart';
 import '../config/app_config.dart';
 import '../network/api_client.dart';
@@ -17,6 +18,9 @@ import '../../features/booking/domain/booking_repository.dart';
 import '../../features/media/application/media_image_service.dart';
 import '../../features/media/data/media_repository.dart';
 import '../../features/chat/chat_repository_factory.dart';
+import '../../features/notifications/application/notification_auth_lifecycle_adapter.dart';
+import '../../features/notifications/application/notification_auth_lifecycle_factory.dart';
+import '../../features/notifications/application/notification_permission_login_adapter.dart';
 import '../../features/reviews/data/api_review_repository.dart';
 import '../../features/reviews/domain/review_repository.dart';
 import '../storage/cache_refresh_coordinator.dart';
@@ -27,6 +31,7 @@ Future<void> initDependencies({
   AppConfig? config,
   TokenProvider? tokenProvider,
   bool includeBookingDependencies = false,
+  bool includeNotificationDependencies = false,
   Future<EncryptedStorageService> Function()? openStorage,
 }) async {
   if (!sl.isRegistered<AppConfig>()) {
@@ -78,8 +83,33 @@ Future<void> initDependencies({
       ),
     );
   }
+  if (includeNotificationDependencies &&
+      !sl.isRegistered<NotificationAuthLifecycleAdapter>()) {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      sl.registerSingleton<NotificationAuthLifecycleAdapter>(
+        NotificationAuthLifecycleFactory.create(
+          apiClient: sl<ApiClient>(),
+          preferences: preferences,
+          permissionAdapter: NotificationPermissionLoginAdapter(
+            FirebaseNotificationPermissionSession(preferences: preferences),
+          ),
+        ),
+      );
+    } catch (_) {
+      // Notifications are optional; keep authentication and app startup alive.
+    }
+  }
   if (!sl.isRegistered<AuthCubit>()) {
-    sl.registerLazySingleton<AuthCubit>(() => AuthCubit(sl<AuthRepository>()));
+    sl.registerLazySingleton<AuthCubit>(
+      () => AuthCubit(
+        sl<AuthRepository>(),
+        notificationLifecycle:
+            sl.isRegistered<NotificationAuthLifecycleAdapter>()
+            ? sl<NotificationAuthLifecycleAdapter>()
+            : null,
+      ),
+    );
   }
   if (includeBookingDependencies) {
     if (!sl.isRegistered<EncryptedStorageService>()) {

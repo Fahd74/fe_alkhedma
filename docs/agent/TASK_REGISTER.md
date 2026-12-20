@@ -28,11 +28,11 @@
 | `SH-FL-01` | Shared Foundation | Flutter application foundation | Omnia | L | 2026-12-10 | — | In Progress — partial Flutter changes/setup merged; Owner acceptance pending | 5 |
 | `SH-DB-01` | Database Foundation | Firestore indexes, reference data and test fixtures | Amir | M | 2026-12-11 | SH-BE-01, SH-API-01 | Implemented — Verification Incomplete | 3 |
 | `SH-SEC-01` | Security Foundation | Firestore Security Rules and authorization matrix implementation | Ramez | L | 2026-12-14 | SH-DB-01, SH-API-01 | Accepted by Human Owner / Reviewer (14 Dec 2026; PR #31 merged) | 5 |
-| `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Not Started | 3 |
+| `SH-API-02` | Shared Foundation | Flutter API client and integration layer | Omnia | M | 2026-12-13 | SH-FL-01, SH-API-01 | Implemented — Not Verified | 3 |
 | `SH-DS-01` | Shared UI | Design System implementation from completed Figma | Alaa | M | 2026-12-12 | — | Not Started | 3 |
 | `POC-HOST-01` | Technical Spike | PythonAnywhere Free hosting PoC (Render Free blocked) | Amir | M | 2026-12-11 | SH-BE-01 | Accepted by Human Owner / Reviewer (17 Dec 2026; PR #6 merged) — cold-start evidence partial | 3 |
 | `POC-EMAIL-01` | Technical Spike | Brevo OTP email delivery PoC | Ramez | S | 2026-12-11 | SH-BE-01 | Not Started | 2 |
-| `POC-FCM-01` | Technical Spike | FCM delivery and Android permission PoC | Bilal | S | 2026-12-13 | SH-FL-01 | Not Started | 2 |
+| `POC-FCM-01` | Technical Spike | FCM delivery and Android permission PoC | Bilal | S | 2026-12-13 | SH-FL-01 | Implemented — Not Verified | 2 |
 | `POC-MEDIA-01` | Technical Spike | Supabase Storage Free upload/download PoC | Monir | S | 2026-12-12 | SH-FL-01 | Not Started | 2 |
 | `SH-INFRA-01` | Shared Operations | CI/CD, environment configuration, health checks and logs | Amir | L | 2026-12-18 | POC-HOST-01, SH-BE-01 | Not Started | 5 |
 | `BE-AUTH-01` | Backend Capability | Authentication, OTP and password-reset lifecycle | Ramez | L | 2026-12-14 | SH-BE-01, SH-API-01, POC-EMAIL-01 | Not Started | 5 |
@@ -226,6 +226,8 @@ High: Codex can author and run emulator security tests and inspect threat bounda
 **Planning target date:** 2026-12-13  
 **Dependencies:** SH-FL-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — reusable `ApiClient`, Firebase ID-token interceptor, typed API error mapping, pagination, `Idempotency-Key`, `expectedVersion`, timeout and safe retry behavior are present in `lib/core/network/` with coverage in `test/core/network/api_client_test.dart`. The implementation is also recorded in merged PRs [#57](https://github.com/Fahd74/fe_alkhedma/pull/57) and [#86](https://github.com/Fahd74/fe_alkhedma/pull/86). Clean analyzer evidence and final task handoff are not recorded; `flutter analyze --no-pub` currently reports repository-wide info diagnostics, including an `ApiClient` style diagnostic.
 **Start gate:** After Flutter foundation and API contract
 
 **Deliverable**
@@ -332,6 +334,7 @@ Medium: Codex can run adapter tests; sender/domain and inbox delivery must be ch
 **Planning target date:** 2026-12-13  
 **Dependencies:** SH-FL-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — Flutter FCM permission/token implementation and automated permission-state coverage are present. Physical Android permission behavior, token retrieval and test-push receipt remain unverified: the Android build attempt was blocked before an APK was produced or installed. Evidence: [FL-NOTIF-01 verification, 16 Dec 2026](../evidence/notifications/FL-NOTIF-01-verification-2026-12-16.md). No separate POC-FCM evidence report or Owner handoff is recorded.
 **Start gate:** After Flutter foundation — independent spike
 
 **Deliverable**

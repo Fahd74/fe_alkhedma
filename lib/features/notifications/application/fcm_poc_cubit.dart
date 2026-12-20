@@ -78,7 +78,6 @@ class FcmPocCubit extends Cubit<FcmPocState> {
       _preferences = preferences,
       super(const FcmPocState());
 
-  static const _permissionRequestedKey = 'fcm_permission_prompt_requested';
   FirebaseMessaging? _messaging;
   SharedPreferences? _preferences;
   StreamSubscription<RemoteMessage>? _messageSubscription;
@@ -117,7 +116,10 @@ class FcmPocCubit extends Cubit<FcmPocState> {
     try {
       final preferences = _preferences ?? await SharedPreferences.getInstance();
       _preferences = preferences;
-      await preferences.setBool(_permissionRequestedKey, true);
+      await preferences.setBool(
+        notificationPermissionRequestedPreferenceKey,
+        true,
+      );
       await messaging.requestPermission(alert: true, badge: true, sound: true);
       await _refreshState();
     } catch (_) {
@@ -128,6 +130,18 @@ class FcmPocCubit extends Cubit<FcmPocState> {
           errorMessage: 'تعذر قراءة حالة إذن الإشعارات.',
         ),
       );
+    }
+  }
+
+  Future<void> markPermissionExplanationPresented() async {
+    final preferences = _preferences ?? await SharedPreferences.getInstance();
+    _preferences = preferences;
+    final saved = await preferences.setBool(
+      notificationPermissionExplanationPresentedPreferenceKey,
+      true,
+    );
+    if (!saved) {
+      throw StateError('تعذر حفظ حالة شرح إذن الإشعارات.');
     }
   }
 
@@ -146,7 +160,8 @@ class FcmPocCubit extends Cubit<FcmPocState> {
     _preferences = preferences;
     final settings = await messaging.getNotificationSettings();
     final hasRequestedBefore =
-        preferences.getBool(_permissionRequestedKey) ?? false;
+        preferences.getBool(notificationPermissionRequestedPreferenceKey) ??
+        false;
     String? token;
     if (settings.authorizationStatus == AuthorizationStatus.authorized ||
         settings.authorizationStatus == AuthorizationStatus.provisional) {

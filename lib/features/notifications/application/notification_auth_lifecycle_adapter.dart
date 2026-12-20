@@ -15,25 +15,23 @@ class NotificationAuthLifecycleAdapter {
     this._coordinator, {
     NotificationRegistrationErrorHandler? onRegistrationError,
     NotificationPermissionLoginAdapter? permissionAdapter,
-    ShowNotificationPermissionExplanation? showPermissionExplanation,
   }) : _onRegistrationError = onRegistrationError ?? _reportRegistrationError,
-       _permissionAdapter = permissionAdapter,
-       _showPermissionExplanation = showPermissionExplanation;
+       _permissionAdapter = permissionAdapter;
 
   final NotificationRegistrationCoordinator _coordinator;
   final NotificationRegistrationErrorHandler _onRegistrationError;
   final NotificationPermissionLoginAdapter? _permissionAdapter;
-  final ShowNotificationPermissionExplanation? _showPermissionExplanation;
   StreamSubscription<String>? _tokenRefreshSubscription;
   Future<void> _registrationQueue = Future<void>.value();
 
-  Future<DeviceRegistrationStatus?> onLoginCompleted() async {
+  Future<DeviceRegistrationStatus?> onLoginCompleted({
+    ShowNotificationPermissionExplanation? showPermissionExplanation,
+  }) async {
     final permissionAdapter = _permissionAdapter;
-    final showExplanation = _showPermissionExplanation;
-    if (permissionAdapter != null && showExplanation != null) {
+    if (permissionAdapter != null && showPermissionExplanation != null) {
       try {
         await permissionAdapter.onLoginCompleted(
-          showExplanation: showExplanation,
+          showExplanation: showPermissionExplanation,
         );
       } catch (_, stackTrace) {
         _onRegistrationError(stackTrace);

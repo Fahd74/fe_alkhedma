@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_registration_coordinator.dart';
 import 'package:fe_alkhedma/features/notifications/data/device_registration_repository.dart';
@@ -17,6 +19,20 @@ void main() {
 
     expect(remote.registeredDeviceIds, ['install-1']);
     expect(remote.registeredTokens, ['token-1']);
+  });
+
+  test('stops waiting when FCM token retrieval exceeds its timeout', () async {
+    final coordinator = NotificationRegistrationCoordinator(
+      deviceIdStore: _FakeStore(),
+      repository: DeviceRegistrationRepository(_FakeRemote()),
+      tokenSource: _HangingTokenSource(),
+      tokenFetchTimeout: const Duration(milliseconds: 10),
+    );
+
+    await expectLater(
+      coordinator.registerAfterLogin(),
+      throwsA(isA<TimeoutException>()),
+    );
   });
 
   test('refreshes FCM token without changing the device id', () async {
@@ -61,6 +77,14 @@ class _FakeTokenSource implements FcmTokenSource {
 
   @override
   Future<String?> getToken() async => token;
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream.empty();
+}
+
+class _HangingTokenSource implements FcmTokenSource {
+  @override
+  Future<String?> getToken() => Completer<String?>().future;
 
   @override
   Stream<String> get onTokenRefresh => const Stream.empty();

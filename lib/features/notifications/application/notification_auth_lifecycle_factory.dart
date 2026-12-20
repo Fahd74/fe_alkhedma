@@ -23,13 +23,13 @@ class NotificationAuthLifecycleFactory {
     DeviceIdStore? deviceIdStore,
     NotificationRegistrationErrorHandler? onRegistrationError,
     NotificationPermissionLoginAdapter? permissionAdapter,
-    ShowNotificationPermissionExplanation? showPermissionExplanation,
   }) {
     final registrationRepository = DeviceRegistrationRepository(
       ApiDeviceRegistrationRemoteDataSource(apiClient),
     );
     final coordinator = NotificationRegistrationCoordinator(
-      deviceIdStore: deviceIdStore ?? LocalDeviceIdStore(preferences: preferences),
+      deviceIdStore:
+          deviceIdStore ?? LocalDeviceIdStore(preferences: preferences),
       repository: registrationRepository,
       tokenSource: FirebaseFcmTokenSource(client: messagingClient),
     );
@@ -37,7 +37,6 @@ class NotificationAuthLifecycleFactory {
       coordinator,
       onRegistrationError: onRegistrationError,
       permissionAdapter: permissionAdapter,
-      showPermissionExplanation: showPermissionExplanation,
     );
   }
 }

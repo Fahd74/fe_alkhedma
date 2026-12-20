@@ -10,6 +10,8 @@ import 'package:fe_alkhedma/core/storage/cache_refresh_coordinator.dart';
 import 'package:fe_alkhedma/features/media/application/media_image_service.dart';
 import 'package:fe_alkhedma/features/media/data/media_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fe_alkhedma/features/notifications/application/notification_auth_lifecycle_adapter.dart';
 
 void main() {
   setUp(() async => sl.reset());
@@ -110,6 +112,20 @@ void main() {
       expect(policy.quality, 80);
     },
   );
+
+  test('production DI wires the notification auth lifecycle adapter', () async {
+    SharedPreferences.setMockInitialValues({});
+    await initDependencies(
+      config: const AppConfig(
+        apiBaseUrl: 'https://example.invalid',
+        environment: 'test',
+      ),
+      tokenProvider: _emptyTokenProvider,
+      includeNotificationDependencies: true,
+    );
+
+    expect(sl.isRegistered<NotificationAuthLifecycleAdapter>(), isTrue);
+  });
 }
 
 Future<String?> _testTokenProvider({bool forceRefresh = false}) async =>

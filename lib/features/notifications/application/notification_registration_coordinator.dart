@@ -8,21 +8,21 @@ abstract interface class FcmTokenSource {
 
 class NotificationRegistrationCoordinator {
   const NotificationRegistrationCoordinator({
-    required DeviceIdStore deviceIdStore,
-    required DeviceRegistrationRepository repository,
-    required FcmTokenSource tokenSource,
-  }) : _deviceIdStore = deviceIdStore,
-       _repository = repository,
-       _tokenSource = tokenSource;
+    required this._deviceIdStore,
+    required this._repository,
+    required this._tokenSource,
+    this.tokenFetchTimeout = const Duration(seconds: 20),
+  });
 
   final DeviceIdStore _deviceIdStore;
   final DeviceRegistrationRepository _repository;
   final FcmTokenSource _tokenSource;
+  final Duration tokenFetchTimeout;
 
   Stream<String> get onTokenRefresh => _tokenSource.onTokenRefresh;
 
   Future<DeviceRegistrationStatus?> registerAfterLogin() async {
-    final token = await _tokenSource.getToken();
+    final token = await _tokenSource.getToken().timeout(tokenFetchTimeout);
     if (token == null || token.trim().isEmpty) return null;
     return registerToken(token);
   }

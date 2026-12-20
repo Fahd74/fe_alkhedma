@@ -9,6 +9,12 @@ import 'package:fe_alkhedma/features/authentication/presentation/otp_screens.dar
 import 'package:fe_alkhedma/features/authentication/presentation/registration_screen.dart';
 import 'package:fe_alkhedma/features/authentication/presentation/sign_in_screen.dart';
 import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+import 'package:fe_alkhedma/core/network/api_models.dart';
+import 'package:fe_alkhedma/features/notifications/application/notification_auth_lifecycle_adapter.dart';
+import 'package:fe_alkhedma/features/notifications/application/notification_permission_login_adapter.dart';
+import 'package:fe_alkhedma/features/notifications/application/notification_registration_coordinator.dart';
+import 'package:fe_alkhedma/features/notifications/data/device_registration_repository.dart';
+import 'package:fe_alkhedma/features/notifications/data/installation_device_id_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -126,6 +132,49 @@ void main() {
     expect(find.text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'), findsOneWidget);
     expect(find.text('محتوى مقدم الخدمة المحمي'), findsNothing);
   });
+
+  testWidgets(
+    'home explains notifications and requests permission after login',
+    (tester) async {
+      final remote = _NotificationDeviceRemote();
+      final permissionSession = _FakeNotificationPermissionSession();
+      final lifecycle = NotificationAuthLifecycleAdapter(
+        NotificationRegistrationCoordinator(
+          deviceIdStore: _NotificationDeviceIdStore(),
+          repository: DeviceRegistrationRepository(remote),
+          tokenSource: _NotificationTokenSource(),
+        ),
+        permissionAdapter: NotificationPermissionLoginAdapter(
+          permissionSession,
+        ),
+      );
+      final repository = _FakeAuthOperations()
+        ..restoredAccount = _customerAccount;
+      final cubit = AuthCubit(repository, notificationLifecycle: lifecycle);
+      final router = _router('/');
+      addTearDown(router.dispose);
+      addTearDown(cubit.close);
+
+      await tester.pumpWidget(_app(cubit, router));
+      await tester.pumpAndSettle();
+
+      expect(find.text('إشعارات تحديثات الحجوزات'), findsOneWidget);
+      expect(
+        find.text(
+          'فعّل الإشعارات لتعرف التحديثات المهمة عن طلبات الخدمات وحالة '
+          'الحجز. يمكنك تغيير الإذن لاحقًا من إعدادات Android.',
+        ),
+        findsOneWidget,
+      );
+      expect(permissionSession.permissionRequested, isFalse);
+
+      await tester.tap(find.text('متابعة'));
+      await tester.pumpAndSettle();
+
+      expect(permissionSession.permissionRequested, isTrue);
+      expect(remote.registeredTokens, ['fcm-token']);
+    },
+  );
 
   testWidgets('provider account can enter the provider setup flow', (
     tester,
@@ -382,6 +431,59 @@ class _FakeAuthOperations implements AuthOperations {
   }
 }
 
+class _FakeNotificationPermissionSession
+    implements NotificationPermissionSession {
+  bool permissionRequested = false;
+
+  @override
+  Future<void> initialize() async {}
+
+  @override
+  bool get shouldExplainPermission => true;
+
+  @override
+  Future<void> markExplanationPresented() async {}
+
+  @override
+  Future<void> requestPermission() async => permissionRequested = true;
+}
+
+class _NotificationDeviceIdStore implements DeviceIdStore {
+  @override
+  Future<String?> read() async => 'installation-1';
+
+  @override
+  Future<String> getOrCreate() async => 'installation-1';
+}
+
+class _NotificationTokenSource implements FcmTokenSource {
+  @override
+  Future<String?> getToken() async => 'fcm-token';
+
+  @override
+  Stream<String> get onTokenRefresh => const Stream.empty();
+}
+
+class _NotificationDeviceRemote implements DeviceRegistrationRemoteDataSource {
+  final registeredTokens = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> register(
+    String path,
+    Map<String, Object?> body, {
+    required RequestOptions options,
+  }) async {
+    registeredTokens.add(body['fcmToken']! as String);
+    return const {'deviceId': 'installation-1', 'active': true};
+  }
+
+  @override
+  Future<Map<String, dynamic>> deactivate(
+    String path, {
+    required RequestOptions options,
+  }) async => const {'deviceId': 'installation-1', 'active': false};
+}
+
 const _customerAccount = AuthAccount(
   accountId: 'customer-1',
   fullName: 'منى حسن',
@@ -395,4 +497,3 @@ const _providerAccount = AuthAccount(
   email: 'mona@example.com',
   role: 'provider',
 );
-
