@@ -52,9 +52,11 @@ class _FakeBookingRepository implements BookingRepository {
   Future<List<Booking>> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
-  }) async {
-    return const [];
-  }
+  }) async =>
+      initialBooking.status.isTerminal &&
+          (statusFilter == null || initialBooking.status == statusFilter)
+      ? [initialBooking]
+      : const [];
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
@@ -81,6 +83,9 @@ class _FakeBookingRepository implements BookingRepository {
     }
     initialBooking = initialBooking.copyWith(
       version: expectedVersion + 1,
+      status: initialBooking.isAppointmentAgreed
+          ? BookingStatus.accepted
+          : BookingStatus.pending,
       isPriceAgreed: true,
     );
     return initialBooking;
@@ -115,9 +120,18 @@ class _FakeBookingRepository implements BookingRepository {
     required String idempotencyKey,
     String? note,
   }) async {
+    final proposal = AppointmentProposal(
+      id: 'proposal-${initialBooking.version + 1}',
+      proposedByRole: 'PROVIDER',
+      proposedAt: proposedAt,
+      status: 'PENDING',
+      createdAt: DateTime.now(),
+      note: note,
+    );
     initialBooking = initialBooking.copyWith(
       version: expectedVersion + 1,
       requestedAppointment: proposedAt,
+      appointmentProposals: [...initialBooking.appointmentProposals, proposal],
     );
     return initialBooking;
   }
@@ -130,7 +144,33 @@ class _FakeBookingRepository implements BookingRepository {
     required int expectedVersion,
     required String idempotencyKey,
   }) async {
-    initialBooking = initialBooking.copyWith(version: expectedVersion + 1);
+    final proposal = initialBooking.appointmentProposals.firstWhere(
+      (item) => item.id == proposalId,
+    );
+    initialBooking = initialBooking.copyWith(
+      version: expectedVersion + 1,
+      status: accept && initialBooking.isPriceAgreed
+          ? BookingStatus.accepted
+          : initialBooking.status,
+      isAppointmentAgreed: accept || initialBooking.isAppointmentAgreed,
+      confirmedAppointment: accept
+          ? proposal.proposedAt
+          : initialBooking.confirmedAppointment,
+      appointmentProposals: initialBooking.appointmentProposals
+          .map(
+            (item) => item.id == proposalId
+                ? AppointmentProposal(
+                    id: item.id,
+                    proposedByRole: item.proposedByRole,
+                    proposedAt: item.proposedAt,
+                    status: accept ? 'ACCEPTED' : 'DECLINED',
+                    createdAt: item.createdAt,
+                    note: item.note,
+                  )
+                : item,
+          )
+          .toList(),
+    );
     return initialBooking;
   }
 
@@ -165,7 +205,11 @@ class _FakeBookingRepository implements BookingRepository {
     String? text,
     List<String> mediaIds = const [],
   }) async {
-    initialBooking = initialBooking.copyWith(version: expectedVersion + 1);
+    initialBooking = initialBooking.copyWith(
+      version: expectedVersion + 1,
+      status: BookingStatus.pending,
+      hasProviderResponded: true,
+    );
     return initialBooking;
   }
 
@@ -329,6 +373,96 @@ void main() {
     },
   );
 
+  test(
+    'Customer and Provider complete clarification, agreement, and execution',
+    () async {
+      final repository = _FakeBookingRepository(
+        initialBooking: sampleBooking(),
+      );
+      final customer = BookingCubit(repository);
+      final provider = BookingCubit(repository);
+
+      await provider.loadProviderRequests();
+      expect(provider.state.requests.single.status, BookingStatus.pending);
+
+      final clarificationCreated = await provider.requestClarification(
+        booking: provider.state.requests.single,
+        text: 'هل السعر يشمل قطع الغيار؟',
+      );
+      expect(clarificationCreated, isTrue);
+      expect(repository.initialBooking.status, BookingStatus.clarification);
+
+      await customer.loadActiveBookings();
+      final clarificationAnswered = await customer.respondToClarification(
+        booking: customer.state.activeBookings.single,
+        clarificationId: 'clarification-1',
+        text: 'نعم، السعر يشمل القطع.',
+      );
+      expect(clarificationAnswered, isTrue);
+      expect(repository.initialBooking.status, BookingStatus.pending);
+
+      await provider.loadProviderRequests();
+      await provider.submitCounterOffer(
+        booking: provider.state.requests.single,
+        amountPiastres: 52000,
+      );
+      await customer.loadActiveBookings();
+      await customer.acceptOffer(
+        booking: customer.state.activeBookings.single,
+        offerId: 'offer-provider-1',
+      );
+      expect(repository.initialBooking.isPriceAgreed, isTrue);
+      expect(repository.initialBooking.status, BookingStatus.pending);
+
+      await provider.loadProviderRequests();
+      await provider.proposeAppointment(
+        booking: provider.state.requests.single,
+        proposedAt: DateTime.now().add(const Duration(days: 4)),
+      );
+      await customer.loadActiveBookings();
+      final proposalId =
+          repository.initialBooking.appointmentProposals.single.id;
+      await customer.respondToAppointmentProposal(
+        booking: customer.state.activeBookings.single,
+        proposalId: proposalId,
+        accept: true,
+      );
+      expect(repository.initialBooking.status, BookingStatus.accepted);
+
+      await provider.loadProviderRequests();
+      expect(provider.state.requests, isEmpty);
+      await provider.loadScheduleMonth(DateTime.now());
+      expect(
+        provider.state.scheduleBookings.single.status,
+        BookingStatus.accepted,
+      );
+      await provider.transitionStatus(
+        booking: provider.state.scheduleBookings.single,
+        targetStatus: BookingStatus.inProgress,
+      );
+      await provider.transitionStatus(
+        booking: provider.state.selectedBooking!,
+        targetStatus: BookingStatus.completed,
+      );
+
+      await customer.loadActiveBookings();
+      await customer.loadHistory();
+      await provider.loadHistory();
+      expect(customer.state.activeBookings, isEmpty);
+      expect(
+        customer.state.historyBookings.single.status,
+        BookingStatus.completed,
+      );
+      expect(
+        provider.state.historyBookings.single.status,
+        BookingStatus.completed,
+      );
+
+      await customer.close();
+      await provider.close();
+    },
+  );
+
   testWidgets('Details refreshes the full aggregate when opened', (
     tester,
   ) async {
@@ -364,7 +498,7 @@ void main() {
   });
 
   test(
-    'explicit retry reuses the idempotency key for the same mutation',
+    'idempotency key is reused only for an identical explicit retry',
     () async {
       final booking = sampleBooking();
       final repo = _FakeBookingRepository(initialBooking: booking)
@@ -373,10 +507,15 @@ void main() {
 
       await cubit.submitCounterOffer(booking: booking, amountPiastres: 52000);
       await cubit.submitCounterOffer(booking: booking, amountPiastres: 52000);
+      await cubit.submitCounterOffer(
+        booking: repo.initialBooking,
+        amountPiastres: 53000,
+      );
 
-      expect(repo.counterOfferKeys, hasLength(2));
+      expect(repo.counterOfferKeys, hasLength(3));
       expect(repo.counterOfferKeys.first, isNotEmpty);
-      expect(repo.counterOfferKeys.last, repo.counterOfferKeys.first);
+      expect(repo.counterOfferKeys[1], repo.counterOfferKeys.first);
+      expect(repo.counterOfferKeys[2], isNot(repo.counterOfferKeys[1]));
     },
   );
 
