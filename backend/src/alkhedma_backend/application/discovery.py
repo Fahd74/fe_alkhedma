@@ -92,7 +92,7 @@ class DiscoveryService:
 
         try:
             account = self._account_profiles.get_account(provider_id)
-            if account.get("role") != "provider":
+            if account is None or account.get("role") != "provider":
                 raise DiscoveryNotFound()
             profile = self._account_profiles.get_profile(provider_id, "provider")
             service = self._provider_management.get_service(provider_id)

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
@@ -53,16 +55,13 @@ class FirestoreDiscoveryStore:
             "sortBy": sort_by,
         }
         if cursor is not None:
-            document_id = self._decode_cursor(cursor, context)
-            snapshot = collection.document(document_id).get()
-            if not snapshot.exists or not _matches_filters(
-                snapshot.to_dict() or {},
-                governorate_id=governorate_id,
-                service_category_id=service_category_id,
-                name_prefix=name_prefix,
-            ):
+            document_id, sort_values = self._decode_cursor(cursor, context)
+            if not _valid_sort_values(sort_by, sort_values):
                 raise DiscoveryQueryError("invalid_cursor")
-            query = query.start_after(snapshot)
+            # start_after by values (document ID last, matching the order_by
+            # chain) keeps paging valid even if the cursor document was
+            # deleted or left the filters between pages.
+            query = query.start_after([*sort_values, document_id])
 
         snapshots = list(query.limit(limit + 1).stream())
         has_more = len(snapshots) > limit
@@ -73,7 +72,9 @@ class FirestoreDiscoveryStore:
             row["_documentId"] = snapshot.id
             rows.append(row)
         next_cursor = (
-            self._cursor_codec.encode(page[-1].id, context)
+            self._cursor_codec.encode_search(
+                page[-1].id, _sort_values(sort_by, rows[-1]), context
+            )
             if has_more and page
             else None
         )
@@ -90,24 +91,31 @@ class FirestoreDiscoveryStore:
             return None
         return snapshots[0].to_dict() or {}
 
-    def _decode_cursor(self, cursor: str, context: dict) -> str:
+    def _decode_cursor(self, cursor: str, context: dict) -> tuple[str, list]:
         try:
-            return self._cursor_codec.decode(cursor, context)
+            return self._cursor_codec.decode_search(cursor, context)
         except ValueError as exc:
             raise DiscoveryQueryError("invalid_cursor") from exc
 
 
-def _matches_filters(
-    value: dict,
-    *,
-    governorate_id: str,
-    service_category_id: str | None,
-    name_prefix: str | None,
-) -> bool:
-    if value.get("governorateId") != governorate_id:
-        return False
-    if service_category_id is not None and value.get("serviceCategoryId") != service_category_id:
-        return False
-    if name_prefix is not None and name_prefix not in (value.get("nameSearchPrefixes") or []):
-        return False
-    return True
+def _sort_values(sort_by: str, row: dict) -> list:
+    if sort_by == "rating":
+        return [bool(row.get("hasReviews", False)), row.get("averageRating")]
+    return [row.get("startingPricePiastres")]
+
+
+def _valid_sort_values(sort_by: str, values: list) -> bool:
+    if sort_by == "rating":
+        if len(values) != 2 or not isinstance(values[0], bool):
+            return False
+        rating = values[1]
+        return rating is None or (
+            isinstance(rating, (int, float))
+            and not isinstance(rating, bool)
+            and math.isfinite(rating)
+        )
+    return (
+        len(values) == 1
+        and isinstance(values[0], int)
+        and not isinstance(values[0], bool)
+    )

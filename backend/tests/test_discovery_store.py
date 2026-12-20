@@ -9,6 +9,7 @@ from alkhedma_backend.modules.discovery.firestore_store import (
     DiscoveryQueryError,
     FirestoreDiscoveryStore,
 )
+from alkhedma_backend.modules.discovery.projection import name_search_prefixes
 
 
 class Snapshot:
@@ -24,13 +25,13 @@ class Snapshot:
 
 
 class Query:
-    def __init__(self, db, collection, filters=(), orders=(), limit_count=None, start_id=None):
+    def __init__(self, db, collection, filters=(), orders=(), limit_count=None, start_values=None):
         self._db = db
         self._collection = collection
         self._filters = tuple(filters)
         self._orders = tuple(orders)
         self._limit_count = limit_count
-        self._start_id = start_id
+        self._start_values = start_values
 
     def where(self, *, filter):
         return Query(
@@ -39,7 +40,7 @@ class Query:
             self._filters + ((filter.field_path, filter.op_string, filter.value),),
             self._orders,
             self._limit_count,
-            self._start_id,
+            self._start_values,
         )
 
     def order_by(self, field, direction):
@@ -49,7 +50,7 @@ class Query:
             self._filters,
             self._orders + ((field, direction),),
             self._limit_count,
-            self._start_id,
+            self._start_values,
         )
 
     def limit(self, count):
@@ -59,17 +60,21 @@ class Query:
             self._filters,
             self._orders,
             count,
-            self._start_id,
+            self._start_values,
         )
 
-    def start_after(self, snapshot):
+    def start_after(self, snapshot_or_values):
+        if isinstance(snapshot_or_values, (list, tuple)):
+            values = list(snapshot_or_values)
+        else:
+            values = [snapshot_or_values.id]
         return Query(
             self._db,
             self._collection,
             self._filters,
             self._orders,
             self._limit_count,
-            snapshot.id,
+            values,
         )
 
     def stream(self):
@@ -82,9 +87,9 @@ class Query:
         for field, direction in reversed(self._orders):
             reverse = direction == "DESCENDING"
             rows.sort(key=lambda item: self._order_value(item, field, reverse), reverse=reverse)
-        if self._start_id is not None:
-            position = next((index for index, row in enumerate(rows) if row[0] == self._start_id), None)
-            rows = rows[position + 1 :] if position is not None else []
+        if self._start_values is not None:
+            cursor_key = self._cursor_key(self._start_values)
+            rows = [row for row in rows if self._row_key(row) > cursor_key]
         if self._limit_count is not None:
             rows = rows[: self._limit_count]
         return [Snapshot(self._db, self._collection, document_id) for document_id, _ in rows]
@@ -97,6 +102,29 @@ class Query:
             if operator == "array_contains" and expected not in (current or []):
                 return False
         return True
+
+    def _row_key(self, item):
+        document_id, value = item
+        values = [
+            document_id if field == "__name__" else value.get(field)
+            for field, _ in self._orders
+        ]
+        return self._cursor_key(values)
+
+    def _cursor_key(self, values):
+        key = []
+        for (field, direction), current in zip(self._orders, values):
+            if isinstance(current, str):
+                # Only the document-ID tie-breaker is a string, ascending.
+                key.append((1, current))
+            elif current is None:
+                # Firestore: null sorts before numbers ascending, last descending.
+                key.append((0, float("inf") if direction == "DESCENDING" else float("-inf")))
+            elif direction == "DESCENDING":
+                key.append((0, -float(current)))
+            else:
+                key.append((0, float(current)))
+        return tuple(key)
 
     @staticmethod
     def _order_value(item, field, reverse):
@@ -251,4 +279,155 @@ def test_price_sort_and_cursor_pages_are_stable_and_context_bound(discovery_stor
             sort_by="rating",
             limit=2,
             cursor=first_cursor,
+        )
+
+
+def test_name_search_prefixes_cover_every_word_and_full_name():
+    prefixes = name_search_prefixes("  Ahmed   Mohamed ")
+    assert "ahmed" in prefixes
+    assert "mohamed" in prefixes
+    assert "moh" in prefixes
+    assert "ahmed mohamed" in prefixes
+    assert "ahmed mo" in prefixes
+    assert len(prefixes) == len(set(prefixes))
+
+
+def test_search_matches_second_word_of_provider_name():
+    docs = {
+        ("providerDiscoveryEntries", "provider-1_gov-cairo"): _entry(
+            provider_id="provider-1", category="cat-plumbing",
+            prefixes=name_search_prefixes("Ahmed Mohamed"),
+            has_reviews=True, rating=5.0, price=45000,
+        ),
+    }
+    store = FirestoreDiscoveryStore(FakeFirestore(docs), DiscoveryCursorCodec(b"s" * 32))
+    for prefix in ("ahmed", "mohamed", "moh", "ahmed mo"):
+        rows, _ = store.search_providers(
+            governorate_id="gov-cairo",
+            service_category_id=None,
+            name_prefix=prefix,
+            sort_by="rating",
+            limit=20,
+            cursor=None,
+        )
+        assert [row["providerId"] for row in rows] == ["provider-1"], prefix
+
+
+def test_cursor_page_survives_deleted_cursor_document(discovery_store):
+    first, paging = discovery_store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="startingPrice",
+        limit=2,
+        cursor=None,
+    )
+    cursor = paging["nextCursor"]
+    # Delete the last document of the first page before requesting page two.
+    del discovery_store._db.documents[
+        ("providerDiscoveryEntries", first[-1]["_documentId"])
+    ]
+    second, final_paging = discovery_store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="startingPrice",
+        limit=2,
+        cursor=cursor,
+    )
+    assert [row["_documentId"] for row in second] == [
+        "provider-10_gov-cairo",
+        "provider-2_gov-cairo",
+    ]
+    assert final_paging == {"nextCursor": None, "hasMore": False}
+
+
+def test_rating_cursor_page_survives_deleted_cursor_document(discovery_store):
+    first, paging = discovery_store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="rating",
+        limit=2,
+        cursor=None,
+    )
+    cursor = paging["nextCursor"]
+    del discovery_store._db.documents[
+        ("providerDiscoveryEntries", first[-1]["_documentId"])
+    ]
+    second, _ = discovery_store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="rating",
+        limit=2,
+        cursor=cursor,
+    )
+    assert [row["_documentId"] for row in second] == [
+        "provider-3_gov-cairo",
+        "provider-4_gov-cairo",
+    ]
+
+
+def test_rating_cursor_page_survives_deleted_unreviewed_cursor_document():
+    docs = {
+        ("providerDiscoveryEntries", "provider-1_gov-cairo"): _entry(
+            provider_id="provider-1", category="cat-plumbing", prefixes=["a"],
+            has_reviews=True, rating=4.5, price=35000,
+        ),
+        ("providerDiscoveryEntries", "provider-2_gov-cairo"): _entry(
+            provider_id="provider-2", category="cat-plumbing", prefixes=["b"],
+            has_reviews=False, rating=None, price=30000,
+        ),
+        ("providerDiscoveryEntries", "provider-3_gov-cairo"): _entry(
+            provider_id="provider-3", category="cat-plumbing", prefixes=["c"],
+            has_reviews=False, rating=None, price=40000,
+        ),
+    }
+    store = FirestoreDiscoveryStore(FakeFirestore(docs), DiscoveryCursorCodec(b"s" * 32))
+    first, paging = store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="rating",
+        limit=2,
+        cursor=None,
+    )
+    assert [row["_documentId"] for row in first] == [
+        "provider-1_gov-cairo",
+        "provider-2_gov-cairo",
+    ]
+    del store._db.documents[("providerDiscoveryEntries", "provider-2_gov-cairo")]
+    second, final_paging = store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="rating",
+        limit=2,
+        cursor=paging["nextCursor"],
+    )
+    assert [row["_documentId"] for row in second] == ["provider-3_gov-cairo"]
+    assert final_paging == {"nextCursor": None, "hasMore": False}
+
+
+@pytest.mark.parametrize("bad_rating", [float("nan"), float("inf"), float("-inf")])
+def test_cursor_rejects_non_finite_rating_sort_value(discovery_store, bad_rating):
+    context = {
+        "kind": "provider-search",
+        "governorateId": "gov-cairo",
+        "serviceCategoryId": None,
+        "namePrefix": None,
+        "sortBy": "rating",
+    }
+    bad_cursor = discovery_store._cursor_codec.encode_search(
+        "provider-10_gov-cairo", [True, bad_rating], context
+    )
+    with pytest.raises(DiscoveryQueryError, match="invalid_cursor"):
+        discovery_store.search_providers(
+            governorate_id="gov-cairo",
+            service_category_id=None,
+            name_prefix=None,
+            sort_by="rating",
+            limit=2,
+            cursor=bad_cursor,
         )

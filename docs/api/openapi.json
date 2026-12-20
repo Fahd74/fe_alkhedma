@@ -1424,7 +1424,7 @@
             "name": "name",
             "in": "query",
             "required": false,
-            "description": "Optional provider-name prefix search.",
+            "description": "Optional provider-name search; matches the start of any word in the name or the start of the full name.",
             "schema": {
               "type": "string",
               "minLength": 1,

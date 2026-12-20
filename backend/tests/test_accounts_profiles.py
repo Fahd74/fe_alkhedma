@@ -98,10 +98,12 @@ AUTH_HEADERS = {"Authorization": "Bearer valid-token"}
 MONA_HASSAN_PREFIXES = [
     "m", "mo", "mon", "mona", "mona ", "mona h",
     "mona ha", "mona has", "mona hass", "mona hassa", "mona hassan",
+    "h", "ha", "has", "hass", "hassa", "hassan",
 ]
 MONA_UPDATED_PREFIXES = [
     "m", "mo", "mon", "mona", "mona ", "mona u", "mona up",
     "mona upd", "mona upda", "mona updat", "mona update", "mona updated",
+    "u", "up", "upd", "upda", "updat", "update", "updated",
 ]
 
 
