@@ -48,7 +48,7 @@
 | `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
 | `FL-AUTH-01` | Flutter Capability | Authentication, onboarding and OTP screens | Bilal | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-AUTH-01 | Not Started | 3 |
 | `FL-PROV-01` | Flutter Capability | Provider setup and profile management UI | Alaa | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-PROV-01 | Not Started | 3 |
-| `FL-DISC-01` | Flutter Capability | Discovery, search, filters and Provider Details UI | Doaa | M | 2026-12-17 | SH-FL-01, SH-API-02, SH-DS-01, BE-DISC-01 | Not Started | 3 |
+| `FL-DISC-01` | Flutter Capability | Discovery, search, filters and Provider Details UI | Doaa | M | 2026-12-17 | SH-FL-01, SH-API-02, SH-DS-01, BE-DISC-01 | Implemented — Not Verified | 3 |
 | `FL-BOOK-01` | Flutter Capability | Customer booking request and initial offer UI | Aya | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-BOOK-01 | Not Started | 3 |
 | `FL-BOOK-02` | Flutter Capability | Provider response, negotiation and booking lifecycle UI | Omnia | L | 2026-12-17 | FL-BOOK-01, BE-BOOK-02, BE-BOOK-03 | Not Started | 5 |
 | `FL-CHAT-01` | Flutter Capability | Text-only chat UI and local message draft | Bilal | M | 2026-12-17 | FL-AUTH-01, BE-CHAT-01, SH-API-02, FL-OFF-01 | Not Started | 3 |
@@ -767,6 +767,7 @@ High: Codex can run widget/repository tests and inspect available renders agains
 **Planning target date:** 2026-12-17  
 **Dependencies:** SH-FL-01, SH-API-02, SH-DS-01, BE-DISC-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — customer discovery home tab with governorate/category/name filters, rating/price sorting, cursor pagination, stale-cache display, provider details with published reviews/replies, and booking handoff are implemented (on Doaa's behalf with Team Leader approval). Agent-executed evidence: 25 discovery tests and the full Flutter suite (203) passed, analyze 0 errors. Live backend/device journey (INT-DISC-01) and Figma file comparison remain Not Verified. Evidence: [FL-DISC-01, 20 Dec 2026](../evidence/discovery/FL-DISC-01-2026-12-20.md).  
 **Start gate:** After Discovery API and shared UI
 
 **Deliverable**

@@ -1,0 +1,190 @@
+import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+import 'package:fe_alkhedma/features/discovery/application/discovery_cubit.dart';
+import 'package:fe_alkhedma/features/discovery/application/provider_details_cubit.dart';
+import 'package:fe_alkhedma/features/discovery/domain/discovery_models.dart';
+import 'package:fe_alkhedma/features/discovery/domain/discovery_repository.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'discovery_test_fakes.dart';
+
+void main() {
+  group('DiscoveryCubit', () {
+    test('preselects governorate from default address and searches', () async {
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        searchPages: [
+          DiscoverySearchPage(items: [testCard()], hasMore: false),
+        ],
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      expect(cubit.state.governorateId, 'gov-cairo');
+      expect(cubit.state.status, DiscoveryStatus.populated);
+      expect(repository.searchCalls.single.governorateId, 'gov-cairo');
+      await cubit.close();
+    });
+
+    test('no default address requires manual governorate, no search', () async {
+      final repository = FakeDiscoveryRepository();
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      expect(cubit.state.status, DiscoveryStatus.needsGovernorate);
+      expect(repository.searchCalls, isEmpty);
+      await cubit.close();
+    });
+
+    test('filter combination and sort are sent together (AND)', () async {
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        searchPages: [
+          const DiscoverySearchPage(items: [], hasMore: false),
+          const DiscoverySearchPage(items: [], hasMore: false),
+          const DiscoverySearchPage(items: [], hasMore: false),
+        ],
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      await cubit.selectCategory('cat-plumbing');
+      await cubit.changeSort(DiscoverySort.startingPrice);
+      final last = repository.searchCalls.last;
+      expect(last.governorateId, 'gov-cairo');
+      expect(last.categoryId, 'cat-plumbing');
+      expect(last.sortBy, DiscoverySort.startingPrice);
+      expect(cubit.state.status, DiscoveryStatus.empty);
+      await cubit.close();
+    });
+
+    test('pagination appends without duplicates and ends', () async {
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        searchPages: [
+          DiscoverySearchPage(
+            items: [
+              testCard(id: 'p1'),
+              testCard(id: 'p2'),
+            ],
+            nextCursor: 'cursor-2',
+            hasMore: true,
+          ),
+          DiscoverySearchPage(
+            items: [
+              testCard(id: 'p2'),
+              testCard(id: 'p3'),
+            ],
+            hasMore: false,
+          ),
+        ],
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      await cubit.loadMore();
+      expect(cubit.state.items.map((item) => item.providerId), [
+        'p1',
+        'p2',
+        'p3',
+      ]);
+      expect(cubit.state.hasMore, isFalse);
+      expect(repository.searchCalls.last.cursor, 'cursor-2');
+      await cubit.close();
+    });
+
+    test('search failure shows Arabic error state', () async {
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        searchError: const ApiException(
+          message: 'raw',
+          code: 'NETWORK_ERROR',
+          isNetworkError: true,
+        ),
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      expect(cubit.state.status, DiscoveryStatus.error);
+      expect(cubit.state.errorMessage, contains('الشبكة'));
+      await cubit.close();
+    });
+
+    test('stale page is marked with last sync time', () async {
+      final syncedAt = DateTime.utc(2026, 12, 20, 5);
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        searchPages: [
+          DiscoverySearchPage(
+            items: [testCard()],
+            hasMore: false,
+            isStale: true,
+            lastSyncedAt: syncedAt,
+          ),
+        ],
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      expect(cubit.state.isStale, isTrue);
+      expect(cubit.state.lastSyncedAt, syncedAt);
+      await cubit.close();
+    });
+  });
+
+  group('ProviderDetailsCubit', () {
+    test('loads details and reviews with replies', () async {
+      final repository = FakeDiscoveryRepository(
+        reviewsPages: [
+          DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+        ],
+      );
+      final cubit = ProviderDetailsCubit(repository, providerId: 'provider-1');
+      await cubit.load();
+      expect(cubit.state.status, ProviderDetailsStatus.populated);
+      expect(cubit.state.details!.providerName, 'أحمد محمد');
+      expect(cubit.state.reviews.single.reply!.text, 'شكرًا لثقتك.');
+      await cubit.close();
+    });
+
+    test('reviews failure keeps details visible', () async {
+      final repository = FakeDiscoveryRepository(
+        reviewsError: const ApiException(message: 'raw', statusCode: 503),
+      );
+      final cubit = ProviderDetailsCubit(repository, providerId: 'provider-1');
+      await cubit.load();
+      expect(cubit.state.status, ProviderDetailsStatus.populated);
+      expect(cubit.state.reviewsErrorMessage, isNotNull);
+      await cubit.close();
+    });
+
+    test('details 404 shows not-available error', () async {
+      final repository = FakeDiscoveryRepository(
+        detailsError: const ApiException(message: 'raw', statusCode: 404),
+      );
+      final cubit = ProviderDetailsCubit(repository, providerId: 'gone');
+      await cubit.load();
+      expect(cubit.state.status, ProviderDetailsStatus.error);
+      expect(cubit.state.errorMessage, contains('لم يعد متاحًا'));
+      await cubit.close();
+    });
+  });
+}

@@ -6,6 +6,7 @@ import '../../../core/tokens/app_spacing.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/app_state_view.dart';
+import '../../discovery/presentation/customer_shell_screen.dart';
 import '../application/auth_cubit.dart';
 import 'sign_in_screen.dart';
 
@@ -20,11 +21,13 @@ class AuthenticatedAppRoute extends StatefulWidget {
   const AuthenticatedAppRoute({
     required this.child,
     this.providerOnly = false,
+    this.customerOnly = false,
     super.key,
   });
 
   final Widget child;
   final bool providerOnly;
+  final bool customerOnly;
 
   @override
   State<AuthenticatedAppRoute> createState() => _AuthenticatedAppRouteState();
@@ -58,7 +61,8 @@ class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
       }
       final account = state.account;
       if (account == null) return const SignInScreen();
-      if (widget.providerOnly && !account.isProvider) {
+      if ((widget.providerOnly && !account.isProvider) ||
+          (widget.customerOnly && !account.isCustomer)) {
         return Scaffold(
           appBar: AppBar(title: const Text('غير مسموح بالدخول')),
           body: Center(
@@ -129,6 +133,9 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
         );
       }
       if (state.account == null) return const SignInScreen();
+      if (state.account!.isCustomer) {
+        return CustomerShellScreen(account: state.account!);
+      }
 
       return Scaffold(
         appBar: AppBar(

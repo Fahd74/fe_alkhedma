@@ -17,6 +17,7 @@ import '../../features/notifications/presentation/booking_details_route_screen.d
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
 import '../../features/provider_setup/presentation/provider_setup_screen.dart';
 import '../../features/reviews/presentation/review_screens.dart';
+import '../../features/discovery/presentation/customer_shell_screen.dart';
 
 import '../storage/cache_refresh_lifecycle.dart';
 import '../widgets/app_state_view.dart';
@@ -41,6 +42,8 @@ class AppRoutes {
   static const String bookingDetails = BookingDetailsRoute.pattern;
   static const String bookingChat = '/bookings/:bookingId/chat';
   static const String bookingChatName = 'booking-chat';
+  static const String providerDetails = '/providers/:providerId';
+  static const String providerDetailsName = 'provider-details';
 }
 
 final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
@@ -226,6 +229,28 @@ final GoRouter appRouter = GoRouter(
         }
         return AuthenticatedAppRoute(
           child: BookingDetailsRouteScreen(args: args),
+        );
+      },
+    ),
+    GoRoute(
+      path: AppRoutes.providerDetails,
+      name: AppRoutes.providerDetailsName,
+      builder: (context, state) {
+        final providerId = state.pathParameters['providerId'];
+        final args = state.extra;
+        if (providerId == null ||
+            args is! ProviderDetailsRouteArgs ||
+            args.providerId != providerId) {
+          return const AuthenticatedAppRoute(
+            customerOnly: true,
+            child: Scaffold(
+              body: AppErrorState(message: 'بيانات مقدم الخدمة غير متاحة.'),
+            ),
+          );
+        }
+        return AuthenticatedAppRoute(
+          customerOnly: true,
+          child: ProviderDetailsRouteScreen(args: args),
         );
       },
     ),
