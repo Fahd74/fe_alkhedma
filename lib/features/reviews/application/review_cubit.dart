@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
@@ -100,6 +102,7 @@ class ReviewCubit extends Cubit<ReviewState> {
   final String? _reviewId;
   final ReviewMode _mode;
   String? _idempotencyKey;
+  String? _idempotencyPayload;
 
   void selectRating(int value) {
     if (_mode != ReviewMode.customer ||
@@ -177,6 +180,14 @@ class ReviewCubit extends Cubit<ReviewState> {
       return;
     }
 
+    final comment = state.comment.trim();
+    final idempotencyPayload = jsonEncode({
+      'bookingId': _bookingId,
+      'rating': state.rating,
+      'comment': comment.isEmpty ? null : comment,
+    });
+    final idempotencyKey = _keyForPayload(idempotencyPayload);
+
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -184,15 +195,14 @@ class ReviewCubit extends Cubit<ReviewState> {
         fieldErrors: const {},
       ),
     );
-    _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
     try {
       final review = await _repository.submitReview(
         bookingId: _bookingId!,
         rating: state.rating!,
-        comment: state.comment.trim().isEmpty ? null : state.comment.trim(),
-        idempotencyKey: _idempotencyKey!,
+        comment: comment.isEmpty ? null : comment,
+        idempotencyKey: idempotencyKey,
       );
-      _idempotencyKey = null;
+      _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
       emit(
@@ -217,6 +227,13 @@ class ReviewCubit extends Cubit<ReviewState> {
       return;
     }
 
+    final cleanText = text;
+    final idempotencyPayload = jsonEncode({
+      'reviewId': _reviewId,
+      'text': cleanText,
+    });
+    final idempotencyKey = _keyForPayload(idempotencyPayload);
+
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -224,14 +241,13 @@ class ReviewCubit extends Cubit<ReviewState> {
         fieldErrors: const {},
       ),
     );
-    _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
     try {
       final review = await _repository.submitProviderReply(
         reviewId: _reviewId!,
-        text: text,
-        idempotencyKey: _idempotencyKey!,
+        text: cleanText,
+        idempotencyKey: idempotencyKey,
       );
-      _idempotencyKey = null;
+      _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
       emit(
@@ -242,6 +258,19 @@ class ReviewCubit extends Cubit<ReviewState> {
         ),
       );
     }
+  }
+
+  String _keyForPayload(String payload) {
+    if (_idempotencyPayload != payload) {
+      _idempotencyPayload = payload;
+      _idempotencyKey = RequestOptions.generateIdempotencyKey();
+    }
+    return _idempotencyKey!;
+  }
+
+  void _clearIdempotencyState() {
+    _idempotencyKey = null;
+    _idempotencyPayload = null;
   }
 
   Map<String, String> _fieldErrors(Object error) {

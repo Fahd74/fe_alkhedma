@@ -90,3 +90,16 @@ The live Reviews API and Android/device checks remain Not Run. Although `BE-REV-
 | Firestore Reviews Emulator tests | Emulator environment from PR #56 | **Not Run**; loopback startup was blocked by the workspace restriction and the elevated retry was unavailable because of disk space |
 
 These are existing merged-PR results, not a fresh run on this host. A fresh local rerun was attempted from this clean worktree but is **Blocked** because no Python interpreter or `pytest` executable is available on `PATH`, and no project virtual environment is present. No new test result is claimed from that attempt. The Emulator transaction, rollback, and concurrent-duplicate scenarios therefore remain **Not Verified**. `INT-REV-01` remains responsible for Booking History and Provider Details caller wiring.
+
+## Idempotency regression fix — 20 Dec 2026
+
+The Review Cubit now binds an idempotency key to the normalized operation payload. An explicit retry with the same payload reuses the key; changing the rating/comment or Provider reply text generates a new key before the next request. This prevents a changed payload from reusing a server idempotency record and being rejected as a key/payload conflict.
+
+| Check | Command | Result |
+|---|---|---|
+| Reviews test suite | `flutter test --no-pub test/features/reviews` | **16 passed** |
+| Full Flutter suite | `flutter test --no-pub` | **165 passed** |
+| Regression coverage | `review_cubit_test.dart` | Same-payload retry reuses the key; changed Customer and Provider payloads each receive a new key |
+| Scoped analysis | `flutter analyze --no-pub lib/features/reviews test/features/reviews` | **No errors**; 6 info-level existing initializing-formal / Material deprecation notices; command exits 1 because info findings are enabled |
+| Formatting | `dart format lib/features/reviews/application/review_cubit.dart test/features/reviews/review_cubit_test.dart` | **2 files formatted; 0 changed** |
+| Whitespace | `git diff --check` | Clean |
