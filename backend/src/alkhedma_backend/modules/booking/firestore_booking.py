@@ -109,7 +109,14 @@ class FirestoreBookingRepository:
             raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
         if not isinstance(result, dict):
             raise RuntimeError("Booking idempotency record has no response")
-        return result
+        if "apiResponse" not in result:
+            return BookingMutationResult(result)
+        notification_context = (
+            result.get("notificationContext")
+            if state is IdempotencyState.STARTED
+            else None
+        )
+        return BookingMutationResult(result["apiResponse"], notification_context)
 
     def _create_in_transaction(self, tx, firebase_uid: str, principal: dict, payload: dict, now: datetime) -> dict:
         account_id = principal["accountId"]
@@ -228,7 +235,14 @@ class FirestoreBookingRepository:
         tx.create(booking_ref, booking)
         tx.create(offer_ref, offer)
         tx.create(proposal_ref, proposal)
-        return _booking_to_api(booking)
+        return {
+            "apiResponse": _booking_to_api(booking),
+            "notificationContext": _booking_notification_context(
+                operation="create",
+                booking=booking,
+                actor_account_id=account_id,
+            ),
+        }
 
     def _validate_booking_media(self, tx, media_ids: list[str], account_id: str) -> None:
         if not media_ids:
@@ -703,7 +717,19 @@ class FirestoreBookingRepository:
             raise BookingConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Booking idempotency record has no response")
-        return response
+        if "apiResponse" not in response:
+            return BookingMutationResult(response)
+        if state is IdempotencyState.STARTED:
+            contexts = response.get("notificationContexts")
+            single = response.get("notificationContext")
+            if contexts is None:
+                contexts = [single] if single else []
+            return BookingMutationResult(
+                response["apiResponse"],
+                single,
+                notification_contexts=contexts,
+            )
+        return BookingMutationResult(response["apiResponse"], None, notification_contexts=[])
 
     def _negotiate_in_transaction(self, tx, *, principal: dict, operation: str, booking_id: str,
                                   record_id: str | None, payload: dict, now: datetime) -> dict:
@@ -812,7 +838,8 @@ class FirestoreBookingRepository:
         # A Booking becomes Accepted only after both independent agreements exist.
         final_price = changes.get("agreedPricePiastres", booking.get("agreedPricePiastres"))
         final_appointment = changes.get("confirmedAppointmentAt", booking.get("confirmedAppointmentAt"))
-        if status == "Pending" and final_price is not None and final_appointment is not None:
+        accepted_now = status == "Pending" and final_price is not None and final_appointment is not None
+        if accepted_now:
             changes["status"] = "Accepted"
             history_ref = self._status_history_ref(booking_ref)
             tx.create(history_ref, {
@@ -828,9 +855,22 @@ class FirestoreBookingRepository:
         changes["updatedAt"] = now
         changes["latestActivityAt"] = now
         tx.update(booking_ref, changes)
-        if operation in {"offer_create", "appointment_create"}:
-            return result_record
-        return _booking_to_api({**booking, **changes})
+        api_response = (
+            result_record
+            if operation in {"offer_create", "appointment_create"}
+            else _booking_to_api({**booking, **changes})
+        )
+        notification_contexts = _booking_notification_contexts(
+            operation=operation,
+            booking=booking,
+            actor_account_id=account_id,
+            accepted_now=accepted_now,
+        )
+        return {
+            "apiResponse": api_response,
+            "notificationContext": notification_contexts[0] if notification_contexts else None,
+            "notificationContexts": notification_contexts,
+        }
 
     @staticmethod
     def _status_history_ref(booking_ref):
@@ -954,6 +994,13 @@ def _booking_notification_context(
     *, operation: str, booking: dict, actor_account_id: str
 ) -> dict | None:
     event_types = {
+        "create": "bookingRequested",
+        "offer_create": "offerSubmitted",
+        "offer_accept": "offerResponded",
+        "offer_reject": "offerResponded",
+        "appointment_create": "appointmentProposed",
+        "appointment_accept": "appointmentResponded",
+        "appointment_decline": "appointmentResponded",
         "clarification_create": "clarificationRequested",
         "clarification_respond": "clarificationResponded",
         "reject": "bookingRejected",
@@ -968,6 +1015,29 @@ def _booking_notification_context(
     provider_id = booking["providerAccountId"]
     recipient_id = provider_id if actor_account_id == customer_id else customer_id
     return {"eventType": event_type, "recipientAccountId": recipient_id}
+
+
+def _booking_notification_contexts(
+    *,
+    operation: str,
+    booking: dict,
+    actor_account_id: str,
+    accepted_now: bool = False,
+) -> list[dict]:
+    contexts: list[dict] = []
+    primary = _booking_notification_context(
+        operation=operation,
+        booking=booking,
+        actor_account_id=actor_account_id,
+    )
+    if primary is not None:
+        contexts.append(primary)
+    if accepted_now:
+        customer_id = booking["customerAccountId"]
+        provider_id = booking["providerAccountId"]
+        recipient_id = provider_id if actor_account_id == customer_id else customer_id
+        contexts.append({"eventType": "bookingAccepted", "recipientAccountId": recipient_id})
+    return contexts
 
 
 def _offer_to_api(offer_id: str, offer: dict, booking: dict) -> dict:
