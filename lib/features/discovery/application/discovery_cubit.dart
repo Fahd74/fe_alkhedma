@@ -62,6 +62,7 @@ class DiscoveryState {
     bool clearError = false,
     bool? isStale,
     DateTime? lastSyncedAt,
+    bool clearLastSyncedAt = false,
   }) {
     return DiscoveryState(
       status: status ?? this.status,
@@ -80,7 +81,9 @@ class DiscoveryState {
           : loadMoreError ?? this.loadMoreError,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       isStale: isStale ?? this.isStale,
-      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      lastSyncedAt: clearLastSyncedAt
+          ? null
+          : lastSyncedAt ?? this.lastSyncedAt,
     );
   }
 }
@@ -178,6 +181,7 @@ class DiscoveryCubit extends Cubit<DiscoveryState> {
           hasMore: page.hasMore,
           isStale: page.isStale,
           lastSyncedAt: page.lastSyncedAt,
+          clearLastSyncedAt: page.lastSyncedAt == null,
           clearError: true,
         ),
       );
@@ -189,19 +193,22 @@ class DiscoveryCubit extends Cubit<DiscoveryState> {
           items: const [],
           clearCursor: true,
           hasMore: false,
+          isStale: false,
+          clearLastSyncedAt: true,
           errorMessage: discoveryErrorMessage(error),
         ),
       );
     }
   }
 
-  Future<void> loadMore() async {
+  Future<void> loadMore({bool isRetry = false}) async {
     final governorateId = state.governorateId;
     final cursor = state.nextCursor;
     if (governorateId == null ||
         cursor == null ||
         !state.hasMore ||
-        state.isLoadingMore) {
+        state.isLoadingMore ||
+        (!isRetry && state.loadMoreError != null)) {
       return;
     }
     final generation = _requestGeneration;

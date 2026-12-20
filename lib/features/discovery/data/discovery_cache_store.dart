@@ -12,7 +12,8 @@ import '../domain/discovery_models.dart';
 /// ids + provider summaries, details = JSON fields, reviews = review rows.
 /// Known limits of the existing schema: the next cursor is not stored
 /// (offline pagination resume is out of scope) and cached reviews do not
-/// retain the customer display name.
+/// retain the customer display name or reply creation timestamp (the review
+/// timestamp is used as a fallback and is not shown in the UI).
 abstract interface class DiscoveryCacheStore {
   Future<List<ProviderCardData>?> readSearchPage({
     required String ownerUid,
@@ -198,7 +199,15 @@ class EncryptedDiscoveryCacheStore implements DiscoveryCacheStore {
               )
               ..orderBy([(row) => OrderingTerm.desc(row.serverUpdatedAt)]))
             .get();
-    if (rows.isEmpty) return null;
+    if (rows.isEmpty) {
+      // Distinguish a cached empty review list from a cache miss without
+      // expanding the Drift schema by checking cache_metadata.
+      final metadata = await (await _storage).getCacheMetadata(
+        ownerUid: ownerUid,
+        cacheKey: 'discovery:reviews:$providerId',
+      );
+      return metadata == null ? null : const [];
+    }
     return rows
         .map(
           (row) => Review(

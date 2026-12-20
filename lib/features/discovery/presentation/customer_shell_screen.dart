@@ -6,7 +6,10 @@ import '../../../core/config/reference_catalogue.dart';
 import '../../../core/di/injection_container.dart';
 import '../../../core/storage/cache_refresh_coordinator.dart';
 import '../../../core/storage/encrypted_storage_service.dart';
+import '../../../core/tokens/app_colors.dart';
 import '../../../core/tokens/app_spacing.dart';
+import '../../../core/tokens/app_typography.dart';
+import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../../../core/widgets/app_tab_bar.dart';
 import '../../authentication/domain/auth_models.dart';
@@ -41,16 +44,23 @@ DiscoveryRepository buildCustomerDiscoveryRepository(String ownerUid) {
 class CustomerShellScreen extends StatefulWidget {
   const CustomerShellScreen({
     required this.account,
+    this.ownerUid,
     this.repository,
     this.catalogueLoader,
     this.bookingsChild,
+    this.onSignOut,
     super.key,
   });
 
   final AuthAccount account;
+
+  /// Firebase Auth UID used to isolate cache/drafts; falls back to
+  /// [account.accountId] when omitted in isolated tests.
+  final String? ownerUid;
   final DiscoveryRepository? repository;
   final Future<ReferenceCatalogue> Function()? catalogueLoader;
   final Widget? bookingsChild;
+  final VoidCallback? onSignOut;
 
   @override
   State<CustomerShellScreen> createState() => _CustomerShellScreenState();
@@ -58,12 +68,30 @@ class CustomerShellScreen extends StatefulWidget {
 
 class _CustomerShellScreenState extends State<CustomerShellScreen> {
   AppTab _selected = AppTab.home;
-  late final DiscoveryRepository? _repository = _resolveRepository();
+  DiscoveryRepository? _repository;
+
+  String get _effectiveOwnerUid => widget.ownerUid ?? widget.account.accountId;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = _resolveRepository();
+  }
+
+  @override
+  void didUpdateWidget(covariant CustomerShellScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final oldOwner = oldWidget.ownerUid ?? oldWidget.account.accountId;
+    if (oldOwner != _effectiveOwnerUid ||
+        oldWidget.repository != widget.repository) {
+      _repository = _resolveRepository();
+    }
+  }
 
   DiscoveryRepository? _resolveRepository() {
     if (widget.repository != null) return widget.repository;
     try {
-      return buildCustomerDiscoveryRepository(widget.account.accountId);
+      return buildCustomerDiscoveryRepository(_effectiveOwnerUid);
     } catch (_) {
       // Startup dependency failure must not crash the home shell.
       return null;
@@ -82,7 +110,7 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
         providerId: card.providerId,
         repository: repository,
         catalogue: catalogue,
-        ownerUid: widget.account.accountId,
+        ownerUid: _effectiveOwnerUid,
       ),
     );
   }
@@ -116,20 +144,38 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
             index: _tabIndex(_selected),
             children: [
               BlocProvider<DiscoveryCubit>(
+                key: ValueKey('discovery-$_effectiveOwnerUid'),
                 create: (_) => DiscoveryCubit(repository),
                 child: DiscoveryScreen(
                   catalogue: catalogue,
                   repository: repository,
                   onProviderSelected: (card) => _openDetails(catalogue, card),
+                  onSignOut: widget.onSignOut,
                 ),
               ),
               widget.bookingsChild ??
-                  BlocProvider<BookingCubit>(
-                    create: (_) => sl<BookingCubit>(),
-                    child: const BookingHistoryScreen(),
+                  Column(
+                    children: [
+                      const Expanded(child: _CustomerHistoryTab()),
+                      Container(
+                        width: double.infinity,
+                        color: AppColors.brandPrimary.withValues(alpha: 0.08),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppSpacing.md,
+                          vertical: AppSpacing.xs,
+                        ),
+                        child: Text(
+                          'يعرض حاليًا سجل الحجوزات المنتهية (المكتملة والملغاة والمرفوضة).',
+                          textAlign: TextAlign.center,
+                          style: AppTypography.captionRegular.copyWith(
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
               const _ComingSoonTab(title: 'محادثاتي'),
-              const _ComingSoonTab(title: 'حسابي'),
+              _ComingSoonTab(title: 'حسابي', onSignOut: widget.onSignOut),
             ],
           );
         },
@@ -156,19 +202,121 @@ class _CustomerShellScreenState extends State<CustomerShellScreen> {
   };
 }
 
+class _CustomerHistoryTab extends StatelessWidget {
+  const _CustomerHistoryTab();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider<BookingCubit>(
+      create: (_) => sl<BookingCubit>(),
+      child: const BookingHistoryScreen(),
+    );
+  }
+}
+
 class _ComingSoonTab extends StatelessWidget {
-  const _ComingSoonTab({required this.title});
+  const _ComingSoonTab({required this.title, this.onSignOut});
 
   final String title;
+  final VoidCallback? onSignOut;
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(title)),
-      body: const AppEmptyState(
+      body: AppEmptyState(
         title: 'قريبًا',
         description: 'هذه الشاشة قيد الإعداد وستتاح قريبًا.',
+        action: onSignOut == null
+            ? null
+            : AppButton(
+                label: 'تسجيل الخروج',
+                variant: AppButtonVariant.danger,
+                expand: false,
+                leading: const Icon(Icons.logout_rounded),
+                onPressed: onSignOut,
+              ),
       ),
+    );
+  }
+}
+
+/// Deep-link / state-restoration wrapper for `/providers/:providerId` when
+/// navigation arrives without `state.extra`.
+class ProviderDetailsDeepLinkScreen extends StatefulWidget {
+  const ProviderDetailsDeepLinkScreen({
+    required this.providerId,
+    required this.ownerUid,
+    this.repository,
+    this.catalogueLoader,
+    super.key,
+  });
+
+  final String providerId;
+  final String ownerUid;
+  final DiscoveryRepository? repository;
+  final Future<ReferenceCatalogue> Function()? catalogueLoader;
+
+  @override
+  State<ProviderDetailsDeepLinkScreen> createState() =>
+      _ProviderDetailsDeepLinkScreenState();
+}
+
+class _ProviderDetailsDeepLinkScreenState
+    extends State<ProviderDetailsDeepLinkScreen> {
+  late Future<ReferenceCatalogue> _catalogueFuture =
+      (widget.catalogueLoader ?? ReferenceCatalogue.load)();
+  DiscoveryRepository? _repository;
+
+  @override
+  void initState() {
+    super.initState();
+    _repository = _resolveRepository();
+  }
+
+  DiscoveryRepository? _resolveRepository() {
+    if (widget.repository != null) return widget.repository;
+    try {
+      return buildCustomerDiscoveryRepository(widget.ownerUid);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<ReferenceCatalogue>(
+      future: _catalogueFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(body: AppLoadingState());
+        }
+        if (snapshot.hasError || snapshot.data == null) {
+          return Scaffold(
+            body: AppErrorState(
+              message: 'تعذر تحميل بيانات الفئات والمحافظات.',
+              onRetry: () => setState(() {
+                _catalogueFuture =
+                    (widget.catalogueLoader ?? ReferenceCatalogue.load)();
+              }),
+            ),
+          );
+        }
+        final repository = _repository;
+        if (repository == null) {
+          return const Scaffold(
+            body: AppErrorState(message: 'بيانات مقدم الخدمة غير متاحة.'),
+          );
+        }
+        return ProviderDetailsRouteScreen(
+          args: ProviderDetailsRouteArgs(
+            providerId: widget.providerId,
+            repository: repository,
+            catalogue: snapshot.data!,
+            ownerUid: widget.ownerUid,
+          ),
+        );
+      },
     );
   }
 }
@@ -189,60 +337,78 @@ class ProviderDetailsRouteArgs {
 
 /// Route screen: details + reviews, with booking handoff gathering the
 /// real BookingRequestRouteArgs (providerServiceId == providerId in MVP).
-class ProviderDetailsRouteScreen extends StatelessWidget {
+class ProviderDetailsRouteScreen extends StatefulWidget {
   const ProviderDetailsRouteScreen({required this.args, super.key});
 
   final ProviderDetailsRouteArgs args;
+
+  @override
+  State<ProviderDetailsRouteScreen> createState() =>
+      _ProviderDetailsRouteScreenState();
+}
+
+class _ProviderDetailsRouteScreenState
+    extends State<ProviderDetailsRouteScreen> {
+  bool _isOpeningBooking = false;
 
   Future<void> _requestService(
     BuildContext context,
     ProviderDetailsData details,
   ) async {
-    var serviceName = details.serviceCategoryId;
-    for (final item in args.catalogue.serviceCategories) {
-      if (item.id == details.serviceCategoryId) {
-        serviceName = item.localizedName;
-      }
-    }
-    CustomerDefaultAddress? defaultAddress;
+    if (_isOpeningBooking) return;
+    setState(() => _isOpeningBooking = true);
     try {
-      defaultAddress = await args.repository.loadDefaultAddress();
-    } catch (_) {
-      defaultAddress = null;
+      var serviceName = details.serviceCategoryId;
+      for (final item in widget.args.catalogue.serviceCategories) {
+        if (item.id == details.serviceCategoryId) {
+          serviceName = item.localizedName;
+        }
+      }
+      CustomerDefaultAddress? defaultAddress;
+      try {
+        defaultAddress = await widget.args.repository.loadDefaultAddress();
+      } catch (_) {
+        defaultAddress = null;
+      }
+      if (!context.mounted) return;
+      await context.push(
+        '/bookings/new',
+        extra: BookingRequestRouteArgs(
+          providerId: details.providerId,
+          providerServiceId: details.providerId,
+          providerName: details.providerName,
+          serviceName: serviceName,
+          ownerUid: widget.args.ownerUid,
+          repository: sl<BookingRequestRepository>(),
+          draftPersistence: sl<BookingDraftPersistence>(),
+          defaultAddress: defaultAddress == null
+              ? null
+              : BookingAddress(
+                  governorateId: defaultAddress.governorateId,
+                  cityArea: defaultAddress.cityArea,
+                  street: defaultAddress.street,
+                  buildingNumber: defaultAddress.buildingNumber,
+                  floorApartment: defaultAddress.floorApartment,
+                  landmark: defaultAddress.landmark,
+                ),
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isOpeningBooking = false);
     }
-    if (!context.mounted) return;
-    await context.push(
-      '/bookings/new',
-      extra: BookingRequestRouteArgs(
-        providerId: details.providerId,
-        providerServiceId: details.providerId,
-        providerName: details.providerName,
-        serviceName: serviceName,
-        ownerUid: args.ownerUid,
-        repository: sl<BookingRequestRepository>(),
-        draftPersistence: sl<BookingDraftPersistence>(),
-        defaultAddress: defaultAddress == null
-            ? null
-            : BookingAddress(
-                governorateId: defaultAddress.governorateId,
-                cityArea: defaultAddress.cityArea,
-                street: defaultAddress.street,
-                buildingNumber: defaultAddress.buildingNumber,
-                floorApartment: defaultAddress.floorApartment,
-                landmark: defaultAddress.landmark,
-              ),
-      ),
-    );
   }
 
   @override
   Widget build(BuildContext context) {
     return BlocProvider<ProviderDetailsCubit>(
-      create: (_) =>
-          ProviderDetailsCubit(args.repository, providerId: args.providerId),
+      create: (_) => ProviderDetailsCubit(
+        widget.args.repository,
+        providerId: widget.args.providerId,
+      ),
       child: ProviderDetailsScreen(
-        catalogue: args.catalogue,
-        repository: args.repository,
+        catalogue: widget.args.catalogue,
+        repository: widget.args.repository,
+        isRequestingService: _isOpeningBooking,
         onRequestService: (details) => _requestService(context, details),
       ),
     );

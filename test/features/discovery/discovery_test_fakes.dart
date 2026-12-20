@@ -88,6 +88,11 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
     this.detailsError,
     this.reviewsError,
     this.pictureUrl,
+    this.onResolvePicture,
+    this.onLoadDefaultAddress,
+    this.onSearch,
+    this.onGetDetails,
+    this.onListReviews,
   });
 
   final List<DiscoverySearchPage> searchPages;
@@ -98,6 +103,30 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
   final Object? detailsError;
   final Object? reviewsError;
   final Uri? pictureUrl;
+  final Future<Uri?> Function(String? mediaAssetId)? onResolvePicture;
+  final Future<CustomerDefaultAddress?> Function()? onLoadDefaultAddress;
+  final Future<DiscoverySearchPage> Function({
+    required String governorateId,
+    String? serviceCategoryId,
+    String? name,
+    required DiscoverySort sortBy,
+    String? cursor,
+    required int limit,
+    required bool forceRefresh,
+  })?
+  onSearch;
+  final Future<ProviderDetailsResult> Function(
+    String providerId, {
+    required bool forceRefresh,
+  })?
+  onGetDetails;
+  final Future<DiscoveryReviewsPage> Function({
+    required String providerId,
+    String? cursor,
+    required int limit,
+    required bool forceRefresh,
+  })?
+  onListReviews;
 
   final List<
     ({
@@ -109,6 +138,10 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
     })
   >
   searchCalls = [];
+  final List<bool> searchForceRefreshCalls = [];
+  final List<bool> detailsForceRefreshCalls = [];
+  int reviewsCallCount = 0;
+  int pictureCallCount = 0;
   int _searchIndex = 0;
   int _reviewsIndex = 0;
 
@@ -129,6 +162,18 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
       sortBy: sortBy,
       cursor: cursor,
     ));
+    searchForceRefreshCalls.add(forceRefresh);
+    if (onSearch != null) {
+      return onSearch!(
+        governorateId: governorateId,
+        serviceCategoryId: serviceCategoryId,
+        name: name,
+        sortBy: sortBy,
+        cursor: cursor,
+        limit: limit,
+        forceRefresh: forceRefresh,
+      );
+    }
     if (searchError != null) throw searchError!;
     if (searchPages.isEmpty) {
       return const DiscoverySearchPage(items: [], hasMore: false);
@@ -143,6 +188,10 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
     String providerId, {
     bool forceRefresh = false,
   }) async {
+    detailsForceRefreshCalls.add(forceRefresh);
+    if (onGetDetails != null) {
+      return onGetDetails!(providerId, forceRefresh: forceRefresh);
+    }
     if (detailsError != null) throw detailsError!;
     return ProviderDetailsResult(
       details: details ?? testDetails(id: providerId),
@@ -156,6 +205,15 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
     int limit = 20,
     bool forceRefresh = false,
   }) async {
+    reviewsCallCount++;
+    if (onListReviews != null) {
+      return onListReviews!(
+        providerId: providerId,
+        cursor: cursor,
+        limit: limit,
+        forceRefresh: forceRefresh,
+      );
+    }
     if (reviewsError != null) throw reviewsError!;
     if (reviewsPages.isEmpty) {
       return const DiscoveryReviewsPage(items: [], hasMore: false);
@@ -166,9 +224,15 @@ class FakeDiscoveryRepository implements DiscoveryRepository {
   }
 
   @override
-  Future<Uri?> resolveProfilePictureUrl(String? mediaAssetId) async =>
-      mediaAssetId == null ? null : pictureUrl;
+  Future<Uri?> resolveProfilePictureUrl(String? mediaAssetId) async {
+    if (mediaAssetId != null) pictureCallCount++;
+    if (onResolvePicture != null) return onResolvePicture!(mediaAssetId);
+    return mediaAssetId == null ? null : pictureUrl;
+  }
 
   @override
-  Future<CustomerDefaultAddress?> loadDefaultAddress() async => defaultAddress;
+  Future<CustomerDefaultAddress?> loadDefaultAddress() async {
+    if (onLoadDefaultAddress != null) return onLoadDefaultAddress!();
+    return defaultAddress;
+  }
 }

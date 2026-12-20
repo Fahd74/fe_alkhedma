@@ -110,6 +110,7 @@ Future<void> initDependencies({
             sl.isRegistered<NotificationAuthLifecycleAdapter>()
             ? sl<NotificationAuthLifecycleAdapter>()
             : null,
+        currentOwnerUid: () => sl<FirebaseAuthIdentityProvider>().currentUid,
       ),
     );
   }

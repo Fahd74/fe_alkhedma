@@ -46,6 +46,7 @@ class ProviderDetailsState {
     bool clearReviewsError = false,
     bool? isStale,
     DateTime? lastSyncedAt,
+    bool clearLastSyncedAt = false,
   }) {
     return ProviderDetailsState(
       status: status ?? this.status,
@@ -61,7 +62,9 @@ class ProviderDetailsState {
           ? null
           : reviewsErrorMessage ?? this.reviewsErrorMessage,
       isStale: isStale ?? this.isStale,
-      lastSyncedAt: lastSyncedAt ?? this.lastSyncedAt,
+      lastSyncedAt: clearLastSyncedAt
+          ? null
+          : lastSyncedAt ?? this.lastSyncedAt,
     );
   }
 }
@@ -119,10 +122,13 @@ class ProviderDetailsCubit extends Cubit<ProviderDetailsState> {
           reviewsNextCursor: reviewsPage?.nextCursor,
           clearReviewsCursor: reviewsPage?.nextCursor == null,
           reviewsHasMore: reviewsPage?.hasMore ?? false,
+          isStale: false,
+          clearLastSyncedAt: true,
         ),
       );
       return;
     }
+    final syncedAt = detailsResult!.lastSyncedAt ?? reviewsPage?.lastSyncedAt;
     emit(
       state.copyWith(
         status: ProviderDetailsStatus.populated,
@@ -136,7 +142,8 @@ class ProviderDetailsCubit extends Cubit<ProviderDetailsState> {
             : discoveryErrorMessage(reviewsError!),
         clearReviewsError: reviewsError == null,
         isStale: detailsResult!.isStale || (reviewsPage?.isStale ?? false),
-        lastSyncedAt: detailsResult!.lastSyncedAt ?? reviewsPage?.lastSyncedAt,
+        lastSyncedAt: syncedAt,
+        clearLastSyncedAt: syncedAt == null,
         clearError: true,
       ),
     );

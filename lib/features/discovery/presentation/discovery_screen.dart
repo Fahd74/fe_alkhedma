@@ -19,12 +19,14 @@ class DiscoveryScreen extends StatefulWidget {
     required this.catalogue,
     required this.repository,
     required this.onProviderSelected,
+    this.onSignOut,
     super.key,
   });
 
   final ReferenceCatalogue catalogue;
   final DiscoveryRepository repository;
   final ValueChanged<ProviderCardData> onProviderSelected;
+  final VoidCallback? onSignOut;
 
   @override
   State<DiscoveryScreen> createState() => _DiscoveryScreenState();
@@ -70,9 +72,27 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('الرئيسية')),
+      appBar: AppBar(
+        title: const Text('الرئيسية'),
+        actions: [
+          if (widget.onSignOut != null)
+            IconButton(
+              tooltip: 'تسجيل الخروج',
+              onPressed: widget.onSignOut,
+              icon: const Icon(Icons.logout_rounded),
+            ),
+        ],
+      ),
       body: BlocBuilder<DiscoveryCubit, DiscoveryState>(
         builder: (context, state) {
+          final hasKnownGovernorate =
+              state.governorateId != null &&
+              widget.catalogue.governorates.any(
+                (item) => item.id == state.governorateId,
+              );
+          final selectedGovernorateId = hasKnownGovernorate
+              ? state.governorateId
+              : null;
           return Column(
             children: [
               Padding(
@@ -88,6 +108,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                       label: 'ابحث باسم مقدم الخدمة',
                       controller: _searchController,
                       hint: 'مثال: أحمد',
+                      maxLength: 100,
                       suffixIcon: const Icon(Icons.search),
                       onChanged: (value) {
                         _debounce?.cancel();
@@ -108,8 +129,10 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                       children: [
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            key: const ValueKey('governorate-dropdown'),
-                            initialValue: state.governorateId,
+                            key: ValueKey(
+                              'governorate-dropdown-${selectedGovernorateId ?? 'none'}',
+                            ),
+                            initialValue: selectedGovernorateId,
                             decoration: const InputDecoration(
                               labelText: 'المحافظة',
                             ),
@@ -205,7 +228,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                           state.lastSyncedAt == null
                               ? 'بيانات محفوظة قد لا تكون محدثة'
                               : 'بيانات محفوظة — آخر مزامنة '
-                                    '${_formatSyncTime(state.lastSyncedAt!)}',
+                                    '${formatSyncTime(state.lastSyncedAt!)}',
                           style: AppTypography.captionRegular.copyWith(
                             color: AppColors.textSecondary,
                           ),
@@ -238,9 +261,20 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
           onRetry: () => context.read<DiscoveryCubit>().search(),
         );
       case DiscoveryStatus.empty:
-        return const AppEmptyState(
-          title: 'لا توجد نتائج مطابقة',
-          description: 'جرّب تغيير المحافظة أو الفئة أو اسم البحث.',
+        return RefreshIndicator(
+          onRefresh: () => context.read<DiscoveryCubit>().refresh(),
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: const AppEmptyState(
+                  title: 'لا توجد نتائج مطابقة',
+                  description: 'جرّب تغيير المحافظة أو الفئة أو اسم البحث.',
+                ),
+              ),
+            ),
+          ),
         );
       case DiscoveryStatus.populated:
         return RefreshIndicator(
@@ -288,7 +322,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             ),
           ),
           TextButton(
-            onPressed: () => context.read<DiscoveryCubit>().loadMore(),
+            onPressed: () =>
+                context.read<DiscoveryCubit>().loadMore(isRetry: true),
             child: const Text('إعادة تحميل المزيد'),
           ),
         ],
@@ -313,12 +348,5 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         child: const Text('تحميل المزيد'),
       ),
     );
-  }
-
-  String _formatSyncTime(DateTime time) {
-    final local = time.toLocal();
-    String two(int value) => value.toString().padLeft(2, '0');
-    return '${local.year}-${two(local.month)}-${two(local.day)} '
-        '${two(local.hour)}:${two(local.minute)}';
   }
 }

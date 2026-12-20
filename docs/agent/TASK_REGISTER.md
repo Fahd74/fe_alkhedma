@@ -767,7 +767,7 @@ High: Codex can run widget/repository tests and inspect available renders agains
 **Planning target date:** 2026-12-17  
 **Dependencies:** SH-FL-01, SH-API-02, SH-DS-01, BE-DISC-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
-**Current status (20 Dec 2026):** `Implemented — Not Verified` — customer discovery home tab with governorate/category/name filters, rating/price sorting, cursor pagination, stale-cache display, provider details with published reviews/replies, and booking handoff are implemented (on Doaa's behalf with Team Leader approval). Agent-executed evidence: 25 discovery tests and the full Flutter suite (203) passed, analyze 0 errors. Live backend/device journey (INT-DISC-01) and Figma file comparison remain Not Verified. Evidence: [FL-DISC-01, 20 Dec 2026](../evidence/discovery/FL-DISC-01-2026-12-20.md).  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — customer discovery home tab with governorate/category/name filters, rating/price sorting, cursor pagination, stale-cache display, provider details with published reviews/replies, booking handoff, and PR #115 review fixes (logout, Firebase `ownerUid` alignment, race-safe cache paging, dropdown/avatar/a11y/deep-link hardening) are implemented (on Doaa's behalf with Team Leader approval). Agent-executed evidence: 43 discovery tests and the full Flutter suite (221) passed, analyze 0 errors / 0 warnings. Live backend/device journey (INT-DISC-01) and Figma file comparison remain Not Verified. Evidence: [FL-DISC-01, 20 Dec 2026](../evidence/discovery/FL-DISC-01-2026-12-20.md).  
 **Start gate:** After Discovery API and shared UI
 
 **Deliverable**

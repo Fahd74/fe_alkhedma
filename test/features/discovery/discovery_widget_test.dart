@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fe_alkhedma/core/di/injection_container.dart';
 import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/authentication/domain/auth_models.dart';
@@ -11,6 +13,7 @@ import 'package:fe_alkhedma/features/discovery/domain/discovery_models.dart';
 import 'package:fe_alkhedma/features/discovery/domain/discovery_repository.dart';
 import 'package:fe_alkhedma/features/discovery/presentation/customer_shell_screen.dart';
 import 'package:fe_alkhedma/features/discovery/presentation/discovery_screen.dart';
+import 'package:fe_alkhedma/features/discovery/presentation/provider_card.dart';
 import 'package:fe_alkhedma/features/discovery/presentation/provider_details_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -263,6 +266,338 @@ void main() {
     expect(captured!.serviceName, 'سباكة');
     expect(captured!.ownerUid, 'owner-a');
     expect(captured!.defaultAddress!.governorateId, 'gov-cairo');
+  });
+
+  testWidgets('customer shell logout works from home and profile tab', (
+    tester,
+  ) async {
+    var signOuts = 0;
+    final repository = FakeDiscoveryRepository(
+      defaultAddress: _defaultAddress,
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        CustomerShellScreen(
+          account: const AuthAccount(
+            accountId: 'acc-1',
+            fullName: 'منى حسن',
+            email: 'customer@example.com',
+            role: 'customer',
+          ),
+          ownerUid: 'firebase-uid-1',
+          repository: repository,
+          catalogueLoader: () async => testCatalogue(),
+          bookingsChild: const Scaffold(body: Text('حجوزاتي هنا')),
+          onSignOut: () => signOuts++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('تسجيل الخروج'));
+    expect(signOuts, 1);
+
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الخروج'));
+    expect(signOuts, 2);
+  });
+
+  testWidgets('governorate dropdown updates after async default address load', (
+    tester,
+  ) async {
+    final completer = Completer<CustomerDefaultAddress?>();
+    final repository = FakeDiscoveryRepository(
+      onLoadDefaultAddress: () => completer.future,
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) => DiscoveryCubit(repository),
+          child: DiscoveryScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            onProviderSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    completer.complete(_defaultAddress);
+    await tester.pumpAndSettle();
+
+    expect(find.text('القاهرة'), findsOneWidget);
+  });
+
+  testWidgets('unknown default governorate does not crash dropdown', (
+    tester,
+  ) async {
+    final repository = FakeDiscoveryRepository(
+      defaultAddress: const CustomerDefaultAddress(
+        governorateId: 'gov-unknown',
+        cityArea: 'Area',
+        street: 'Street',
+        buildingNumber: '1',
+      ),
+      searchPages: [const DiscoverySearchPage(items: [], hasMore: false)],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) => DiscoveryCubit(repository),
+          child: DiscoveryScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            onProviderSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('ProviderAvatar resolves picture URL only once across rebuilds', (
+    tester,
+  ) async {
+    final repository = FakeDiscoveryRepository(pictureUrl: null);
+    await tester.pumpWidget(
+      _wrap(
+        Column(
+          children: [
+            ProviderAvatar(repository: repository, mediaAssetId: 'asset-1'),
+            const Text('v1'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.pictureCallCount, 1);
+
+    await tester.pumpWidget(
+      _wrap(
+        Column(
+          children: [
+            ProviderAvatar(repository: repository, mediaAssetId: 'asset-1'),
+            const Text('v2'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(repository.pictureCallCount, 1);
+  });
+
+  testWidgets('search field enforces 100 character maximum', (tester) async {
+    final repository = FakeDiscoveryRepository(defaultAddress: _defaultAddress);
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) => DiscoveryCubit(repository),
+          child: DiscoveryScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            onProviderSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final longInput = 'أ' * 120;
+    await tester.enterText(find.byType(TextFormField).first, longInput);
+    await tester.pump();
+    final field = tester.widget<TextFormField>(
+      find.byType(TextFormField).first,
+    );
+    expect(field.controller!.text.length, 100);
+    await tester.pump(const Duration(milliseconds: 500));
+  });
+
+  testWidgets('empty state supports pull-to-refresh', (tester) async {
+    final repository = FakeDiscoveryRepository(
+      defaultAddress: _defaultAddress,
+      searchPages: [const DiscoverySearchPage(items: [], hasMore: false)],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) => DiscoveryCubit(repository),
+          child: DiscoveryScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            onProviderSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('لا توجد نتائج مطابقة'), findsOneWidget);
+
+    await tester.drag(find.text('لا توجد نتائج مطابقة'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(repository.searchForceRefreshCalls.last, isTrue);
+  });
+
+  testWidgets(
+    'details shows stale sync time, semantics, refresh, no overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final syncedAt = DateTime.utc(2026, 12, 20, 5, 30);
+      final repository = FakeDiscoveryRepository(
+        onGetDetails: (providerId, {required forceRefresh}) async =>
+            ProviderDetailsResult(
+              details: ProviderDetailsData(
+                providerId: providerId,
+                providerName: 'أحمد محمد',
+                serviceCategoryId: 'cat-plumbing',
+                startingPricePiastres: 1500000,
+                governorates: const [
+                  ProviderGovernorate(id: 'gov-cairo', name: 'Cairo'),
+                ],
+                workingDays: const [
+                  WorkingDay(
+                    weekday: 1,
+                    periods: [
+                      WorkingPeriod(startTime: '09:00', endTime: '12:00'),
+                      WorkingPeriod(startTime: '14:00', endTime: '22:00'),
+                    ],
+                  ),
+                ],
+                averageRating: 4.8,
+                reviewCount: 32,
+                hasReviews: true,
+                yearsOfExperience: 2,
+              ),
+              isStale: true,
+              lastSyncedAt: syncedAt,
+            ),
+        reviewsPages: [
+          DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+        ],
+      );
+
+      await tester.pumpWidget(
+        _wrap(
+          BlocProvider(
+            create: (_) =>
+                ProviderDetailsCubit(repository, providerId: 'provider-1'),
+            child: ProviderDetailsScreen(
+              catalogue: testCatalogue(),
+              repository: repository,
+              onRequestService: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(find.textContaining('آخر مزامنة'), findsOneWidget);
+      expect(find.textContaining('سنتين'), findsOneWidget);
+      expect(
+        find.bySemanticsLabel('التقييم 4.8 من 5، 32 تقييم'),
+        findsOneWidget,
+      );
+
+      await tester.drag(find.byType(ListView), const Offset(0, 400));
+      await tester.pumpAndSettle();
+      expect(repository.detailsForceRefreshCalls.last, isTrue);
+
+      await tester.scrollUntilVisible(find.text('رد مقدم الخدمة'), 200);
+      expect(find.bySemanticsLabel('التقييم 5 من 5'), findsOneWidget);
+    },
+  );
+
+  testWidgets('request service guards against rapid double tap', (
+    tester,
+  ) async {
+    final addressCompleter = Completer<CustomerDefaultAddress?>();
+    var pushCount = 0;
+    final repository = FakeDiscoveryRepository(
+      onLoadDefaultAddress: () => addressCompleter.future,
+    );
+    if (!sl.isRegistered<BookingRequestRepository>()) {
+      sl.registerSingleton<BookingRequestRepository>(
+        BookingRequestRepository(_FakeBookingRemote()),
+      );
+    }
+    if (!sl.isRegistered<BookingDraftPersistence>()) {
+      sl.registerSingleton<BookingDraftPersistence>(
+        const UnavailableBookingDraftPersistence(),
+      );
+    }
+    final router = GoRouter(
+      initialLocation: '/providers/provider-1',
+      routes: [
+        GoRoute(
+          path: '/providers/:providerId',
+          builder: (context, state) => ProviderDetailsRouteScreen(
+            args: ProviderDetailsRouteArgs(
+              providerId: 'provider-1',
+              repository: repository,
+              catalogue: testCatalogue(),
+              ownerUid: 'owner-a',
+            ),
+          ),
+        ),
+        GoRoute(
+          path: '/bookings/new',
+          builder: (context, state) {
+            pushCount++;
+            return const Scaffold(body: Text('شاشة الحجز'));
+          },
+        ),
+      ],
+    );
+    addTearDown(router.dispose);
+    await tester.pumpWidget(
+      MaterialApp.router(
+        routerConfig: router,
+        builder: (context, child) =>
+            Directionality(textDirection: TextDirection.rtl, child: child!),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('طلب خدمة'));
+    await tester.pump();
+    // Second tap while loading must be ignored.
+    await tester.tap(find.byType(FilledButton));
+    await tester.pump();
+
+    addressCompleter.complete(_defaultAddress);
+    await tester.pumpAndSettle();
+    expect(pushCount, 1);
+  });
+
+  testWidgets('deep link wrapper loads details without route extra', (
+    tester,
+  ) async {
+    final repository = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        ProviderDetailsDeepLinkScreen(
+          providerId: 'provider-1',
+          ownerUid: 'firebase-uid-1',
+          repository: repository,
+          catalogueLoader: () async => testCatalogue(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('أحمد محمد'), findsOneWidget);
+    expect(find.text('الخدمة والسعر الاسترشادي'), findsOneWidget);
   });
 }
 

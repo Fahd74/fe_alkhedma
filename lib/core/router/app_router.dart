@@ -8,6 +8,7 @@ import '../../features/booking/presentation/provider_booking_inbox_screen.dart';
 import '../../features/booking/presentation/provider_schedule_screen.dart';
 import '../di/injection_container.dart';
 import '../../features/chat/chat_screen.dart';
+import '../../features/authentication/application/auth_cubit.dart';
 import '../../features/authentication/presentation/auth_gate_screen.dart';
 import '../../features/authentication/presentation/otp_screens.dart';
 import '../../features/authentication/presentation/registration_screen.dart';
@@ -237,10 +238,7 @@ final GoRouter appRouter = GoRouter(
       name: AppRoutes.providerDetailsName,
       builder: (context, state) {
         final providerId = state.pathParameters['providerId'];
-        final args = state.extra;
-        if (providerId == null ||
-            args is! ProviderDetailsRouteArgs ||
-            args.providerId != providerId) {
+        if (providerId == null || providerId.trim().isEmpty) {
           return const AuthenticatedAppRoute(
             customerOnly: true,
             child: Scaffold(
@@ -248,9 +246,31 @@ final GoRouter appRouter = GoRouter(
             ),
           );
         }
+        final args = state.extra;
+        if (args is ProviderDetailsRouteArgs && args.providerId == providerId) {
+          return AuthenticatedAppRoute(
+            customerOnly: true,
+            child: ProviderDetailsRouteScreen(args: args),
+          );
+        }
         return AuthenticatedAppRoute(
           customerOnly: true,
-          child: ProviderDetailsRouteScreen(args: args),
+          child: Builder(
+            builder: (context) {
+              final authState = context.watch<AuthCubit>().state;
+              final ownerUid =
+                  authState.ownerUid ?? authState.account?.accountId;
+              if (ownerUid == null || ownerUid.isEmpty) {
+                return const Scaffold(
+                  body: AppErrorState(message: 'بيانات مقدم الخدمة غير متاحة.'),
+                );
+              }
+              return ProviderDetailsDeepLinkScreen(
+                providerId: providerId,
+                ownerUid: ownerUid,
+              );
+            },
+          ),
         );
       },
     ),

@@ -63,6 +63,9 @@ class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
       if (account == null) return const SignInScreen();
       if ((widget.providerOnly && !account.isProvider) ||
           (widget.customerOnly && !account.isCustomer)) {
+        final message = widget.customerOnly && !account.isCustomer
+            ? 'هذه الصفحة متاحة للعملاء فقط.'
+            : 'هذه الصفحة متاحة لمقدمي الخدمة فقط.';
         return Scaffold(
           appBar: AppBar(title: const Text('غير مسموح بالدخول')),
           body: Center(
@@ -71,7 +74,7 @@ class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'),
+                  Text(message),
                   const SizedBox(height: AppSpacing.lg),
                   AppButton(
                     label: 'العودة للرئيسية',
@@ -134,7 +137,13 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       }
       if (state.account == null) return const SignInScreen();
       if (state.account!.isCustomer) {
-        return CustomerShellScreen(account: state.account!);
+        final ownerUid = state.ownerUid ?? state.account!.accountId;
+        return CustomerShellScreen(
+          key: ValueKey(ownerUid),
+          account: state.account!,
+          ownerUid: ownerUid,
+          onSignOut: () => context.read<AuthCubit>().signOut(),
+        );
       }
 
       return Scaffold(

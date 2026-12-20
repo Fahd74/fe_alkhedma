@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/config/reference_catalogue.dart';
 import '../../../core/tokens/app_colors.dart';
+import '../../../core/tokens/app_radius.dart';
 import '../../../core/tokens/app_spacing.dart';
 import '../../../core/tokens/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
@@ -29,6 +30,7 @@ class ProviderDetailsScreen extends StatefulWidget {
     required this.catalogue,
     required this.repository,
     required this.onRequestService,
+    this.isRequestingService = false,
     super.key,
   });
 
@@ -37,6 +39,7 @@ class ProviderDetailsScreen extends StatefulWidget {
 
   /// Booking handoff with the selected provider's single service.
   final ValueChanged<ProviderDetailsData> onRequestService;
+  final bool isRequestingService;
 
   @override
   State<ProviderDetailsScreen> createState() => _ProviderDetailsScreenState();
@@ -78,191 +81,243 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
             case ProviderDetailsStatus.error:
               return AppErrorState(
                 message: state.errorMessage ?? 'تعذر تحميل التفاصيل.',
-                onRetry: () => context.read<ProviderDetailsCubit>().load(),
+                onRetry: () => context.read<ProviderDetailsCubit>().load(
+                  forceRefresh: true,
+                ),
               );
             case ProviderDetailsStatus.populated:
               final details = state.details!;
               return Column(
                 children: [
                   Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      children: [
-                        if (state.isStale) ...[
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.cloud_off_outlined,
-                                size: 18,
-                                color: AppColors.brandPrimary,
-                              ),
-                              const SizedBox(width: AppSpacing.xs),
-                              Text(
-                                'بيانات محفوظة قد لا تكون محدثة',
-                                style: AppTypography.captionRegular.copyWith(
-                                  color: AppColors.textSecondary,
+                    child: RefreshIndicator(
+                      onRefresh: () => context
+                          .read<ProviderDetailsCubit>()
+                          .load(forceRefresh: true),
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        children: [
+                          if (state.isStale) ...[
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.cloud_off_outlined,
+                                  size: 18,
+                                  color: AppColors.brandPrimary,
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: AppSpacing.xs),
+                                Expanded(
+                                  child: Text(
+                                    state.lastSyncedAt == null
+                                        ? 'بيانات محفوظة قد لا تكون محدثة'
+                                        : 'بيانات محفوظة — آخر مزامنة '
+                                              '${formatSyncTime(state.lastSyncedAt!)}',
+                                    style: AppTypography.captionRegular
+                                        .copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                          ],
+                          Center(
+                            child: ProviderAvatar(
+                              repository: widget.repository,
+                              mediaAssetId: details.profilePictureMediaAssetId,
+                              radius: 44,
+                            ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
-                        ],
-                        Center(
-                          child: ProviderAvatar(
-                            repository: widget.repository,
-                            mediaAssetId: details.profilePictureMediaAssetId,
-                            radius: 44,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Center(
-                          child: Text(
-                            details.providerName,
-                            style: AppTypography.titleLarge.copyWith(
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Center(
-                          child: Text(
-                            details.hasReviews && details.averageRating != null
-                                ? '★ ${details.averageRating!.toStringAsFixed(1)}'
-                                      ' • ${details.reviewCount} تقييم'
-                                : 'لا مراجعات بعد',
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
-                            ),
-                          ),
-                        ),
-                        if (details.yearsOfExperience != null) ...[
-                          const SizedBox(height: AppSpacing.xs),
                           Center(
                             child: Text(
-                              'خبرة ${details.yearsOfExperience} سنوات '
-                              '(مصرح بها ذاتيًا وغير موثقة)',
-                              style: AppTypography.captionRegular.copyWith(
-                                color: AppColors.textSecondary,
+                              details.providerName,
+                              style: AppTypography.titleLarge.copyWith(
+                                color: AppColors.textPrimary,
                               ),
                             ),
                           ),
-                        ],
-                        const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          'الخدمة والسعر الاسترشادي',
-                          style: AppTypography.headingSection.copyWith(
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        AppCard(
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _categoryName(details.serviceCategoryId),
-                                style: AppTypography.bodySmall.copyWith(
-                                  color: AppColors.textPrimary,
-                                ),
-                              ),
-                              Text(
-                                formatStartingPrice(
-                                  details.startingPricePiastres,
-                                ),
-                                style: AppTypography.bodySmall.copyWith(
-                                  color: AppColors.brandPrimary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        if (details.governorates.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.lg),
-                          Text(
-                            'مناطق العمل',
-                            style: AppTypography.headingSection.copyWith(
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          Wrap(
-                            spacing: AppSpacing.xs,
-                            children: [
-                              for (final governorate in details.governorates)
-                                Chip(
-                                  label: Text(_governorateName(governorate)),
-                                ),
-                            ],
-                          ),
-                        ],
-                        if (details.workingDays.isNotEmpty) ...[
-                          const SizedBox(height: AppSpacing.lg),
-                          Text(
-                            'أيام وساعات العمل',
-                            style: AppTypography.headingSection.copyWith(
-                              color: AppColors.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-                          for (final day in details.workingDays)
-                            Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: AppSpacing.xs,
-                              ),
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Text(
-                                    _weekdayNamesAr[day.weekday] ??
-                                        'يوم ${day.weekday}',
-                                    style: AppTypography.bodySmall.copyWith(
-                                      color: AppColors.textPrimary,
+                          const SizedBox(height: AppSpacing.xs),
+                          Center(
+                            child:
+                                details.hasReviews &&
+                                    details.averageRating != null
+                                ? Semantics(
+                                    container: true,
+                                    label:
+                                        'التقييم '
+                                        '${details.averageRating!.toStringAsFixed(1)} '
+                                        'من 5، ${details.reviewCount} تقييم',
+                                    child: ExcludeSemantics(
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          const Icon(
+                                            Icons.star_rounded,
+                                            size: 18,
+                                            color: AppColors.brandPrimary,
+                                          ),
+                                          const SizedBox(width: AppSpacing.xs),
+                                          Text(
+                                            '${details.averageRating!.toStringAsFixed(1)}'
+                                            ' • ${details.reviewCount} تقييم',
+                                            style: AppTypography.bodySmall
+                                                .copyWith(
+                                                  color:
+                                                      AppColors.textSecondary,
+                                                ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                  ),
-                                  Text(
-                                    day.periods
-                                        .map(
-                                          (period) =>
-                                              '${period.startTime} - ${period.endTime}',
-                                        )
-                                        .join('، '),
+                                  )
+                                : Text(
+                                    'لا مراجعات بعد',
                                     style: AppTypography.bodySmall.copyWith(
                                       color: AppColors.textSecondary,
                                     ),
                                   ),
-                                ],
+                          ),
+                          if (details.yearsOfExperience != null) ...[
+                            const SizedBox(height: AppSpacing.xs),
+                            Center(
+                              child: Text(
+                                formatYearsOfExperience(
+                                  details.yearsOfExperience!,
+                                ),
+                                textAlign: TextAlign.center,
+                                style: AppTypography.captionRegular.copyWith(
+                                  color: AppColors.textSecondary,
+                                ),
                               ),
                             ),
-                        ],
-                        if (details.bio != null &&
-                            details.bio!.trim().isNotEmpty) ...[
+                          ],
                           const SizedBox(height: AppSpacing.lg),
                           Text(
-                            'نبذة',
+                            'الخدمة والسعر الاسترشادي',
                             style: AppTypography.headingSection.copyWith(
                               color: AppColors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: AppSpacing.sm),
+                          AppCard(
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _categoryName(details.serviceCategoryId),
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: AppSpacing.sm),
+                                Flexible(
+                                  child: Text(
+                                    formatStartingPrice(
+                                      details.startingPricePiastres,
+                                    ),
+                                    textAlign: TextAlign.end,
+                                    style: AppTypography.bodySmall.copyWith(
+                                      color: AppColors.brandPrimary,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (details.governorates.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.lg),
+                            Text(
+                              'مناطق العمل',
+                              style: AppTypography.headingSection.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Wrap(
+                              spacing: AppSpacing.xs,
+                              children: [
+                                for (final governorate in details.governorates)
+                                  Chip(
+                                    label: Text(_governorateName(governorate)),
+                                  ),
+                              ],
+                            ),
+                          ],
+                          if (details.workingDays.isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.lg),
+                            Text(
+                              'أيام وساعات العمل',
+                              style: AppTypography.headingSection.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            for (final day in details.workingDays)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppSpacing.xs,
+                                ),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      _weekdayNamesAr[day.weekday] ??
+                                          'يوم ${day.weekday}',
+                                      style: AppTypography.bodySmall.copyWith(
+                                        color: AppColors.textPrimary,
+                                      ),
+                                    ),
+                                    const SizedBox(width: AppSpacing.sm),
+                                    Expanded(
+                                      child: Text(
+                                        day.periods
+                                            .map(
+                                              (period) =>
+                                                  '${period.startTime} - ${period.endTime}',
+                                            )
+                                            .join('، '),
+                                        textAlign: TextAlign.end,
+                                        style: AppTypography.bodySmall.copyWith(
+                                          color: AppColors.textSecondary,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                          if (details.bio != null &&
+                              details.bio!.trim().isNotEmpty) ...[
+                            const SizedBox(height: AppSpacing.lg),
+                            Text(
+                              'نبذة',
+                              style: AppTypography.headingSection.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            Text(
+                              details.bio!,
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpacing.lg),
                           Text(
-                            details.bio!,
-                            style: AppTypography.bodySmall.copyWith(
+                            'آخر التقييمات',
+                            style: AppTypography.headingSection.copyWith(
                               color: AppColors.textPrimary,
                             ),
                           ),
+                          const SizedBox(height: AppSpacing.sm),
+                          ..._buildReviews(context, state),
                         ],
-                        const SizedBox(height: AppSpacing.lg),
-                        Text(
-                          'آخر التقييمات',
-                          style: AppTypography.headingSection.copyWith(
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: AppSpacing.sm),
-                        ..._buildReviews(context, state),
-                      ],
+                      ),
                     ),
                   ),
                   SafeArea(
@@ -270,7 +325,10 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
                       padding: const EdgeInsets.all(AppSpacing.md),
                       child: AppButton(
                         label: 'طلب خدمة',
-                        onPressed: () => widget.onRequestService(details),
+                        isLoading: widget.isRequestingService,
+                        onPressed: widget.isRequestingService
+                            ? null
+                            : () => widget.onRequestService(details),
                       ),
                     ),
                   ),
@@ -287,7 +345,9 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
       return [
         AppErrorState(
           message: state.reviewsErrorMessage!,
-          onRetry: () => context.read<ProviderDetailsCubit>().load(),
+          onRetry: () => context.read<ProviderDetailsCubit>().load(
+            forceRefresh: true,
+          ),
         ),
       ];
     }
@@ -346,18 +406,24 @@ class _ReviewCard extends StatelessWidget {
                   ),
                 ),
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (var star = 1; star <= 5; star++)
-                    Icon(
-                      star <= review.rating
-                          ? Icons.star_rounded
-                          : Icons.star_border_rounded,
-                      size: 16,
-                      color: AppColors.brandPrimary,
-                    ),
-                ],
+              Semantics(
+                container: true,
+                label: 'التقييم ${review.rating} من 5',
+                child: ExcludeSemantics(
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (var star = 1; star <= 5; star++)
+                        Icon(
+                          star <= review.rating
+                              ? Icons.star_rounded
+                              : Icons.star_border_rounded,
+                          size: 16,
+                          color: AppColors.brandPrimary,
+                        ),
+                    ],
+                  ),
+                ),
               ),
             ],
           ),
@@ -377,7 +443,7 @@ class _ReviewCard extends StatelessWidget {
               padding: const EdgeInsets.all(AppSpacing.sm),
               decoration: BoxDecoration(
                 color: AppColors.brandPrimary.withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(12),
+                borderRadius: AppRadius.mediumBorderRadius,
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

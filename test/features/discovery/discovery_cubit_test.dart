@@ -3,6 +3,7 @@ import 'package:fe_alkhedma/features/discovery/application/discovery_cubit.dart'
 import 'package:fe_alkhedma/features/discovery/application/provider_details_cubit.dart';
 import 'package:fe_alkhedma/features/discovery/domain/discovery_models.dart';
 import 'package:fe_alkhedma/features/discovery/domain/discovery_repository.dart';
+import 'package:fe_alkhedma/features/discovery/presentation/provider_card.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'discovery_test_fakes.dart';
@@ -148,6 +149,104 @@ void main() {
       expect(cubit.state.lastSyncedAt, syncedAt);
       await cubit.close();
     });
+
+    test('loadMore does not auto-retry until explicit retry', () async {
+      var calls = 0;
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        onSearch:
+            ({
+              required governorateId,
+              serviceCategoryId,
+              name,
+              required sortBy,
+              cursor,
+              required limit,
+              required forceRefresh,
+            }) async {
+              calls++;
+              if (cursor == null) {
+                return DiscoverySearchPage(
+                  items: [testCard(id: 'p1')],
+                  nextCursor: 'cursor-2',
+                  hasMore: true,
+                );
+              }
+              if (calls == 2) {
+                throw const ApiException(
+                  message: 'raw',
+                  code: 'NETWORK_ERROR',
+                  isNetworkError: true,
+                );
+              }
+              return DiscoverySearchPage(
+                items: [testCard(id: 'p2')],
+                hasMore: false,
+              );
+            },
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      await cubit.loadMore();
+      expect(cubit.state.loadMoreError, isNotNull);
+      expect(calls, 2);
+
+      // Scroll-triggered call must not auto-retry while loadMoreError is set.
+      await cubit.loadMore();
+      expect(calls, 2);
+
+      // Explicit retry clears the error and appends results.
+      await cubit.loadMore(isRetry: true);
+      expect(calls, 3);
+      expect(cubit.state.loadMoreError, isNull);
+      expect(cubit.state.items.map((item) => item.providerId), ['p1', 'p2']);
+      await cubit.close();
+    });
+
+    test('search clears stale lastSyncedAt when next page has null', () async {
+      final syncedAt = DateTime.utc(2026, 12, 20, 5);
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        searchPages: [
+          DiscoverySearchPage(
+            items: [testCard()],
+            hasMore: false,
+            isStale: true,
+            lastSyncedAt: syncedAt,
+          ),
+          DiscoverySearchPage(items: [testCard()], hasMore: false),
+        ],
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      expect(cubit.state.lastSyncedAt, syncedAt);
+
+      await cubit.refresh();
+      expect(cubit.state.isStale, isFalse);
+      expect(cubit.state.lastSyncedAt, isNull);
+      await cubit.close();
+    });
+  });
+
+  group('formatYearsOfExperience', () {
+    test('uses correct Arabic plural grammar', () {
+      expect(formatYearsOfExperience(0), contains('أقل من سنة'));
+      expect(formatYearsOfExperience(1), contains('سنة واحدة'));
+      expect(formatYearsOfExperience(2), contains('سنتين'));
+      expect(formatYearsOfExperience(5), contains('5 سنوات'));
+      expect(formatYearsOfExperience(11), contains('11 سنة'));
+      expect(formatYearsOfExperience(15), contains('15 سنة'));
+    });
   });
 
   group('ProviderDetailsCubit', () {
@@ -184,6 +283,29 @@ void main() {
       await cubit.load();
       expect(cubit.state.status, ProviderDetailsStatus.error);
       expect(cubit.state.errorMessage, contains('لم يعد متاحًا'));
+      await cubit.close();
+    });
+
+    test('clears stale lastSyncedAt when refreshed result is fresh', () async {
+      final syncedAt = DateTime.utc(2026, 12, 20, 5);
+      var call = 0;
+      final repository = FakeDiscoveryRepository(
+        onGetDetails: (providerId, {required forceRefresh}) async {
+          call++;
+          return ProviderDetailsResult(
+            details: testDetails(id: providerId),
+            isStale: call == 1,
+            lastSyncedAt: call == 1 ? syncedAt : null,
+          );
+        },
+      );
+      final cubit = ProviderDetailsCubit(repository, providerId: 'provider-1');
+      await cubit.load();
+      expect(cubit.state.lastSyncedAt, syncedAt);
+
+      await cubit.load(forceRefresh: true);
+      expect(cubit.state.isStale, isFalse);
+      expect(cubit.state.lastSyncedAt, isNull);
       await cubit.close();
     });
   });

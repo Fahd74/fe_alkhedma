@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:drift/native.dart';
@@ -182,5 +183,158 @@ void main() {
     );
     final page = await otherOwner.searchProviders(governorateId: 'gov-cairo');
     expect(page.items, isEmpty);
+  });
+
+  test('concurrent searches keep separate pagination cursors', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final cairoCompleter = Completer<DiscoverySearchPage>();
+    final alexCompleter = Completer<DiscoverySearchPage>();
+    final remote = FakeDiscoveryRepository(
+      onSearch:
+          ({
+            required governorateId,
+            serviceCategoryId,
+            name,
+            required sortBy,
+            cursor,
+            required limit,
+            required forceRefresh,
+          }) => governorateId == 'gov-cairo'
+          ? cairoCompleter.future
+          : alexCompleter.future,
+    );
+    final repo = buildRepository(remote, now: now);
+
+    final cairoFuture = repo.searchProviders(governorateId: 'gov-cairo');
+    final alexFuture = repo.searchProviders(governorateId: 'gov-alexandria');
+
+    alexCompleter.complete(
+      DiscoverySearchPage(
+        items: [testCard(id: 'alex-1')],
+        nextCursor: 'cursor-alex',
+        hasMore: true,
+      ),
+    );
+    cairoCompleter.complete(
+      DiscoverySearchPage(
+        items: [testCard(id: 'cairo-1')],
+        nextCursor: 'cursor-cairo',
+        hasMore: true,
+      ),
+    );
+
+    final results = await Future.wait([cairoFuture, alexFuture]);
+    expect(results[0].nextCursor, 'cursor-cairo');
+    expect(results[0].hasMore, isTrue);
+    expect(results[1].nextCursor, 'cursor-alex');
+    expect(results[1].hasMore, isTrue);
+  });
+
+  test('deduplicated concurrent searches share pagination cursor', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final completer = Completer<DiscoverySearchPage>();
+    final remote = FakeDiscoveryRepository(
+      onSearch:
+          ({
+            required governorateId,
+            serviceCategoryId,
+            name,
+            required sortBy,
+            cursor,
+            required limit,
+            required forceRefresh,
+          }) => completer.future,
+    );
+    final repo = buildRepository(remote, now: now);
+
+    final firstFuture = repo.searchProviders(governorateId: 'gov-cairo');
+    final secondFuture = repo.searchProviders(governorateId: 'gov-cairo');
+    completer.complete(
+      DiscoverySearchPage(
+        items: [testCard()],
+        nextCursor: 'cursor-shared',
+        hasMore: true,
+      ),
+    );
+
+    final results = await Future.wait([firstFuture, secondFuture]);
+    expect(remote.searchCalls, hasLength(1));
+    expect(results[0].nextCursor, 'cursor-shared');
+    expect(results[1].nextCursor, 'cursor-shared');
+    expect(results[1].hasMore, isTrue);
+  });
+
+  test('fresh cached first page retains session pagination cursor', () async {
+    var now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      searchPages: [
+        DiscoverySearchPage(
+          items: [testCard()],
+          nextCursor: 'cursor-2',
+          hasMore: true,
+        ),
+      ],
+    );
+    final coordinator = CacheRefreshCoordinator(
+      storage: storage,
+      clock: () => now,
+    );
+    final repo = CachedDiscoveryRepository(
+      remote: remote,
+      coordinator: coordinator,
+      store: EncryptedDiscoveryCacheStore(Future.value(storage)),
+      ownerUid: 'owner-a',
+    );
+    final first = await repo.searchProviders(governorateId: 'gov-cairo');
+    expect(first.hasMore, isTrue);
+    expect(first.nextCursor, 'cursor-2');
+
+    now = now.add(const Duration(minutes: 5));
+    final cached = await repo.searchProviders(governorateId: 'gov-cairo');
+    expect(remote.searchCalls, hasLength(1));
+    expect(cached.isStale, isFalse);
+    expect(cached.hasMore, isTrue);
+    expect(cached.nextCursor, 'cursor-2');
+  });
+
+  test(
+    'non-ApiException remote error with no cache calls remote once',
+    () async {
+      final now = DateTime.utc(2026, 12, 20, 6);
+      final remote = FakeDiscoveryRepository(
+        searchError: StateError('offline'),
+      );
+      final repo = buildRepository(remote, now: now);
+
+      await expectLater(
+        repo.searchProviders(governorateId: 'gov-cairo'),
+        throwsA(isA<StateError>()),
+      );
+      expect(remote.searchCalls, hasLength(1));
+    },
+  );
+
+  test('empty reviews list is cached and reused within TTL', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      reviewsPages: [const DiscoveryReviewsPage(items: [], hasMore: false)],
+    );
+    final first = await buildRepository(
+      remote,
+      now: now,
+    ).listProviderReviews(providerId: 'provider-empty');
+    expect(first.items, isEmpty);
+    expect(remote.reviewsCallCount, 1);
+
+    final secondRemote = FakeDiscoveryRepository(
+      reviewsError: StateError('should not call'),
+    );
+    final second = await buildRepository(
+      secondRemote,
+      now: now.add(const Duration(minutes: 10)),
+    ).listProviderReviews(providerId: 'provider-empty');
+    expect(second.items, isEmpty);
+    expect(second.isStale, isFalse);
+    expect(secondRemote.reviewsCallCount, 0);
   });
 }

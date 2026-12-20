@@ -24,6 +24,19 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
   final DiscoveryCacheStore _store;
   final String _ownerUid;
 
+  // Session-scoped, in-memory pagination metadata keyed by ownerUid::cacheKey.
+  // Never persisted to Drift (offline pagination resume remains out of scope).
+  final Map<String, ({String? nextCursor, bool hasMore})> _pendingSearchPaging =
+      {};
+  final Map<String, ({String? nextCursor, bool hasMore, DateTime fetchedAt})>
+  _searchPaging = {};
+  final Map<String, ({String? nextCursor, bool hasMore})>
+  _pendingReviewsPaging = {};
+  final Map<String, ({String? nextCursor, bool hasMore, DateTime fetchedAt})>
+  _reviewsPaging = {};
+
+  String _scopeKey(String cacheKey) => '$_ownerUid::$cacheKey';
+
   static String searchQueryKey({
     required String governorateId,
     String? serviceCategoryId,
@@ -61,6 +74,8 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
       name: name,
       sortBy: sortBy,
     );
+    final scopeKey = _scopeKey(queryKey);
+    var remoteAttempted = false;
     try {
       final result = await _coordinator.loadOrRefresh<List<ProviderCardData>>(
         ownerUid: _ownerUid,
@@ -72,6 +87,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         readCachedSnapshot: () =>
             _store.readSearchPage(ownerUid: _ownerUid, queryKey: queryKey),
         fetchRemote: () async {
+          remoteAttempted = true;
           final page = await _remote.searchProviders(
             governorateId: governorateId,
             serviceCategoryId: serviceCategoryId,
@@ -79,35 +95,53 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
             sortBy: sortBy,
             limit: limit,
           );
-          _lastRemotePage = page;
+          _pendingSearchPaging[scopeKey] = (
+            nextCursor: page.nextCursor,
+            hasMore: page.hasMore,
+          );
           return page.items;
         },
-        writeSnapshot: (items, fetchedAt) => _store.writeSearchPage(
-          ownerUid: _ownerUid,
-          queryKey: queryKey,
-          governorateId: governorateId,
-          items: items,
-          fetchedAt: fetchedAt,
-        ),
+        writeSnapshot: (items, fetchedAt) async {
+          await _store.writeSearchPage(
+            ownerUid: _ownerUid,
+            queryKey: queryKey,
+            governorateId: governorateId,
+            items: items,
+            fetchedAt: fetchedAt,
+          );
+          final pending = _pendingSearchPaging.remove(scopeKey);
+          if (pending != null) {
+            _searchPaging[scopeKey] = (
+              nextCursor: pending.nextCursor,
+              hasMore: pending.hasMore,
+              fetchedAt: fetchedAt.toUtc(),
+            );
+          }
+        },
       );
+      if (result.wasSessionInvalidated) {
+        _pendingSearchPaging.remove(scopeKey);
+        _searchPaging.remove(scopeKey);
+      }
       final items = result.data;
       if (items == null) {
         if (result.error != null) throw result.error!;
         return const DiscoverySearchPage(items: [], hasMore: false);
       }
-      final remotePage = result.fromNetwork ? _lastRemotePage : null;
+      final paging = _resolveSearchPaging(scopeKey, result);
       return DiscoverySearchPage(
         items: items,
-        nextCursor: remotePage?.nextCursor,
-        hasMore: remotePage?.hasMore ?? false,
+        nextCursor: paging.nextCursor,
+        hasMore: paging.hasMore,
         isStale: result.isStale,
         lastSyncedAt: result.lastSyncedAt,
         refreshError: result.error,
       );
     } catch (error) {
-      // Coordinator/storage failure must not block an online search, but a
-      // genuine remote error with no cached data must surface as-is.
-      if (_isRemoteError(error)) rethrow;
+      _pendingSearchPaging.remove(scopeKey);
+      // Coordinator/storage failure must not block an online search, but never
+      // repeat a remote request that was already attempted.
+      if (remoteAttempted || _isRemoteError(error)) rethrow;
       return _remote.searchProviders(
         governorateId: governorateId,
         serviceCategoryId: serviceCategoryId,
@@ -118,13 +152,46 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
     }
   }
 
-  DiscoverySearchPage? _lastRemotePage;
+  ({String? nextCursor, bool hasMore}) _resolveSearchPaging(
+    String scopeKey,
+    CacheRefreshResult<List<ProviderCardData>> result,
+  ) {
+    if (result.isStale) return (nextCursor: null, hasMore: false);
+    final saved = _searchPaging[scopeKey];
+    if (saved == null) return (nextCursor: null, hasMore: false);
+    if (result.fromNetwork) {
+      return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
+    }
+    final syncedAt = result.lastSyncedAt?.toUtc();
+    if (syncedAt != null && saved.fetchedAt == syncedAt) {
+      return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
+    }
+    return (nextCursor: null, hasMore: false);
+  }
+
+  ({String? nextCursor, bool hasMore}) _resolveReviewsPaging(
+    String scopeKey,
+    CacheRefreshResult<List<Review>> result,
+  ) {
+    if (result.isStale) return (nextCursor: null, hasMore: false);
+    final saved = _reviewsPaging[scopeKey];
+    if (saved == null) return (nextCursor: null, hasMore: false);
+    if (result.fromNetwork) {
+      return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
+    }
+    final syncedAt = result.lastSyncedAt?.toUtc();
+    if (syncedAt != null && saved.fetchedAt == syncedAt) {
+      return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
+    }
+    return (nextCursor: null, hasMore: false);
+  }
 
   @override
   Future<ProviderDetailsResult> getProviderDetails(
     String providerId, {
     bool forceRefresh = false,
   }) async {
+    var remoteAttempted = false;
     try {
       final result = await _coordinator.loadOrRefresh<ProviderDetailsData>(
         ownerUid: _ownerUid,
@@ -135,8 +202,10 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
             : CacheRefreshTrigger.screenEntry,
         readCachedSnapshot: () =>
             _store.readDetails(ownerUid: _ownerUid, providerId: providerId),
-        fetchRemote: () async =>
-            (await _remote.getProviderDetails(providerId)).details,
+        fetchRemote: () async {
+          remoteAttempted = true;
+          return (await _remote.getProviderDetails(providerId)).details;
+        },
         writeSnapshot: (details, fetchedAt) => _store.writeDetails(
           ownerUid: _ownerUid,
           details: details,
@@ -155,7 +224,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         refreshError: result.error,
       );
     } catch (error) {
-      if (_isRemoteError(error)) rethrow;
+      if (remoteAttempted || _isRemoteError(error)) rethrow;
       return _remote.getProviderDetails(providerId);
     }
   }
@@ -174,51 +243,69 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         limit: limit,
       );
     }
+    final cacheKey = 'discovery:reviews:$providerId';
+    final scopeKey = _scopeKey(cacheKey);
+    var remoteAttempted = false;
     try {
-      DiscoveryReviewsPage? remotePage;
       final result = await _coordinator.loadOrRefresh<List<Review>>(
         ownerUid: _ownerUid,
-        cacheKey: 'discovery:reviews:$providerId',
+        cacheKey: cacheKey,
         category: CacheDataCategory.providerReviews,
         trigger: forceRefresh
             ? CacheRefreshTrigger.pullToRefresh
             : CacheRefreshTrigger.screenEntry,
-        readCachedSnapshot: () async {
-          final cached = await _store.readReviews(
-            ownerUid: _ownerUid,
-            providerId: providerId,
-          );
-          return cached;
-        },
+        readCachedSnapshot: () =>
+            _store.readReviews(ownerUid: _ownerUid, providerId: providerId),
         fetchRemote: () async {
-          remotePage = await _remote.listProviderReviews(
+          remoteAttempted = true;
+          final remotePage = await _remote.listProviderReviews(
             providerId: providerId,
             limit: limit,
           );
-          return remotePage!.items;
+          _pendingReviewsPaging[scopeKey] = (
+            nextCursor: remotePage.nextCursor,
+            hasMore: remotePage.hasMore,
+          );
+          return remotePage.items;
         },
-        writeSnapshot: (items, fetchedAt) => _store.writeReviews(
-          ownerUid: _ownerUid,
-          providerId: providerId,
-          reviews: items,
-          fetchedAt: fetchedAt,
-        ),
+        writeSnapshot: (items, fetchedAt) async {
+          await _store.writeReviews(
+            ownerUid: _ownerUid,
+            providerId: providerId,
+            reviews: items,
+            fetchedAt: fetchedAt,
+          );
+          final pending = _pendingReviewsPaging.remove(scopeKey);
+          if (pending != null) {
+            _reviewsPaging[scopeKey] = (
+              nextCursor: pending.nextCursor,
+              hasMore: pending.hasMore,
+              fetchedAt: fetchedAt.toUtc(),
+            );
+          }
+        },
       );
+      if (result.wasSessionInvalidated) {
+        _pendingReviewsPaging.remove(scopeKey);
+        _reviewsPaging.remove(scopeKey);
+      }
       final items = result.data;
       if (items == null) {
         if (result.error != null) throw result.error!;
         return const DiscoveryReviewsPage(items: [], hasMore: false);
       }
+      final paging = _resolveReviewsPaging(scopeKey, result);
       return DiscoveryReviewsPage(
         items: items,
-        nextCursor: result.fromNetwork ? remotePage?.nextCursor : null,
-        hasMore: result.fromNetwork ? (remotePage?.hasMore ?? false) : false,
+        nextCursor: paging.nextCursor,
+        hasMore: paging.hasMore,
         isStale: result.isStale,
         lastSyncedAt: result.lastSyncedAt,
         refreshError: result.error,
       );
     } catch (error) {
-      if (_isRemoteError(error)) rethrow;
+      _pendingReviewsPaging.remove(scopeKey);
+      if (remoteAttempted || _isRemoteError(error)) rethrow;
       return _remote.listProviderReviews(providerId: providerId, limit: limit);
     }
   }

@@ -22,10 +22,26 @@ String formatRating(ProviderCardData card) {
   return '${card.averageRating!.toStringAsFixed(1)} (${card.reviewCount})';
 }
 
+String formatSyncTime(DateTime time) {
+  final local = time.toLocal();
+  String two(int value) => value.toString().padLeft(2, '0');
+  return '${local.year}-${two(local.month)}-${two(local.day)} '
+      '${two(local.hour)}:${two(local.minute)}';
+}
+
+String formatYearsOfExperience(int years) {
+  const disclaimer = '(مصرح بها ذاتيًا وغير موثقة)';
+  if (years <= 0) return 'خبرة أقل من سنة $disclaimer';
+  if (years == 1) return 'خبرة سنة واحدة $disclaimer';
+  if (years == 2) return 'خبرة سنتين $disclaimer';
+  if (years <= 10) return 'خبرة $years سنوات $disclaimer';
+  return 'خبرة $years سنة $disclaimer';
+}
+
 /// Profile picture with placeholder fallback; a failed or missing picture
 /// never breaks the card. Signed URLs are resolved at display time and
 /// never persisted.
-class ProviderAvatar extends StatelessWidget {
+class ProviderAvatar extends StatefulWidget {
   const ProviderAvatar({
     required this.repository,
     required this.mediaAssetId,
@@ -38,7 +54,37 @@ class ProviderAvatar extends StatelessWidget {
   final double radius;
 
   @override
+  State<ProviderAvatar> createState() => _ProviderAvatarState();
+}
+
+class _ProviderAvatarState extends State<ProviderAvatar> {
+  Future<Uri?>? _urlFuture;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadIfNeeded();
+  }
+
+  @override
+  void didUpdateWidget(covariant ProviderAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaAssetId != widget.mediaAssetId ||
+        oldWidget.repository != widget.repository) {
+      _loadIfNeeded();
+    }
+  }
+
+  void _loadIfNeeded() {
+    final assetId = widget.mediaAssetId;
+    _urlFuture = assetId == null
+        ? null
+        : widget.repository.resolveProfilePictureUrl(assetId);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final radius = widget.radius;
     final placeholder = CircleAvatar(
       radius: radius,
       backgroundColor: AppColors.brandPrimary.withValues(alpha: 0.12),
@@ -48,9 +94,10 @@ class ProviderAvatar extends StatelessWidget {
         color: AppColors.brandPrimary,
       ),
     );
-    if (mediaAssetId == null) return placeholder;
+    final urlFuture = _urlFuture;
+    if (urlFuture == null) return placeholder;
     return FutureBuilder<Uri?>(
-      future: repository.resolveProfilePictureUrl(mediaAssetId),
+      future: urlFuture,
       builder: (context, snapshot) {
         final url = snapshot.data;
         if (url == null) return placeholder;
