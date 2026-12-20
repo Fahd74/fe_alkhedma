@@ -42,16 +42,16 @@ class AccountProfileService:
         if not fields:
             errors["body"] = ["min_properties"]
         if "fullName" in fields and (
-            not isinstance(fields["fullName"], str) or not 1 <= len(fields["fullName"]) <= 100
+            not isinstance(fields["fullName"], str) or not 1 <= len(fields["fullName"].strip()) <= 100
         ):
             errors["fullName"] = ["invalid_length"]
         if "phoneNumber" in fields:
             value = fields["phoneNumber"]
-            if value is not None and (not isinstance(value, str) or not 1 <= len(value) <= 32):
+            if value is not None and (not isinstance(value, str) or not 1 <= len(value.strip()) <= 32):
                 errors["phoneNumber"] = ["invalid_length"]
         if "profilePictureMediaAssetId" in fields:
             value = fields["profilePictureMediaAssetId"]
-            if value is not None and (not isinstance(value, str) or len(value) > 128):
+            if value is not None and (not isinstance(value, str) or not 1 <= len(value.strip()) <= 128):
                 errors["profilePictureMediaAssetId"] = ["invalid_length"]
         if errors:
             raise ProfileValidationError(errors)

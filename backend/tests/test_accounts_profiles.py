@@ -513,6 +513,25 @@ def test_protected_account_route_requires_bearer_token():
     assert response.get_json()["error"]["code"] == "UNAUTHENTICATED"
 
 
+def test_account_patch_rejects_whitespace_name_phone_and_empty_picture_id():
+    client = build_client(FakeFirestore(documents_for()))
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={
+            "fullName": "   ",
+            "phoneNumber": "   ",
+            "profilePictureMediaAssetId": "",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 422
+    fields = response.get_json()["error"]["details"]["fieldErrors"]
+    assert "fullName" in fields
+    assert "phoneNumber" in fields
+    assert "profilePictureMediaAssetId" in fields
+
+
 def test_profile_picture_transactional_validator_rejects_false_return():
     from flask import Flask
     from alkhedma_backend import _ProfilePictureMediaValidator
