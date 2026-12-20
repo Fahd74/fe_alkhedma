@@ -4,6 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/booking/application/booking_cubit.dart';
 import '../../features/booking/presentation/booking_history_screen.dart';
 import '../../features/booking/presentation/booking_request_screen.dart';
+import '../../features/booking/presentation/customer_active_bookings_screen.dart';
 import '../../features/booking/presentation/provider_booking_inbox_screen.dart';
 import '../../features/booking/presentation/provider_schedule_screen.dart';
 import '../di/injection_container.dart';
@@ -36,6 +37,7 @@ class AppRoutes {
   static const String customerReviewName = 'customer-review';
   static const String providerReplyName = 'provider-reply';
   static const String bookingHistory = '/bookings/history';
+  static const String customerActiveBookings = '/bookings/active';
   static const String providerBookingInbox = '/provider/bookings';
   static const String providerSchedule = '/provider/schedule';
   static const String bookingDetails = BookingDetailsRoute.pattern;
@@ -176,6 +178,17 @@ final GoRouter appRouter = GoRouter(
           ),
         );
       },
+    ),
+    GoRoute(
+      path: AppRoutes.customerActiveBookings,
+      name: 'customer-active-bookings',
+      builder: (context, state) => AuthenticatedAppRoute(
+        customerOnly: true,
+        child: BlocProvider<BookingCubit>(
+          create: (_) => sl<BookingCubit>(),
+          child: const CustomerActiveBookingsScreen(),
+        ),
+      ),
     ),
     GoRoute(
       path: AppRoutes.bookingHistory,

@@ -9,13 +9,18 @@ class BookingRemoteDataSource implements BookingRepository {
   final ApiClient _apiClient;
 
   @override
-  Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
+  Future<List<Booking>> getActiveBookings({String? cursor}) async {
     return _fetchBookingList(
       path: '/api/v1/bookings/me/active',
       queryParameters: {
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
     );
+  }
+
+  @override
+  Future<List<Booking>> getProviderBookingRequests({String? cursor}) {
+    return getActiveBookings(cursor: cursor);
   }
 
   @override
@@ -187,7 +192,8 @@ class BookingRemoteDataSource implements BookingRepository {
     List<String> mediaIds = const [],
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/clarifications/$clarificationId/response',
+      path:
+          '/api/v1/bookings/$bookingId/clarifications/$clarificationId/response',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {

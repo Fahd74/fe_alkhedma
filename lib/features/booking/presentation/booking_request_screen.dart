@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../../core/storage/encrypted_storage_service.dart';
@@ -425,7 +426,15 @@ class _BookingRequestScreenState extends State<BookingRequestScreen> {
       child: BlocConsumer<BookingRequestCubit, BookingRequestState>(
         listener: (context, state) {
           final result = state.result;
-          if (result != null) widget.onSubmitted?.call(result);
+          if (result == null) return;
+          final onSubmitted = widget.onSubmitted;
+          if (onSubmitted != null) {
+            onSubmitted(result);
+          } else if (GoRouter.maybeOf(context) case final router?) {
+            router.go('/bookings/active');
+          } else if (Navigator.of(context).canPop()) {
+            Navigator.of(context).pop(result);
+          }
         },
         builder: (context, state) => Scaffold(
           appBar: AppBar(title: const Text('طلب خدمة')),

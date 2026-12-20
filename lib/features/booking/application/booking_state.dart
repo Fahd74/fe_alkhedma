@@ -19,6 +19,7 @@ class BookingConflictSnapshot {
 class BookingState {
   final bool isLoading;
   final bool isSubmitting;
+  final List<Booking> activeBookings;
   final List<Booking> requests;
   final List<Booking> scheduleBookings;
   final List<Booking> historyBookings;
@@ -34,6 +35,7 @@ class BookingState {
     required this.selectedScheduleDate,
     this.isLoading = false,
     this.isSubmitting = false,
+    this.activeBookings = const [],
     this.requests = const [],
     this.scheduleBookings = const [],
     this.historyBookings = const [],
@@ -48,6 +50,7 @@ class BookingState {
   BookingState copyWith({
     bool? isLoading,
     bool? isSubmitting,
+    List<Booking>? activeBookings,
     List<Booking>? requests,
     List<Booking>? scheduleBookings,
     List<Booking>? historyBookings,
@@ -67,6 +70,7 @@ class BookingState {
     return BookingState(
       isLoading: isLoading ?? this.isLoading,
       isSubmitting: isSubmitting ?? this.isSubmitting,
+      activeBookings: activeBookings ?? this.activeBookings,
       requests: requests ?? this.requests,
       scheduleBookings: scheduleBookings ?? this.scheduleBookings,
       historyBookings: historyBookings ?? this.historyBookings,

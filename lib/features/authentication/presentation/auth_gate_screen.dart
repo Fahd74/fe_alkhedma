@@ -20,11 +20,13 @@ class AuthenticatedAppRoute extends StatefulWidget {
   const AuthenticatedAppRoute({
     required this.child,
     this.providerOnly = false,
+    this.customerOnly = false,
     super.key,
   });
 
   final Widget child;
   final bool providerOnly;
+  final bool customerOnly;
 
   @override
   State<AuthenticatedAppRoute> createState() => _AuthenticatedAppRouteState();
@@ -58,7 +60,11 @@ class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
       }
       final account = state.account;
       if (account == null) return const SignInScreen();
-      if (widget.providerOnly && !account.isProvider) {
+      if ((widget.providerOnly && !account.isProvider) ||
+          (widget.customerOnly && !account.isCustomer)) {
+        final message = widget.providerOnly
+            ? 'هذه الصفحة متاحة لمقدمي الخدمة فقط.'
+            : 'هذه الصفحة متاحة للعملاء فقط.';
         return Scaffold(
           appBar: AppBar(title: const Text('غير مسموح بالدخول')),
           body: Center(
@@ -67,7 +73,7 @@ class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'),
+                  Text(message),
                   const SizedBox(height: AppSpacing.lg),
                   AppButton(
                     label: 'العودة للرئيسية',
@@ -157,7 +163,43 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                 onPressed: () => context.push('/fcm-poc'),
                 leading: const Icon(Icons.notifications_active_outlined),
               ),
+              const SizedBox(height: AppSpacing.md),
+              if (state.account!.isCustomer) ...[
+                AppButton(
+                  expand: false,
+                  label: 'حجوزاتي النشطة',
+                  onPressed: () => context.push('/bookings/active'),
+                  leading: const Icon(Icons.bookmark_outline_rounded),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
+                  label: 'سجل الحجوزات',
+                  onPressed: () => context.push('/bookings/history'),
+                  leading: const Icon(Icons.history_rounded),
+                ),
+              ],
               if (state.account!.isProvider) ...[
+                AppButton(
+                  expand: false,
+                  label: 'طلبات الحجز الواردة',
+                  onPressed: () => context.push('/provider/bookings'),
+                  leading: const Icon(Icons.inbox_outlined),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
+                  label: 'جدول الحجوزات',
+                  onPressed: () => context.push('/provider/schedule'),
+                  leading: const Icon(Icons.calendar_month_outlined),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
+                  label: 'سجل الحجوزات',
+                  onPressed: () => context.push('/bookings/history'),
+                  leading: const Icon(Icons.history_rounded),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
                   expand: false,

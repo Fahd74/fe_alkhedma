@@ -54,7 +54,14 @@ void main() {
           if (request.uri.path.endsWith('/offers')) postedBody = body;
         }
         requests.add('${request.method} ${request.uri.path}');
-        if (request.uri.path.endsWith('/offers') && request.method == 'POST') {
+        if (request.uri.path.endsWith('/active') && request.method == 'GET') {
+          await _send(request, 200, {
+            'data': [booking],
+            'meta': {'requestId': 'req-active'},
+            'pagination': {'nextCursor': null, 'hasMore': false},
+          });
+        } else if (request.uri.path.endsWith('/offers') &&
+            request.method == 'POST') {
           postedKey = request.headers.value('Idempotency-Key');
           await _send(request, 201, {
             'data': {
@@ -148,6 +155,16 @@ void main() {
   });
 
   tearDown(() => server.close(force: true));
+
+  test('loads the authenticated active-booking list contract', () async {
+    final result = await source.getActiveBookings();
+
+    expect(result, hasLength(1));
+    expect(result.single.id, 'booking-1');
+    expect(result.single.counterpartDisplayName, 'أحمد علي');
+    expect(requests, contains('GET /api/v1/bookings/me/active'));
+    expect(requests, contains('POST /api/v1/bookings/party-display/batch'));
+  });
 
   test(
     'parses real booking and reply resources from the API envelopes',

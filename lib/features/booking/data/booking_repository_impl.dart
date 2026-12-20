@@ -1,4 +1,4 @@
-﻿import '../domain/booking_models.dart';
+import '../domain/booking_models.dart';
 import '../domain/booking_repository.dart';
 import 'booking_remote_data_source.dart';
 
@@ -6,6 +6,11 @@ class BookingRepositoryImpl implements BookingRepository {
   final BookingRemoteDataSource _remoteDataSource;
 
   BookingRepositoryImpl(this._remoteDataSource);
+
+  @override
+  Future<List<Booking>> getActiveBookings({String? cursor}) {
+    return _remoteDataSource.getActiveBookings(cursor: cursor);
+  }
 
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) {
@@ -192,4 +197,3 @@ class BookingRepositoryImpl implements BookingRepository {
     );
   }
 }
-
