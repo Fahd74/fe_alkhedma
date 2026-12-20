@@ -58,7 +58,7 @@ Environment: Windows, Flutter SDK from `C:\Users\EL-Hamd\flutter`, Android/Flutt
 
 ## Not verified / limitations
 
-- `BE-REV-01` is implemented on its dedicated branch but is not merged into the current `canonical/main` checkout. Live API authorization, Completed-state enforcement, transaction atomicity, RatingSummary updates and real duplicate handling require `BE-REV-01` plus `INT-REV-01` integration evidence.
+- At the time of the original 19 December entry, `BE-REV-01` had not yet been merged into that base. It is now present in `canonical/main` through merged PR #56, with the later OpenAPI response fix from PR #88. Live API authorization, Completed-state enforcement, transaction atomicity, RatingSummary updates and real duplicate handling still require current integration evidence.
 - Booking History/Provider Details production callers are not added here; their cross-feature wiring belongs to `INT-REV-01` and the completed Booking flow. The form routes expose typed arguments and dismissal behavior for that integration.
 - Android/device and live Firebase verification were not required for this UI task and were not run.
 - The full-suite failure is pre-existing and outside FL-REV-01: `test/features/booking/booking_request_screen_test.dart:30` expected `إرسال طلب الحجز`, but the current Booking screen rendered no matching button. No Reviews test failed.
@@ -77,4 +77,16 @@ Base: `origin/main` at `8878f80` (`chore(FL-BOOK-01): remove unused Dio dependen
 | Scoped analysis | `flutter analyze --no-pub lib/core/router/app_router.dart lib/core/di/injection_container.dart lib/features/reviews test/features/reviews` | **No errors**; 7 info-level Flutter Material deprecation / initializing-formal notices under Flutter 3.50.3. Command exits 1 because info-level findings are enabled. |
 | Effective PR whitespace check | `git diff origin/main...HEAD --check` | Clean before this evidence update; the added evidence contains no code changes. |
 
-The live Reviews API and Android/device checks remain Not Run. `BE-REV-01` is still not merged into this base, so this UI PR does not claim live authorization, Backend Completed-state enforcement, transaction atomicity, RatingSummary updates, or real duplicate handling as verified. `INT-REV-01` remains responsible for Booking History and Provider Details caller wiring.
+The live Reviews API and Android/device checks remain Not Run. Although `BE-REV-01` is now merged into the current canonical history, this UI PR does not claim live authorization, Backend Completed-state enforcement, transaction atomicity, RatingSummary updates, or real duplicate handling as verified without current integration evidence. `INT-REV-01` remains responsible for Booking History and Provider Details caller wiring.
+
+## Backend Reviews evidence recheck — 20 Dec 2026
+
+`BE-REV-01` is present in the current `canonical/main` history. The merged PR #56 records the following Backend checks:
+
+| Check | Recorded command/environment | Result |
+|---|---|---|
+| Reviews API contract tests | `.venv\\Scripts\\python.exe -m pytest -q tests/test_reviews_api.py` on the BE-REV-01 branch | **5 passed** |
+| Backend full suite | `.venv\\Scripts\\python.exe -m pytest -q` on the BE-REV-01 branch | **237 passed, 16 skipped, 9 warnings, 8 subtests passed** |
+| Firestore Reviews Emulator tests | Emulator environment from PR #56 | **Not Run**; loopback startup was blocked by the workspace restriction and the elevated retry was unavailable because of disk space |
+
+These are existing merged-PR results, not a fresh run on this host. A fresh local rerun was attempted from this clean worktree but is **Blocked** because no Python interpreter or `pytest` executable is available on `PATH`, and no project virtual environment is present. No new test result is claimed from that attempt. The Emulator transaction, rollback, and concurrent-duplicate scenarios therefore remain **Not Verified**. `INT-REV-01` remains responsible for Booking History and Provider Details caller wiring.
