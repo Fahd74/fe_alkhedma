@@ -45,7 +45,7 @@
 | `BE-CHAT-01` | Backend Capability | Chat message send and authorized realtime read path | Ramez | M | 2026-12-16 | BE-BOOK-02, SH-SEC-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
 | `BE-REV-01` | Backend Capability | Reviews and Provider replies APIs | Fares | M | 2026-12-17 | BE-BOOK-03, SH-API-01 | Not Started | 3 |
 | `BE-NOTIF-01` | Backend Capability | Device registration and business-event push delivery | Ramez | M | 2026-12-16 | BE-AUTH-01, POC-FCM-01, SH-API-01 | Implemented — Not Verified / Owner Acceptance Pending | 3 |
-| `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Not Started | 3 |
+| `BE-MEDIA-01` | Backend Capability | Shared Media signed-URL and metadata lifecycle | Amir | M | 2026-12-17 | SH-BE-01, SH-API-01, POC-MEDIA-01 | Implemented — Not Verified | 3 |
 | `FL-AUTH-01` | Flutter Capability | Authentication, onboarding and OTP screens | Bilal | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-AUTH-01 | Not Started | 3 |
 | `FL-PROV-01` | Flutter Capability | Provider setup and profile management UI | Alaa | M | 2026-12-15 | SH-FL-01, SH-API-02, SH-DS-01, BE-PROV-01 | Not Started | 3 |
 | `FL-DISC-01` | Flutter Capability | Discovery, search, filters and Provider Details UI | Doaa | M | 2026-12-17 | SH-FL-01, SH-API-02, SH-DS-01, BE-DISC-01 | Not Started | 3 |
@@ -689,6 +689,7 @@ High: Codex can run adapter/unit tests; live delivery is verified in PoC.
 **Planning target date:** 2026-12-17  
 **Dependencies:** SH-BE-01, SH-API-01, POC-MEDIA-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — shared media signed-URL/metadata lifecycle is implemented; PR #111 requires a clarification asset to be attached to a clarification request/response before the counterpart can download it (draft uploads stay owner-only). Live Flask→Supabase upload/download proof remains Not Verified, and clarification E2E additionally needs PR #113 (BE-BOOK-01 clarification `purpose=`). Evidence: [BE-MEDIA-01 clarification draft privacy, 20 Dec 2026](../evidence/media/BE-MEDIA-01-clarification-draft-privacy-2026-12-20.md).  
 **Start gate:** After storage PoC and API contract
 
 **Deliverable**
