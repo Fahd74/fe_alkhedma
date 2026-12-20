@@ -50,3 +50,21 @@ def test_text_only_booking_does_not_require_shared_media():
     repository = repository_with_validator(None)
 
     repository._validate_booking_media(object(), [], "customer-1")
+
+
+@pytest.mark.parametrize(
+    "purpose",
+    ["bookingClarificationRequest", "bookingClarificationResponse"],
+)
+def test_clarification_media_validation_passes_keyword_only_purpose(purpose):
+    transaction = object()
+    calls = []
+
+    def validator(tx, media_asset_id, owner_account_id, *, purpose):
+        calls.append((tx, media_asset_id, owner_account_id, purpose))
+        return True
+
+    repository = repository_with_validator(validator)
+    repository._validate_clarification_media(transaction, ["media-9"], "user-1", purpose=purpose)
+
+    assert calls == [(transaction, "media-9", "user-1", purpose)]

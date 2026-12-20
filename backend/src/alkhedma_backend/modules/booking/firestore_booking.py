@@ -487,7 +487,9 @@ class FirestoreBookingRepository:
             if open_requests:
                 raise BookingConflict("STATE_CONFLICT")
             media_ids = payload.get("mediaAssetIds", [])
-            self._validate_clarification_media(tx, media_ids, account_id)
+            self._validate_clarification_media(
+                tx, media_ids, account_id, purpose="bookingClarificationRequest"
+            )
             clarification_ref = booking_ref.collection("clarificationRequests").document()
             clarification = {
                 "status": "Open",
@@ -514,7 +516,9 @@ class FirestoreBookingRepository:
             if clarification.get("status") != "Open":
                 raise BookingConflict("STATE_CONFLICT")
             media_ids = payload.get("mediaAssetIds", [])
-            self._validate_clarification_media(tx, media_ids, account_id)
+            self._validate_clarification_media(
+                tx, media_ids, account_id, purpose="bookingClarificationResponse"
+            )
             transition_to = "Pending"
             changes["status"] = transition_to
 
@@ -618,13 +622,15 @@ class FirestoreBookingRepository:
             ),
         }
 
-    def _validate_clarification_media(self, tx, media_ids: list[str], account_id: str) -> None:
+    def _validate_clarification_media(
+        self, tx, media_ids: list[str], account_id: str, *, purpose: str
+    ) -> None:
         if not media_ids:
             return
         if self._media_validator is None:
             raise BookingDependenciesUnavailable("Booking media validation is unavailable")
         for media_id in media_ids:
-            if not self._media_validator(tx, media_id, account_id):
+            if not self._media_validator(tx, media_id, account_id, purpose=purpose):
                 raise BookingValidationError({"mediaAssetIds": ["ineligible_asset"]})
 
     def negotiate(self, *, firebase_uid: str, principal: dict, operation: str, booking_id: str,
