@@ -1,9 +1,28 @@
 """FCM adapter: minimal data payload and safe provider-failure classification."""
 
+import pytest
 from firebase_admin import messaging
 
 from alkhedma_backend import infrastructure
 from alkhedma_backend.infrastructure.fcm import FcmPushSender
+from alkhedma_backend.modules.notifications.events import APPROVED_EVENT_TYPES
+
+# Exact generic Arabic body per approved event type. Parametrising from
+# APPROVED_EVENT_TYPES means a newly approved event type fails here until it
+# gets its own body, instead of silently falling back to the default text.
+EXPECTED_BODIES = {
+    "bookingRequested": "لديك طلب حجز جديد.",
+    "offerSubmitted": "تم إرسال عرض سعر جديد.",
+    "offerResponded": "تم الرد على عرض السعر.",
+    "clarificationRequested": "تم طلب توضيح بخصوص حجز.",
+    "clarificationResponded": "تم الرد على طلب التوضيح.",
+    "appointmentProposed": "تم اقتراح موعد جديد.",
+    "appointmentResponded": "تم الرد على الموعد المقترح.",
+    "bookingAccepted": "تم قبول الحجز.",
+    "bookingRejected": "تم رفض الحجز.",
+    "bookingCancelled": "تم إلغاء الحجز.",
+    "bookingExecutionStatusChanged": "تم تحديث حالة تنفيذ الحجز.",
+}
 
 PAYLOAD = {"eventType": "bookingRequested", "bookingId": "booking-1", "notificationId": "notification-1"}
 
@@ -33,6 +52,44 @@ def test_successful_send_returns_provider_message_id(monkeypatch):
     assert "booking-1" not in message.notification.body
     assert "notification-1" not in message.notification.body
     assert message.android.priority == "high"
+
+
+@pytest.mark.parametrize("event_type", sorted(APPROVED_EVENT_TYPES))
+def test_every_approved_event_type_gets_its_generic_arabic_notification(monkeypatch, event_type):
+    sent_messages = []
+
+    def send(message, app=None):
+        sent_messages.append(message)
+        return "projects/alkhedma-test/messages/3"
+
+    payload = {
+        "eventType": event_type,
+        "bookingId": "booking-secret",
+        "notificationId": "notification-secret",
+    }
+    result = _sender(monkeypatch, send).send("device-token", payload)
+
+    assert result.sent is True
+    message = sent_messages[0]
+    # The data payload shape is unchanged for the Flutter tap router.
+    assert message.data == payload
+    assert message.notification is not None
+    assert message.notification.title == "تحديث الحجز"
+    assert message.notification.body == EXPECTED_BODIES[event_type]
+    assert "booking-secret" not in message.notification.body
+    assert "notification-secret" not in message.notification.body
+    # Android: high priority on the shared booking-updates channel (also the
+    # manifest default channel), default sound, no private text.
+    assert message.android.priority == "high"
+    assert message.android.notification is not None
+    assert message.android.notification.channel_id == "booking_updates"
+    assert message.android.notification.default_sound is True
+    # iOS: alert push at immediate priority with the default sound; FCM fills
+    # the aps alert from the top-level notification above.
+    assert message.apns is not None
+    assert message.apns.headers == {"apns-priority": "10", "apns-push-type": "alert"}
+    assert message.apns.payload.aps.sound == "default"
+    assert message.apns.payload.aps.badge is None
 
 
 def test_unknown_event_type_falls_back_to_generic_arabic_notification(monkeypatch):
