@@ -314,6 +314,42 @@ void main() {
     },
   );
 
+  test(
+    'fresh full cached page after restart recovers pagination online',
+    () async {
+      final now = DateTime.utc(2026, 12, 20, 6);
+      final remote = FakeDiscoveryRepository(
+        searchPages: [
+          DiscoverySearchPage(
+            items: [testCard()],
+            nextCursor: 'cursor-2',
+            hasMore: true,
+          ),
+          DiscoverySearchPage(
+            items: [testCard()],
+            nextCursor: 'cursor-2',
+            hasMore: true,
+          ),
+        ],
+      );
+      final first = await buildRepository(
+        remote,
+        now: now,
+      ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+      expect(first.hasMore, isTrue);
+
+      // New repository instance = app restart: session paging metadata is
+      // gone but the cached page is still fresh within the TTL.
+      final restarted = await buildRepository(
+        remote,
+        now: now.add(const Duration(minutes: 5)),
+      ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+      expect(restarted.hasMore, isTrue);
+      expect(restarted.nextCursor, 'cursor-2');
+      expect(remote.searchCalls, hasLength(2));
+    },
+  );
+
   test('empty reviews list is cached and reused within TTL', () async {
     final now = DateTime.utc(2026, 12, 20, 6);
     final remote = FakeDiscoveryRepository(

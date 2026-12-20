@@ -1051,6 +1051,8 @@ High: Codex can run API/UI integration tests; image upload needs live Storage te
 
 ### `INT-DISC-01` — Discovery API and Flutter integration
 
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — guarded representative seed (dry-run default, non-production guard, cleanup), Flask-route integration tests over seeded data (AND filters incl. any-word Arabic name, rating sort with unreviewed last, price sort, 3-page cursor pagination without duplicates, details journey), and INT gap fixes (fresh-cache restart pagination recovery, stuck `isLoadingMore`, manual governorate overwrite, Android INTERNET/cleartext-debug) are implemented (on Monir's behalf with Team Leader approval; local LAN backend first, Amir redeploy later). Agent-executed evidence: backend 398 passed/47 skipped, Flutter 256 passed, analyze 0 errors/0 warnings. Live Firestore/device journey and PythonAnywhere redeploy remain Not Verified. Evidence: [INT-DISC-01, 20 Dec 2026](../evidence/discovery/INT-DISC-01-2026-12-20.md).
+
 **Workstream:** Integration  
 **Human Owner:** Monir  
 **Size / Complexity:** S / 2 points  

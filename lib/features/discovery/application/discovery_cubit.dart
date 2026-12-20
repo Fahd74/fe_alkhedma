@@ -109,6 +109,9 @@ class DiscoveryCubit extends Cubit<DiscoveryState> {
       governorateId = null;
     }
     if (isClosed) return;
+    // A manual selection made while the default address was loading wins;
+    // selectGovernorate already started its own search.
+    if (state.governorateId != null) return;
     if (governorateId == null || governorateId.isEmpty) {
       emit(state.copyWith(status: DiscoveryStatus.needsGovernorate));
       return;
@@ -159,6 +162,10 @@ class DiscoveryCubit extends Cubit<DiscoveryState> {
         clearLoadMoreError: true,
         clearCursor: true,
         hasMore: false,
+        // A new search supersedes any in-flight loadMore; without this the
+        // flag stayed true forever because loadMore's generation guard
+        // returns before clearing it.
+        isLoadingMore: false,
       ),
     );
     try {

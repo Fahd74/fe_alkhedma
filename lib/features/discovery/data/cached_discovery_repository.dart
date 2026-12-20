@@ -129,6 +129,33 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoverySearchPage(items: [], hasMore: false);
       }
       final paging = _resolveSearchPaging(scopeKey, result);
+      if (!result.fromNetwork &&
+          !result.isStale &&
+          !paging.hasMore &&
+          paging.nextCursor == null &&
+          items.length >= limit) {
+        // Fresh cached full page after an app restart: the cursor is
+        // session-only and unknown, so pagination would silently stop
+        // online within the TTL. Refetch the first page to recover it;
+        // on failure keep serving the cached page.
+        try {
+          final remotePage = await _remote.searchProviders(
+            governorateId: governorateId,
+            serviceCategoryId: serviceCategoryId,
+            name: name,
+            sortBy: sortBy,
+            limit: limit,
+          );
+          _searchPaging[scopeKey] = (
+            nextCursor: remotePage.nextCursor,
+            hasMore: remotePage.hasMore,
+            fetchedAt: DateTime.now().toUtc(),
+          );
+          return remotePage;
+        } catch (_) {
+          // Fall through to the cached page below.
+        }
+      }
       return DiscoverySearchPage(
         items: items,
         nextCursor: paging.nextCursor,
@@ -295,6 +322,28 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoveryReviewsPage(items: [], hasMore: false);
       }
       final paging = _resolveReviewsPaging(scopeKey, result);
+      if (!result.fromNetwork &&
+          !result.isStale &&
+          !paging.hasMore &&
+          paging.nextCursor == null &&
+          items.length >= limit) {
+        // Same restart recovery as search: a full fresh cached reviews
+        // page must not silently lose online pagination.
+        try {
+          final remotePage = await _remote.listProviderReviews(
+            providerId: providerId,
+            limit: limit,
+          );
+          _reviewsPaging[scopeKey] = (
+            nextCursor: remotePage.nextCursor,
+            hasMore: remotePage.hasMore,
+            fetchedAt: DateTime.now().toUtc(),
+          );
+          return remotePage;
+        } catch (_) {
+          // Fall through to the cached page below.
+        }
+      }
       return DiscoveryReviewsPage(
         items: items,
         nextCursor: paging.nextCursor,
