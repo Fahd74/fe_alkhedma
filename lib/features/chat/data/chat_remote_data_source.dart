@@ -46,19 +46,22 @@ class ApiChatMessageRemoteDataSource implements ChatMessageRemoteDataSource {
     }
     final rawItems = response['data'] as List<dynamic>;
     final messages = rawItems
-        .map(
-          (item) => ChatMessage.fromJson(
-            Map<String, dynamic>.from(item as Map),
-          ),
-        )
+        .map((item) => ChatMessage.fromJson(_stringKeyedMap(item)))
         .toList(growable: false);
-    final pagination = response['pagination'] is Map
-        ? Map<String, dynamic>.from(response['pagination'] as Map)
-        : const <String, dynamic>{};
+    final pagination = _stringKeyedMap(response['pagination']);
+    final hasMore = pagination['hasMore'];
+    final nextCursor = pagination['nextCursor'];
+    if (hasMore is! bool ||
+        (nextCursor != null && (nextCursor is! String || nextCursor.isEmpty)) ||
+        (hasMore && nextCursor == null)) {
+      // hasMore without a usable cursor would make pagination loop or
+      // stall; surface it as a malformed page instead.
+      throw const FormatException('Chat history pagination is invalid.');
+    }
     return ChatMessagePage(
       messages: messages,
-      nextCursor: pagination['nextCursor'] as String?,
-      hasMore: pagination['hasMore'] == true,
+      nextCursor: hasMore ? nextCursor as String : null,
+      hasMore: hasMore,
     );
   }
 
@@ -83,8 +86,23 @@ class ApiChatMessageRemoteDataSource implements ChatMessageRemoteDataSource {
     if (response is! Map || response['data'] is! Map) {
       throw const FormatException('Chat send response is invalid.');
     }
-    return ChatMessage.fromJson(
-      Map<String, dynamic>.from(response['data'] as Map),
-    );
+    return ChatMessage.fromJson(_stringKeyedMap(response['data']));
   }
+}
+
+/// Converts a decoded JSON object to a string-keyed map, rejecting any
+/// other shape with a [FormatException] instead of a cast [TypeError].
+Map<String, dynamic> _stringKeyedMap(Object? value) {
+  if (value is! Map) {
+    throw const FormatException('Chat response payload is invalid.');
+  }
+  final result = <String, dynamic>{};
+  for (final entry in value.entries) {
+    final key = entry.key;
+    if (key is! String) {
+      throw const FormatException('Chat response payload is invalid.');
+    }
+    result[key] = entry.value;
+  }
+  return result;
 }

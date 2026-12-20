@@ -19,8 +19,11 @@ class ChatState {
     this.isReadOnly = false,
     this.isAvailable = true,
     this.isOffline = false,
+    this.hasMoreOlder = false,
+    this.isLoadingOlder = false,
     this.errorMessage,
     this.validationMessage,
+    this.loadOlderError,
   });
 
   final List<ChatMessage> messages;
@@ -31,8 +34,11 @@ class ChatState {
   final bool isReadOnly;
   final bool isAvailable;
   final bool isOffline;
+  final bool hasMoreOlder;
+  final bool isLoadingOlder;
   final String? errorMessage;
   final String? validationMessage;
+  final String? loadOlderError;
 
   ChatState copyWith({
     BookingStatus? bookingStatus,
@@ -43,10 +49,14 @@ class ChatState {
     bool? isReadOnly,
     bool? isAvailable,
     bool? isOffline,
+    bool? hasMoreOlder,
+    bool? isLoadingOlder,
     String? errorMessage,
     bool clearError = false,
     String? validationMessage,
     bool clearValidation = false,
+    String? loadOlderError,
+    bool clearLoadOlderError = false,
   }) => ChatState(
     bookingStatus: bookingStatus ?? this.bookingStatus,
     messages: messages ?? this.messages,
@@ -56,10 +66,15 @@ class ChatState {
     isReadOnly: isReadOnly ?? this.isReadOnly,
     isAvailable: isAvailable ?? this.isAvailable,
     isOffline: isOffline ?? this.isOffline,
+    hasMoreOlder: hasMoreOlder ?? this.hasMoreOlder,
+    isLoadingOlder: isLoadingOlder ?? this.isLoadingOlder,
     errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     validationMessage: clearValidation
         ? null
         : validationMessage ?? this.validationMessage,
+    loadOlderError: clearLoadOlderError
+        ? null
+        : loadOlderError ?? this.loadOlderError,
   );
 }
 
@@ -90,6 +105,24 @@ class ChatCubit extends Cubit<ChatState> {
   ChatDraft? _draft;
   bool _started = false;
 
+  /// Realtime window size; matches the bounded Firestore listener and the
+  /// first REST page used to seed the opaque pagination cursor.
+  static const int pageSize = 20;
+
+  /// Every message seen this session, keyed by messageId. The realtime
+  /// listener only carries the latest [pageSize]; older pages merge into
+  /// this map so they survive later listener batches. Entries are never
+  /// removed within a session except on offline/retry/unreadable resets.
+  final Map<String, ChatMessage> _messagesById = {};
+  String? _olderCursor;
+  bool _cursorSeeded = false;
+  bool _olderExhausted = false;
+
+  /// Bumped whenever pagination state is reset (offline, retry, becoming
+  /// unreadable, close) so a fetch that was in flight is discarded instead
+  /// of resurrecting cleared history.
+  int _generation = 0;
+
   static bool _isReadableStatus(BookingStatus status) =>
       status.isScheduled ||
       status == BookingStatus.completed ||
@@ -103,6 +136,9 @@ class ChatCubit extends Cubit<ChatState> {
           isLoading: false,
           isAvailable: false,
           isReadOnly: true,
+          hasMoreOlder: false,
+          isLoadingOlder: false,
+          clearLoadOlderError: true,
           errorMessage: 'المحادثة متاحة بعد قبول الحجز فقط.',
         ),
       );
@@ -140,9 +176,11 @@ class ChatCubit extends Cubit<ChatState> {
     if (isClosed || status == _bookingStatus) return;
     _bookingStatus = status;
     if (!_isReadableStatus(status)) {
+      _resetPagination();
       await _messageSubscription?.cancel();
       _messageSubscription = null;
       _started = false;
+      if (isClosed) return;
       emit(
         state.copyWith(
           messages: const [],
@@ -151,6 +189,9 @@ class ChatCubit extends Cubit<ChatState> {
           isReadOnly: true,
           isAvailable: false,
           isOffline: false,
+          hasMoreOlder: false,
+          isLoadingOlder: false,
+          clearLoadOlderError: true,
           errorMessage: 'المحادثة متاحة بعد قبول الحجز فقط.',
         ),
       );
@@ -172,11 +213,122 @@ class ChatCubit extends Cubit<ChatState> {
 
   Future<void> retry() async {
     if (isClosed || !_isReadableStatus(_bookingStatus)) return;
+    _resetPagination();
     await _messageSubscription?.cancel();
     _messageSubscription = null;
     _started = false;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        messages: const [],
+        isLoading: true,
+        isOffline: false,
+        hasMoreOlder: false,
+        isLoadingOlder: false,
+        clearError: true,
+        clearLoadOlderError: true,
+      ),
+    );
     await start();
+  }
+
+  /// Loads the next page of messages older than the realtime window.
+  ///
+  /// The backend cursor is opaque and signed, so the first call seeds it
+  /// from the first REST page (same size as the listener window, messages
+  /// discarded because the listener already shows them) and then fetches
+  /// the page after it. Later calls reuse the stored cursor. A failure
+  /// keeps the displayed messages and the cursor, so calling again retries
+  /// exactly the failed step; there is no automatic retry.
+  Future<void> loadOlderMessages() async {
+    if (isClosed ||
+        !_isReadableStatus(_bookingStatus) ||
+        !state.isAvailable ||
+        state.isOffline ||
+        state.isLoadingOlder ||
+        _olderExhausted ||
+        !state.hasMoreOlder) {
+      return;
+    }
+    final generation = _generation;
+    emit(state.copyWith(isLoadingOlder: true, clearLoadOlderError: true));
+    try {
+      if (!_cursorSeeded) {
+        final seed = await _repository.fetchMessagesPage(
+          bookingId: _bookingId,
+          limit: pageSize,
+        );
+        if (!_isCurrent(generation)) return;
+        _validatePage(seed);
+        _cursorSeeded = true;
+        if (!seed.hasMore) {
+          _olderExhausted = true;
+          _olderCursor = null;
+          emit(state.copyWith(isLoadingOlder: false, hasMoreOlder: false));
+          return;
+        }
+        _olderCursor = seed.nextCursor;
+      }
+      final page = await _repository.fetchMessagesPage(
+        bookingId: _bookingId,
+        limit: pageSize,
+        cursor: _olderCursor,
+      );
+      if (!_isCurrent(generation)) return;
+      _validatePage(page);
+      for (final message in page.messages) {
+        _messagesById[message.messageId] = message;
+      }
+      _olderExhausted = !page.hasMore;
+      _olderCursor = page.hasMore ? page.nextCursor : null;
+      emit(
+        state.copyWith(
+          messages: _sortedMessages(),
+          isLoadingOlder: false,
+          hasMoreOlder: page.hasMore,
+          clearLoadOlderError: true,
+        ),
+      );
+    } catch (_) {
+      if (!_isCurrent(generation)) return;
+      emit(
+        state.copyWith(
+          isLoadingOlder: false,
+          loadOlderError: 'تعذر تحميل الرسائل الأقدم.',
+        ),
+      );
+    }
+  }
+
+  bool _isCurrent(int generation) => !isClosed && generation == _generation;
+
+  /// A page claiming more history must carry a usable cursor and at least
+  /// one message; anything else would loop or stall pagination, so it is
+  /// treated as a load failure and the cursor is left untouched.
+  void _validatePage(ChatMessagePage page) {
+    if (!page.hasMore) return;
+    if (page.messages.isEmpty ||
+        page.nextCursor == null ||
+        page.nextCursor!.isEmpty) {
+      throw const FormatException('Chat history page is invalid.');
+    }
+  }
+
+  void _resetPagination() {
+    _generation++;
+    _messagesById.clear();
+    _olderCursor = null;
+    _cursorSeeded = false;
+    _olderExhausted = false;
+  }
+
+  List<ChatMessage> _sortedMessages() {
+    final messages = _messagesById.values.toList()
+      ..sort((a, b) {
+        final byTime = b.createdAt.compareTo(a.createdAt);
+        return byTime != 0 ? byTime : b.messageId.compareTo(a.messageId);
+      });
+    return List.unmodifiable(messages);
   }
 
   Future<void> updateDraft(String text) async {
@@ -299,11 +451,43 @@ class ChatCubit extends Cubit<ChatState> {
         .listen(
           (batch) {
             if (isClosed) return;
+            if (batch.isFromCache) {
+              // No approved offline history: drop everything, including
+              // any older pages and the cursor, and discard in-flight
+              // fetches. Reconnecting re-seeds pagination from scratch.
+              _resetPagination();
+              emit(
+                state.copyWith(
+                  messages: const [],
+                  isLoading: false,
+                  isOffline: true,
+                  hasMoreOlder: false,
+                  isLoadingOlder: false,
+                  clearError: true,
+                  clearLoadOlderError: true,
+                ),
+              );
+              return;
+            }
+            for (final message in batch.messages) {
+              _messagesById[message.messageId] = message;
+            }
             emit(
               state.copyWith(
-                messages: batch.isFromCache ? const [] : batch.messages,
+                messages: _sortedMessages(),
                 isLoading: false,
-                isOffline: batch.isFromCache,
+                isOffline: false,
+                // Before pagination starts, a full realtime window is the
+                // only signal that older messages may exist; afterwards
+                // the API cursor state governs.
+                hasMoreOlder: _cursorSeeded || _olderExhausted
+                    ? state.hasMoreOlder
+                    : batch.messages.length >= pageSize,
+                // A window that shrank below a full page before seeding
+                // means no older history remains; drop any stale
+                // load-older error so its retry cannot dead-end.
+                clearLoadOlderError:
+                    !_cursorSeeded && batch.messages.length < pageSize,
                 clearError: true,
               ),
             );
@@ -341,6 +525,7 @@ class ChatCubit extends Cubit<ChatState> {
 
   @override
   Future<void> close() async {
+    _generation++;
     await _messageSubscription?.cancel();
     return super.close();
   }

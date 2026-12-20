@@ -117,6 +117,619 @@ void main() {
       await cubit.close();
       await repository.close();
     });
+    group('loadOlderMessages', () {
+      test('seeds cursor from first API page, merges older page deduped and '
+          'sorted, second load reuses cursor without re-seeding', () async {
+        final repository = _FakeChatRepository();
+        repository.pageHandler = (limit, cursor) async => switch (cursor) {
+          null => ChatMessagePage(
+            messages: _desc(25, 6),
+            nextCursor: 'c1',
+            hasMore: true,
+          ),
+          'c1' => ChatMessagePage(
+            messages: _desc(6, 2),
+            nextCursor: 'c2',
+            hasMore: true,
+          ),
+          _ => ChatMessagePage(
+            messages: [_msg(1)],
+            nextCursor: null,
+            hasMore: false,
+          ),
+        };
+        final cubit = await _startedWithLatest20(repository);
+        expect(cubit.state.hasMoreOlder, isTrue);
+        expect(cubit.state.messages, hasLength(20));
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.map((c) => c.cursor), [null, 'c1']);
+        expect(repository.fetchCalls.map((c) => c.limit), [20, 20]);
+        expect(cubit.state.messages, hasLength(24));
+        expect(cubit.state.messages.first.messageId, 'm25');
+        expect(cubit.state.messages.last.messageId, 'm02');
+        expect(cubit.state.hasMoreOlder, isTrue);
+        expect(cubit.state.isLoadingOlder, isFalse);
+        expect(cubit.state.loadOlderError, isNull);
+        final ids = cubit.state.messages.map((m) => m.messageId).toList();
+        expect(ids.toSet(), hasLength(ids.length));
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.map((c) => c.cursor), [null, 'c1', 'c2']);
+        expect(cubit.state.messages, hasLength(25));
+        expect(cubit.state.messages.last.messageId, 'm01');
+        expect(cubit.state.hasMoreOlder, isFalse);
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls, hasLength(3));
+
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('exactly 20 messages: seed hasMore false ends pagination', () async {
+        final repository = _FakeChatRepository();
+        repository.pageHandler = (limit, cursor) async => ChatMessagePage(
+          messages: _desc(25, 6),
+          nextCursor: null,
+          hasMore: false,
+        );
+        final cubit = await _startedWithLatest20(repository);
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls, hasLength(1));
+        expect(cubit.state.hasMoreOlder, isFalse);
+        expect(cubit.state.messages, hasLength(20));
+        expect(cubit.state.loadOlderError, isNull);
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls, hasLength(1));
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('fewer than 20 messages never fetches older', () async {
+        final repository = _FakeChatRepository();
+        final cubit = _createCubit(repository);
+        await cubit.start();
+        repository.messageEvents.add(
+          ChatMessageBatch(messages: _desc(5, 1), isFromCache: false),
+        );
+        await _flushEvents();
+        expect(cubit.state.hasMoreOlder, isFalse);
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls, isEmpty);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('concurrent calls run a single seed+page chain', () async {
+        final repository = _FakeChatRepository();
+        final seed = Completer<ChatMessagePage>();
+        repository.pageHandler = (limit, cursor) => cursor == null
+            ? seed.future
+            : Future.value(
+                ChatMessagePage(
+                  messages: _desc(5, 1),
+                  nextCursor: null,
+                  hasMore: false,
+                ),
+              );
+        final cubit = await _startedWithLatest20(repository);
+
+        final first = cubit.loadOlderMessages();
+        final second = cubit.loadOlderMessages();
+        expect(repository.fetchCalls, hasLength(1));
+        expect(cubit.state.isLoadingOlder, isTrue);
+
+        seed.complete(
+          ChatMessagePage(
+            messages: _desc(25, 6),
+            nextCursor: 'c1',
+            hasMore: true,
+          ),
+        );
+        await Future.wait([first, second]);
+        expect(repository.fetchCalls, hasLength(2));
+        expect(cubit.state.messages, hasLength(25));
+        expect(cubit.state.isLoadingOlder, isFalse);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('seed failure keeps messages and retry re-seeds', () async {
+        final repository = _FakeChatRepository();
+        var seedAttempts = 0;
+        repository.pageHandler = (limit, cursor) async {
+          if (cursor == null) {
+            seedAttempts++;
+            if (seedAttempts == 1) throw StateError('network');
+            return ChatMessagePage(
+              messages: _desc(25, 6),
+              nextCursor: 'c1',
+              hasMore: true,
+            );
+          }
+          return ChatMessagePage(
+            messages: _desc(5, 1),
+            nextCursor: null,
+            hasMore: false,
+          );
+        };
+        final cubit = await _startedWithLatest20(repository);
+
+        await cubit.loadOlderMessages();
+        expect(cubit.state.loadOlderError, isNotNull);
+        expect(cubit.state.isLoadingOlder, isFalse);
+        expect(cubit.state.hasMoreOlder, isTrue);
+        expect(cubit.state.messages, hasLength(20));
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.map((c) => c.cursor), [null, null, 'c1']);
+        expect(cubit.state.messages, hasLength(25));
+        expect(cubit.state.loadOlderError, isNull);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test(
+        'page failure keeps cursor and retry reuses it without re-seed',
+        () async {
+          final repository = _FakeChatRepository();
+          var pageAttempts = 0;
+          repository.pageHandler = (limit, cursor) async {
+            if (cursor == null) {
+              return ChatMessagePage(
+                messages: _desc(25, 6),
+                nextCursor: 'c1',
+                hasMore: true,
+              );
+            }
+            pageAttempts++;
+            if (pageAttempts == 1) throw StateError('network');
+            return ChatMessagePage(
+              messages: _desc(5, 1),
+              nextCursor: null,
+              hasMore: false,
+            );
+          };
+          final cubit = await _startedWithLatest20(repository);
+
+          await cubit.loadOlderMessages();
+          expect(cubit.state.loadOlderError, isNotNull);
+          expect(cubit.state.messages, hasLength(20));
+          expect(cubit.state.hasMoreOlder, isTrue);
+
+          await cubit.loadOlderMessages();
+          expect(repository.fetchCalls.map((c) => c.cursor), [
+            null,
+            'c1',
+            'c1',
+          ]);
+          expect(cubit.state.messages, hasLength(25));
+          expect(cubit.state.loadOlderError, isNull);
+          await cubit.close();
+          await repository.close();
+        },
+      );
+
+      test('malformed pages error without advancing the cursor', () async {
+        final repository = _FakeChatRepository();
+        var pageAttempts = 0;
+        repository.pageHandler = (limit, cursor) async {
+          if (cursor == null) {
+            return ChatMessagePage(
+              messages: _desc(25, 6),
+              nextCursor: 'c1',
+              hasMore: true,
+            );
+          }
+          pageAttempts++;
+          return switch (pageAttempts) {
+            1 => const ChatMessagePage(
+              messages: [],
+              nextCursor: 'cX',
+              hasMore: true,
+            ),
+            2 => ChatMessagePage(
+              messages: _desc(5, 1),
+              nextCursor: null,
+              hasMore: true,
+            ),
+            _ => ChatMessagePage(
+              messages: _desc(5, 1),
+              nextCursor: null,
+              hasMore: false,
+            ),
+          };
+        };
+        final cubit = await _startedWithLatest20(repository);
+
+        await cubit.loadOlderMessages();
+        expect(cubit.state.loadOlderError, isNotNull);
+        expect(cubit.state.messages, hasLength(20));
+
+        await cubit.loadOlderMessages();
+        expect(cubit.state.loadOlderError, isNotNull);
+        expect(cubit.state.messages, hasLength(20));
+
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.map((c) => c.cursor), [
+          null,
+          'c1',
+          'c1',
+          'c1',
+        ]);
+        expect(cubit.state.messages, hasLength(25));
+        expect(cubit.state.hasMoreOlder, isFalse);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('malformed seed errors and retry re-seeds', () async {
+        final repository = _FakeChatRepository();
+        var seedAttempts = 0;
+        repository.pageHandler = (limit, cursor) async {
+          if (cursor == null) {
+            seedAttempts++;
+            return switch (seedAttempts) {
+              1 => ChatMessagePage(
+                messages: _desc(25, 6),
+                nextCursor: null,
+                hasMore: true,
+              ),
+              2 => const ChatMessagePage(
+                messages: [],
+                nextCursor: 'c1',
+                hasMore: true,
+              ),
+              _ => ChatMessagePage(
+                messages: _desc(25, 6),
+                nextCursor: 'c1',
+                hasMore: true,
+              ),
+            };
+          }
+          return ChatMessagePage(
+            messages: _desc(5, 1),
+            nextCursor: null,
+            hasMore: false,
+          );
+        };
+        final cubit = await _startedWithLatest20(repository);
+
+        await cubit.loadOlderMessages();
+        expect(cubit.state.loadOlderError, isNotNull);
+        await cubit.loadOlderMessages();
+        expect(cubit.state.loadOlderError, isNotNull);
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.map((c) => c.cursor), [
+          null,
+          null,
+          null,
+          'c1',
+        ]);
+        expect(cubit.state.messages, hasLength(25));
+        await cubit.close();
+        await repository.close();
+      });
+
+      test(
+        'new realtime message after older load merges without loss',
+        () async {
+          final repository = _seededRepository();
+          final cubit = await _startedWithLatest20(repository);
+          await cubit.loadOlderMessages();
+          expect(cubit.state.messages, hasLength(25));
+
+          repository.messageEvents.add(
+            ChatMessageBatch(messages: _desc(26, 7), isFromCache: false),
+          );
+          await _flushEvents();
+          expect(cubit.state.messages, hasLength(26));
+          expect(cubit.state.messages.first.messageId, 'm26');
+          expect(cubit.state.messages.last.messageId, 'm01');
+          await cubit.close();
+          await repository.close();
+        },
+      );
+
+      test('offline clears map and cursor, reconnect re-seeds', () async {
+        final repository = _seededRepository();
+        final cubit = await _startedWithLatest20(repository);
+        await cubit.loadOlderMessages();
+        expect(cubit.state.messages, hasLength(25));
+
+        repository.messageEvents.add(
+          ChatMessageBatch(messages: _desc(25, 6), isFromCache: true),
+        );
+        await _flushEvents();
+        expect(cubit.state.isOffline, isTrue);
+        expect(cubit.state.messages, isEmpty);
+        expect(cubit.state.hasMoreOlder, isFalse);
+
+        final callsBefore = repository.fetchCalls.length;
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls, hasLength(callsBefore));
+
+        repository.messageEvents.add(
+          ChatMessageBatch(messages: _desc(25, 6), isFromCache: false),
+        );
+        await _flushEvents();
+        expect(cubit.state.hasMoreOlder, isTrue);
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.last.cursor, 'c1');
+        expect(repository.fetchCalls.map((c) => c.cursor), [
+          null,
+          'c1',
+          null,
+          'c1',
+        ]);
+        expect(cubit.state.messages, hasLength(25));
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('offline during fetch discards the late result', () async {
+        final repository = _FakeChatRepository();
+        final seed = Completer<ChatMessagePage>();
+        repository.pageHandler = (limit, cursor) => cursor == null
+            ? seed.future
+            : Future.value(
+                ChatMessagePage(
+                  messages: _desc(5, 1),
+                  nextCursor: null,
+                  hasMore: false,
+                ),
+              );
+        final cubit = await _startedWithLatest20(repository);
+
+        final loading = cubit.loadOlderMessages();
+        repository.messageEvents.add(
+          const ChatMessageBatch(messages: [], isFromCache: true),
+        );
+        await _flushEvents();
+        seed.complete(
+          ChatMessagePage(
+            messages: _desc(25, 6),
+            nextCursor: 'c1',
+            hasMore: true,
+          ),
+        );
+        await loading;
+        expect(repository.fetchCalls, hasLength(1));
+        expect(cubit.state.isOffline, isTrue);
+        expect(cubit.state.messages, isEmpty);
+        expect(cubit.state.isLoadingOlder, isFalse);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test(
+        'pending and rejected never fetch, completed and cancelled can',
+        () async {
+          for (final status in [
+            BookingStatus.pending,
+            BookingStatus.rejected,
+          ]) {
+            final repository = _seededRepository();
+            final cubit = _createCubit(repository, status: status);
+            await cubit.start();
+            await cubit.loadOlderMessages();
+            expect(cubit.state.isAvailable, isFalse, reason: '$status');
+            expect(repository.fetchCalls, isEmpty, reason: '$status');
+            await cubit.close();
+            await repository.close();
+          }
+          for (final status in [
+            BookingStatus.completed,
+            BookingStatus.cancelled,
+          ]) {
+            final repository = _seededRepository();
+            final cubit = await _startedWithLatest20(
+              repository,
+              status: status,
+            );
+            await cubit.loadOlderMessages();
+            expect(cubit.state.isReadOnly, isTrue, reason: '$status');
+            expect(cubit.state.messages, hasLength(25), reason: '$status');
+            await cubit.close();
+            await repository.close();
+          }
+        },
+      );
+
+      test('transition to rejected during fetch discards the result', () async {
+        final repository = _FakeChatRepository();
+        final seed = Completer<ChatMessagePage>();
+        repository.pageHandler = (limit, cursor) => cursor == null
+            ? seed.future
+            : Future.value(
+                ChatMessagePage(
+                  messages: _desc(5, 1),
+                  nextCursor: null,
+                  hasMore: false,
+                ),
+              );
+        final cubit = await _startedWithLatest20(repository);
+
+        final loading = cubit.loadOlderMessages();
+        await cubit.updateBookingStatus(BookingStatus.rejected);
+        seed.complete(
+          ChatMessagePage(
+            messages: _desc(25, 6),
+            nextCursor: 'c1',
+            hasMore: true,
+          ),
+        );
+        await loading;
+        expect(repository.fetchCalls, hasLength(1));
+        expect(cubit.state.isAvailable, isFalse);
+        expect(cubit.state.messages, isEmpty);
+        expect(cubit.state.hasMoreOlder, isFalse);
+        expect(cubit.state.isLoadingOlder, isFalse);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('transition to completed during fetch still completes', () async {
+        final repository = _FakeChatRepository();
+        final seed = Completer<ChatMessagePage>();
+        repository.pageHandler = (limit, cursor) => cursor == null
+            ? seed.future
+            : Future.value(
+                ChatMessagePage(
+                  messages: _desc(5, 1),
+                  nextCursor: null,
+                  hasMore: false,
+                ),
+              );
+        final cubit = await _startedWithLatest20(repository);
+
+        final loading = cubit.loadOlderMessages();
+        await cubit.updateBookingStatus(BookingStatus.completed);
+        seed.complete(
+          ChatMessagePage(
+            messages: _desc(25, 6),
+            nextCursor: 'c1',
+            hasMore: true,
+          ),
+        );
+        await loading;
+        expect(cubit.state.isReadOnly, isTrue);
+        expect(cubit.state.messages, hasLength(25));
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('retry resets pagination and re-seeds', () async {
+        final repository = _seededRepository();
+        final cubit = await _startedWithLatest20(repository);
+        await cubit.loadOlderMessages();
+        expect(cubit.state.messages, hasLength(25));
+
+        await cubit.retry();
+        expect(cubit.state.messages, isEmpty);
+        expect(cubit.state.hasMoreOlder, isFalse);
+        repository.messageEvents.add(
+          ChatMessageBatch(messages: _desc(25, 6), isFromCache: false),
+        );
+        await _flushEvents();
+        await cubit.loadOlderMessages();
+        expect(repository.fetchCalls.map((c) => c.cursor), [
+          null,
+          'c1',
+          null,
+          'c1',
+        ]);
+        expect(cubit.state.messages, hasLength(25));
+        await cubit.close();
+        await repository.close();
+      });
+
+      test(
+        'window shrinking below a page clears a stale load-older error',
+        () async {
+          final repository = _FakeChatRepository();
+          repository.pageHandler = (limit, cursor) async =>
+              throw StateError('network');
+          final cubit = await _startedWithLatest20(repository);
+          await cubit.loadOlderMessages();
+          expect(cubit.state.loadOlderError, isNotNull);
+          expect(cubit.state.hasMoreOlder, isTrue);
+
+          repository.messageEvents.add(
+            ChatMessageBatch(messages: _desc(5, 1), isFromCache: false),
+          );
+          await _flushEvents();
+          expect(cubit.state.hasMoreOlder, isFalse);
+          expect(cubit.state.loadOlderError, isNull);
+          await cubit.close();
+          await repository.close();
+        },
+      );
+
+      test('retry during fetch discards the late result', () async {
+        final repository = _FakeChatRepository();
+        final seed = Completer<ChatMessagePage>();
+        repository.pageHandler = (limit, cursor) => cursor == null
+            ? seed.future
+            : Future.value(
+                ChatMessagePage(
+                  messages: _desc(5, 1),
+                  nextCursor: null,
+                  hasMore: false,
+                ),
+              );
+        final cubit = await _startedWithLatest20(repository);
+
+        final loading = cubit.loadOlderMessages();
+        await cubit.retry();
+        seed.complete(
+          ChatMessagePage(
+            messages: _desc(25, 6),
+            nextCursor: 'c1',
+            hasMore: true,
+          ),
+        );
+        await loading;
+        expect(repository.fetchCalls, hasLength(1));
+        expect(cubit.state.messages, isEmpty);
+        expect(cubit.state.isLoadingOlder, isFalse);
+        await cubit.close();
+        await repository.close();
+      });
+
+      test('sorts equal timestamps by messageId descending', () async {
+        final repository = _FakeChatRepository();
+        final at = DateTime.utc(2026, 12, 17, 9);
+        ChatMessage tied(String id) => ChatMessage(
+          messageId: id,
+          senderRole: ChatSenderRole.provider,
+          text: id,
+          createdAt: at,
+        );
+        repository.pageHandler = (limit, cursor) async => cursor == null
+            ? ChatMessagePage(
+                messages: _desc(25, 6),
+                nextCursor: 'c1',
+                hasMore: true,
+              )
+            : ChatMessagePage(
+                messages: [tied('a-old'), tied('b-old')],
+                nextCursor: null,
+                hasMore: false,
+              );
+        final cubit = await _startedWithLatest20(repository);
+        await cubit.loadOlderMessages();
+        expect(cubit.state.messages.sublist(20).map((m) => m.messageId), [
+          'b-old',
+          'a-old',
+        ]);
+        await cubit.close();
+        await repository.close();
+      });
+    });
+
+    test(
+      'malformed listener event keeps displayed messages with banner',
+      () async {
+        final repository = _FakeChatRepository();
+        final cubit = _createCubit(repository);
+        await cubit.start();
+        repository.messageEvents.add(
+          ChatMessageBatch(messages: [_message], isFromCache: false),
+        );
+        await _flushEvents();
+        repository.messageEvents.addError(const FormatException('bad message'));
+        await _flushEvents();
+        expect(cubit.state.messages, hasLength(1));
+        expect(cubit.state.errorMessage, isNotNull);
+        await cubit.close();
+        await repository.close();
+      },
+    );
   });
 }
 
@@ -141,6 +754,42 @@ final _message = ChatMessage(
   createdAt: DateTime.utc(2026, 12, 17, 10),
 );
 
+ChatMessage _msg(int n) => ChatMessage(
+  messageId: 'm${n.toString().padLeft(2, '0')}',
+  senderRole: ChatSenderRole.provider,
+  text: 'رسالة $n',
+  createdAt: DateTime.utc(2026, 12, 17, 10).add(Duration(minutes: n)),
+);
+
+List<ChatMessage> _desc(int from, int to) => [
+  for (var n = from; n >= to; n--) _msg(n),
+];
+
+_FakeChatRepository _seededRepository() {
+  final repository = _FakeChatRepository();
+  repository.pageHandler = (limit, cursor) async => cursor == null
+      ? ChatMessagePage(messages: _desc(25, 6), nextCursor: 'c1', hasMore: true)
+      : ChatMessagePage(
+          messages: _desc(5, 1),
+          nextCursor: null,
+          hasMore: false,
+        );
+  return repository;
+}
+
+Future<ChatCubit> _startedWithLatest20(
+  _FakeChatRepository repository, {
+  BookingStatus status = BookingStatus.accepted,
+}) async {
+  final cubit = _createCubit(repository, status: status);
+  await cubit.start();
+  repository.messageEvents.add(
+    ChatMessageBatch(messages: _desc(25, 6), isFromCache: false),
+  );
+  await _flushEvents();
+  return cubit;
+}
+
 class _FakeChatRepository implements ChatRepository {
   final StreamController<ChatMessageBatch> messageEvents =
       StreamController<ChatMessageBatch>.broadcast(sync: true);
@@ -148,6 +797,8 @@ class _FakeChatRepository implements ChatRepository {
   bool failSends = false;
   int watchCalls = 0;
   final List<String> sendKeys = [];
+  final List<({int limit, String? cursor})> fetchCalls = [];
+  Future<ChatMessagePage> Function(int limit, String? cursor)? pageHandler;
 
   @override
   Stream<ChatMessageBatch> watchMessages(String bookingId) {
@@ -160,11 +811,14 @@ class _FakeChatRepository implements ChatRepository {
     required String bookingId,
     int limit = 20,
     String? cursor,
-  }) async => const ChatMessagePage(
-    messages: [],
-    nextCursor: null,
-    hasMore: false,
-  );
+  }) {
+    fetchCalls.add((limit: limit, cursor: cursor));
+    final handler = pageHandler;
+    if (handler != null) return handler(limit, cursor);
+    return Future.value(
+      const ChatMessagePage(messages: [], nextCursor: null, hasMore: false),
+    );
+  }
 
   @override
   Future<ChatDraft?> loadDraft({
