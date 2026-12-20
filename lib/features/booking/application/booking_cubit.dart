@@ -8,8 +8,13 @@ import '../domain/booking_repository.dart';
 import 'booking_state.dart';
 
 class BookingCubit extends Cubit<BookingState> {
-  BookingCubit(this._repository)
-    : super(BookingState(selectedScheduleDate: DateTime.now()));
+  BookingCubit(this._repository, {Booking? initialBooking})
+    : super(
+        BookingState(
+          selectedScheduleDate: DateTime.now(),
+          selectedBooking: initialBooking,
+        ),
+      );
 
   final BookingRepository _repository;
   final Map<String, Future<void>> _bookingRefreshes = {};
