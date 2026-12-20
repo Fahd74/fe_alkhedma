@@ -120,8 +120,7 @@ service cloud.firestore {
           'On The Way',
           'In Progress',
           'Completed',
-          'Cancelled',
-          'Rejected'
+          'Cancelled'
         ];
     }
 

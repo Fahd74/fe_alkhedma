@@ -191,6 +191,14 @@ before(async () => {
         participantAccountIds: ['customer-a', 'provider-a'],
         status: 'Cancelled',
       }],
+      ['bookings/booking-rejected-a', {
+        bookingId: 'booking-rejected-a',
+        customerAccountId: 'customer-a',
+        providerAccountId: 'provider-a',
+        participantAccountIds: ['customer-a', 'provider-a'],
+        status: 'Rejected',
+      }],
+      ['bookingChats/booking-rejected-a', { bookingId: 'booking-rejected-a' }],
       ['bookingChats/booking-accepted-a/messages/message-readable', {
         messageId: 'message-readable', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
@@ -217,6 +225,9 @@ before(async () => {
         messageId: 'message-1', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
       ['bookingChats/booking-cancelled-before-chat/messages/message-1', {
+        messageId: 'message-1', senderRole: 'customer', text: 'hello', createdAt: new Date(),
+      }],
+      ['bookingChats/booking-rejected-a/messages/message-1', {
         messageId: 'message-1', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
     ];
@@ -391,6 +402,7 @@ test('Chat reads require a participant, Accepted-or-terminal state, and a safe m
   await assertSucceeds(getDoc(doc(customerDb, 'bookingChats/booking-terminal-a/messages/message-terminal')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-preaccepted-a/messages/message-too-early')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-cancelled-before-chat/messages/message-1')));
+  await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-rejected-a/messages/message-1')));
   await assertFails(getDoc(doc(otherProviderDb, 'bookingChats/booking-accepted-a/messages/message-readable')));
   await assertFails(
     getDoc(
@@ -426,6 +438,7 @@ test('Chat list reads stay participant-scoped and unavailable before acceptance'
   await assertFails(getDocs(query(collection(otherProviderDb, 'bookingChats/booking-accepted-a/messages'), limit(10))));
   await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-preaccepted-a/messages'), limit(10))));
   await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-cancelled-before-chat/messages'), limit(10))));
+  await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-rejected-a/messages'), limit(10))));
 
   const terminal = await assertSucceeds(
     getDocs(query(collection(customerDb, 'bookingChats/booking-terminal-a/messages'), limit(10))),

@@ -4,8 +4,9 @@
       "path": "userAccounts/test-customer-001",
       "data": {
         "accountId": "test-customer-001",
-        "role": "Customer",
-        "accountState": "Active"
+        "firebaseUid": "test-customer-uid-001",
+        "role": "customer",
+        "status": "active"
       }
     },
     {
@@ -19,8 +20,9 @@
       "path": "userAccounts/test-provider-001",
       "data": {
         "accountId": "test-provider-001",
-        "role": "Service Provider",
-        "accountState": "Active"
+        "firebaseUid": "test-provider-uid-001",
+        "role": "provider",
+        "status": "active"
       }
     },
     {
