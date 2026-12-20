@@ -84,6 +84,8 @@ def test_rate_limit_uses_shared_contract_error_envelope():
 
     assert response.status_code == 429
     assert response.get_json()["error"]["code"] == "RATE_LIMITED"
+    assert response.headers.get("Retry-After") == "60"
+    assert response.get_json()["error"]["details"]["retryAfterSeconds"] == 60
     assert "requestId" in response.get_json()["meta"]
 
 
@@ -177,3 +179,22 @@ def test_registration_uses_otp_then_creates_account_and_returns_contract_respons
 
     assert response.status_code == 201
     assert response.get_json()["data"]["status"] == "active"
+
+
+def test_registration_rejects_whitespace_only_phone_number():
+    response = build_app().test_client().post(
+        "/api/v1/auth/register",
+        json={
+            "verificationCode": "123456",
+            "fullName": "Provider",
+            "role": "provider",
+            "phoneNumber": "   ",
+        },
+        headers={
+            "Authorization": "Bearer firebase-token",
+            "Idempotency-Key": "00000000-0000-4000-8000-000000000001",
+        },
+    )
+
+    assert response.status_code == 422
+    assert "phoneNumber" in response.get_json()["error"]["details"]["fieldErrors"]

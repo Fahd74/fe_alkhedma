@@ -191,9 +191,6 @@ class RegistrationService:
             )
             raise RegistrationConflict()
 
-        # Firebase Auth owns the password and identity. This flag is updated only
-        # after the custom email OTP has been verified by the Backend.
-        self._identity.mark_email_verified(uid)
         try:
             account = self._accounts.create_account(
                 firebase_uid=uid,
@@ -205,6 +202,9 @@ class RegistrationService:
             )
         except AccountAlreadyExists:
             raise RegistrationConflict() from None
+        # Firebase Auth owns the password and identity. Mark email verified only
+        # after OTP verification and application account creation both succeed.
+        self._identity.mark_email_verified(uid)
         if not self._challenges.complete_action(
             email, OtpPurpose.EMAIL_VERIFICATION,
             action_id=action_id, payload_hash=payload_hash,

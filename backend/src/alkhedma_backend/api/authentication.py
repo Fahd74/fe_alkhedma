@@ -13,7 +13,11 @@ from alkhedma_backend.application.authentication import (
     RegistrationConflict,
 )
 from alkhedma_backend.infrastructure.firebase import FirebaseTokenError
-from alkhedma_backend.modules.authentication.otp import OtpPurpose
+from alkhedma_backend.modules.authentication.otp import (
+    OTP_RESEND_DELAY,
+    OtpIssueDecision,
+    OtpPurpose,
+)
 
 
 auth_blueprint = Blueprint("authentication", __name__, url_prefix="/api/v1/auth")
@@ -64,8 +68,18 @@ def _request_code(purpose: OtpPurpose):
         exists = account_lookup.email_exists(email)
         eligible = not exists if purpose is OtpPurpose.EMAIL_VERIFICATION else exists
         service.request_code(email, purpose, eligible=eligible)
-    except OtpRateLimitError:
-        return _error(429, "RATE_LIMITED", "Please wait before requesting another code.")
+    except OtpRateLimitError as exc:
+        retry_after = int(OTP_RESEND_DELAY.total_seconds())
+        response, status = _error(
+            429,
+            "RATE_LIMITED",
+            "Please wait before requesting another code.",
+            {"retryAfterSeconds": retry_after}
+            if exc.decision is OtpIssueDecision.RESEND_TOO_SOON
+            else {"retryAfterSeconds": retry_after, "reason": exc.decision.value},
+        )
+        response.headers["Retry-After"] = str(retry_after)
+        return response, status
     except Exception:
         current_app.logger.warning(
             "authentication_otp_request_failed", extra={"purpose": purpose.value}
@@ -123,7 +137,7 @@ def _validate_registration_body(body):
     if not isinstance(role, str) or role not in {"customer", "provider"}:
         errors["role"] = ["invalid_role"]
     phone = body.get("phoneNumber")
-    if "phoneNumber" in body and (not isinstance(phone, str) or not 1 <= len(phone) <= 32):
+    if "phoneNumber" in body and (not isinstance(phone, str) or not 1 <= len(phone.strip()) <= 32):
         errors["phoneNumber"] = ["invalid_length"]
 
     address = body.get("defaultAddress")
