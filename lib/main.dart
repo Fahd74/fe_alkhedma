@@ -22,23 +22,23 @@ import 'features/booking/presentation/booking_notification_details_page.dart';
 import 'features/notifications/application/notification_tap_coordinator.dart';
 import 'features/notifications/application/notification_tap_handler.dart';
 import 'features/notifications/application/notification_tap_navigator.dart';
-import 'features/notifications/domain/booking_notification_tap_intent.dart';
+import 'features/notifications/application/foreground_booking_notification.dart';
 
-const _excludedChatEvents = {'chatMessage', 'chatMessageSent'};
 final GlobalKey<ScaffoldMessengerState> _rootScaffoldMessengerKey =
     GlobalKey<ScaffoldMessengerState>();
 
+/// Background/terminated handler (FL-NOTIF-01). Visibility in this state is
+/// OS-owned and depends on BE-NOTIF-01 (PR #112) sending the generic Arabic
+/// `notification` block next to the minimal `data` payload; merge/deploy
+/// #112 before claiming background display. This PR is the explicit
+/// foreground part plus this registration — see
+/// [handleBackgroundBookingNotification].
 @pragma('vm:entry-point')
-Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  // Ensure Firebase is initialized in the background isolate. The generic
-  // Arabic notification payload (D-01) is displayed by the OS; no private data
-  // is logged or persisted here.
-  try {
-    await FirebaseConfiguration.initialize();
-  } catch (_) {
-    // Background isolate initialization must never crash the process.
-  }
-}
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) =>
+    handleBackgroundBookingNotification(
+      data: message.data,
+      initializeFirebase: FirebaseConfiguration.initialize,
+    );
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -122,7 +122,11 @@ class _FeAlkhedmaAppState extends State<FeAlkhedmaApp> {
         if (mounted) unawaited(_startNotificationTapCoordinator(coordinator));
       });
       _foregroundMessageSubscription = FirebaseMessaging.onMessage.listen(
-        (message) => _showForegroundBookingNotification(message, coordinator),
+        (message) => showForegroundBookingNotification(
+          data: message.data,
+          messenger: _rootScaffoldMessengerKey.currentState,
+          onOpen: coordinator.openIntent,
+        ),
       );
     }
   }
@@ -211,31 +215,4 @@ Future<void> _startNotificationTapCoordinator(
       ),
     );
   }
-}
-
-void _showForegroundBookingNotification(
-  RemoteMessage message,
-  NotificationTapCoordinator coordinator,
-) {
-  final intent = BookingNotificationTapIntent.tryParse(message.data);
-  if (intent == null || _excludedChatEvents.contains(intent.eventType)) {
-    return;
-  }
-  final messenger = _rootScaffoldMessengerKey.currentState;
-  if (messenger == null) return;
-  final body = message.notification?.body;
-  final text = (body != null && body.trim().isNotEmpty)
-      ? body.trim()
-      : 'لديك تحديث جديد على أحد حجوزاتك.';
-  messenger
-    ..hideCurrentSnackBar()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(text),
-        action: SnackBarAction(
-          label: 'عرض',
-          onPressed: () => coordinator.openIntent(intent),
-        ),
-      ),
-    );
 }
