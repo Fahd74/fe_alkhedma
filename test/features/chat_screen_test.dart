@@ -114,6 +114,17 @@ class _FakeChatRepository implements ChatRepository {
   Stream<ChatMessageBatch> watchMessages(String bookingId) => events.stream;
 
   @override
+  Future<ChatMessagePage> fetchMessagesPage({
+    required String bookingId,
+    int limit = 20,
+    String? cursor,
+  }) async => const ChatMessagePage(
+    messages: [],
+    nextCursor: null,
+    hasMore: false,
+  );
+
+  @override
   Future<ChatDraft?> loadDraft({
     required String ownerUid,
     required String bookingId,

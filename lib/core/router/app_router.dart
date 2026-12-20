@@ -301,11 +301,13 @@ final GoRouter appRouter = GoRouter(
         if (bookingId == null ||
             args is! ChatRouteArgs ||
             args.bookingId != bookingId) {
-          return const Scaffold(
-            body: AppErrorState(message: 'بيانات المحادثة غير متاحة.'),
+          return const AuthenticatedAppRoute(
+            child: Scaffold(
+              body: AppErrorState(message: 'بيانات المحادثة غير متاحة.'),
+            ),
           );
         }
-        return BookingChatScreen(args: args);
+        return AuthenticatedAppRoute(child: BookingChatScreen(args: args));
       },
     ),
   ],

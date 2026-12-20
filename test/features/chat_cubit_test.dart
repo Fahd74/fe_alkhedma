@@ -91,6 +91,19 @@ void main() {
       },
     );
 
+    test('treats rejected booking as unavailable for chat', () async {
+      final rejectedRepository = _FakeChatRepository();
+      final rejectedCubit = _createCubit(
+        rejectedRepository,
+        status: BookingStatus.rejected,
+      );
+      await rejectedCubit.start();
+      expect(rejectedCubit.state.isAvailable, isFalse);
+      expect(rejectedRepository.watchCalls, 0);
+      await rejectedCubit.close();
+      await rejectedRepository.close();
+    });
+
     test('rejects text above the 1000 character limit', () async {
       final repository = _FakeChatRepository();
       final cubit = _createCubit(repository);
@@ -141,6 +154,17 @@ class _FakeChatRepository implements ChatRepository {
     watchCalls++;
     return messageEvents.stream;
   }
+
+  @override
+  Future<ChatMessagePage> fetchMessagesPage({
+    required String bookingId,
+    int limit = 20,
+    String? cursor,
+  }) async => const ChatMessagePage(
+    messages: [],
+    nextCursor: null,
+    hasMore: false,
+  );
 
   @override
   Future<ChatDraft?> loadDraft({
