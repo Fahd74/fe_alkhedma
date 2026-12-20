@@ -34,10 +34,6 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
   _pendingReviewsPaging = {};
   final Map<String, ({String? nextCursor, bool hasMore, DateTime fetchedAt})>
   _reviewsPaging = {};
-  // Recovery already performed for scopeKey|limit|cacheSyncedAt, so a
-  // full last page (hasMore=false, no cursor) is not refetched on every
-  // repeated search within the TTL.
-  final Set<String> _recoveredPaging = {};
 
   String _scopeKey(String cacheKey) => '$_ownerUid::$cacheKey';
 
@@ -133,14 +129,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoverySearchPage(items: [], hasMore: false);
       }
       final paging = _resolveSearchPaging(scopeKey, result);
-      final recoveryKey =
-          'search|$scopeKey|$limit|${result.lastSyncedAt?.toUtc()}';
-      if (!result.isStale &&
-          !result.fromNetwork &&
-          !paging.hasMore &&
-          paging.nextCursor == null &&
-          items.length >= limit &&
-          !_recoveredPaging.contains(recoveryKey)) {
+      if (!result.isStale && paging == null && items.length >= limit) {
         // Fresh cached full page after an app restart: the cursor is
         // session-only and unknown, so pagination would silently stop
         // online within the TTL. Refetch the first page to recover it;
@@ -153,7 +142,6 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
             sortBy: sortBy,
             limit: limit,
           );
-          _recoveredPaging.add(recoveryKey);
           _searchPaging[scopeKey] = (
             nextCursor: remotePage.nextCursor,
             hasMore: remotePage.hasMore,
@@ -168,8 +156,8 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
       }
       return DiscoverySearchPage(
         items: items,
-        nextCursor: paging.nextCursor,
-        hasMore: paging.hasMore,
+        nextCursor: paging?.nextCursor,
+        hasMore: paging?.hasMore ?? false,
         isStale: result.isStale,
         lastSyncedAt: result.lastSyncedAt,
         refreshError: result.error,
@@ -189,13 +177,16 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
     }
   }
 
-  ({String? nextCursor, bool hasMore}) _resolveSearchPaging(
+  /// Null means paging is unknown (restart or snapshot mismatch) and may
+  /// need online recovery; a known last page resolves non-null with
+  /// hasMore=false so it is never refetched.
+  ({String? nextCursor, bool hasMore})? _resolveSearchPaging(
     String scopeKey,
     CacheRefreshResult<List<ProviderCardData>> result,
   ) {
     if (result.isStale) return (nextCursor: null, hasMore: false);
     final saved = _searchPaging[scopeKey];
-    if (saved == null) return (nextCursor: null, hasMore: false);
+    if (saved == null) return null;
     if (result.fromNetwork) {
       return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
     }
@@ -203,16 +194,19 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
     if (syncedAt != null && saved.fetchedAt == syncedAt) {
       return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
     }
-    return (nextCursor: null, hasMore: false);
+    return null;
   }
 
-  ({String? nextCursor, bool hasMore}) _resolveReviewsPaging(
+  /// Null means paging is unknown (restart or snapshot mismatch) and may
+  /// need online recovery; a known last page resolves non-null with
+  /// hasMore=false so it is never refetched.
+  ({String? nextCursor, bool hasMore})? _resolveReviewsPaging(
     String scopeKey,
     CacheRefreshResult<List<Review>> result,
   ) {
     if (result.isStale) return (nextCursor: null, hasMore: false);
     final saved = _reviewsPaging[scopeKey];
-    if (saved == null) return (nextCursor: null, hasMore: false);
+    if (saved == null) return null;
     if (result.fromNetwork) {
       return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
     }
@@ -220,7 +214,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
     if (syncedAt != null && saved.fetchedAt == syncedAt) {
       return (nextCursor: saved.nextCursor, hasMore: saved.hasMore);
     }
-    return (nextCursor: null, hasMore: false);
+    return null;
   }
 
   @override
@@ -332,14 +326,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoveryReviewsPage(items: [], hasMore: false);
       }
       final paging = _resolveReviewsPaging(scopeKey, result);
-      final recoveryKey =
-          'reviews|$scopeKey|$limit|${result.lastSyncedAt?.toUtc()}';
-      if (!result.isStale &&
-          !result.fromNetwork &&
-          !paging.hasMore &&
-          paging.nextCursor == null &&
-          items.length >= limit &&
-          !_recoveredPaging.contains(recoveryKey)) {
+      if (!result.isStale && paging == null && items.length >= limit) {
         // Same restart recovery as search: a full fresh cached reviews
         // page must not silently lose online pagination.
         try {
@@ -347,7 +334,6 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
             providerId: providerId,
             limit: limit,
           );
-          _recoveredPaging.add(recoveryKey);
           _reviewsPaging[scopeKey] = (
             nextCursor: remotePage.nextCursor,
             hasMore: remotePage.hasMore,
@@ -360,8 +346,8 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
       }
       return DiscoveryReviewsPage(
         items: items,
-        nextCursor: paging.nextCursor,
-        hasMore: paging.hasMore,
+        nextCursor: paging?.nextCursor,
+        hasMore: paging?.hasMore ?? false,
         isStale: result.isStale,
         lastSyncedAt: result.lastSyncedAt,
         refreshError: result.error,

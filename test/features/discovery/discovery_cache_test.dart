@@ -519,4 +519,49 @@ void main() {
     expect(page.hasMore, isFalse);
     expect(remote.reviewsCallCount, 1);
   });
+  test('same-session full last page repeat serves cache', () async {
+    var now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    final repo = CachedDiscoveryRepository(
+      remote: remote,
+      coordinator: CacheRefreshCoordinator(storage: storage, clock: () => now),
+      store: EncryptedDiscoveryCacheStore(Future.value(storage)),
+      ownerUid: 'owner-a',
+    );
+    await repo.searchProviders(governorateId: 'gov-cairo', limit: 1);
+    now = now.add(const Duration(minutes: 5));
+    final repeated = await repo.searchProviders(
+      governorateId: 'gov-cairo',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isFalse);
+    expect(remote.searchCalls, hasLength(1));
+  });
+
+  test('same-session full last reviews page repeat serves cache', () async {
+    var now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+      ],
+    );
+    final repo = CachedDiscoveryRepository(
+      remote: remote,
+      coordinator: CacheRefreshCoordinator(storage: storage, clock: () => now),
+      store: EncryptedDiscoveryCacheStore(Future.value(storage)),
+      ownerUid: 'owner-a',
+    );
+    await repo.listProviderReviews(providerId: 'provider-1', limit: 1);
+    now = now.add(const Duration(minutes: 5));
+    final repeated = await repo.listProviderReviews(
+      providerId: 'provider-1',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isFalse);
+    expect(remote.reviewsCallCount, 1);
+  });
 }
