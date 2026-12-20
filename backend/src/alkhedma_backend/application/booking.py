@@ -66,11 +66,20 @@ class BookingDependenciesUnavailable(BookingError):
 
 
 class BookingMutationResult(dict):
-    """API result plus an internal, post-commit notification hint."""
+    """API result plus internal, post-commit notification hints."""
 
-    def __init__(self, response: dict, notification_context: dict | None = None) -> None:
+    def __init__(
+        self,
+        response: dict,
+        notification_context: dict | None = None,
+        notification_contexts: list[dict] | None = None,
+    ) -> None:
         super().__init__(response)
         self.notification_context = notification_context
+        if notification_contexts is not None:
+            self.notification_contexts = list(notification_contexts)
+        else:
+            self.notification_contexts = [notification_context] if notification_context else []
 
 
 class BookingService:
@@ -93,13 +102,20 @@ class BookingService:
         uid, principal = self._principal(token)
         if principal["role"] != "customer":
             raise BookingForbidden()
-        return self._repository.create_booking(
+        result = self._repository.create_booking(
             firebase_uid=uid, principal=principal, key=key, payload=payload
         )
+        return self._dispatch_notifications(result, result["bookingId"])
 
     def get(self, *, token: str, booking_id: str) -> dict:
         _, principal = self._principal(token)
         return self._repository.get_booking(account_id=principal["accountId"], booking_id=booking_id)
+
+    def get_party_display_batch(self, *, token: str, booking_ids: list[str]) -> list[dict]:
+        _, principal = self._principal(token)
+        return self._repository.get_party_display_batch(
+            account_id=principal["accountId"], booking_ids=booking_ids
+        )
 
     def list_active(self, *, token: str, limit: int, cursor: str | None) -> tuple[list[dict], dict]:
         _, principal = self._principal(token)
@@ -138,10 +154,11 @@ class BookingService:
     def negotiate(self, *, token: str, operation: str, booking_id: str,
                   record_id: str | None, key: str, payload: dict) -> dict:
         uid, principal = self._principal(token)
-        return self._repository.negotiate(
+        result = self._repository.negotiate(
             firebase_uid=uid, principal=principal, operation=operation, booking_id=booking_id,
             record_id=record_id, key=key, payload=payload,
         )
+        return self._dispatch_notifications(result, booking_id)
 
     def list_clarifications(self, *, token: str, booking_id: str, limit: int, cursor: str | None):
         _, principal = self._principal(token)
@@ -161,23 +178,68 @@ class BookingService:
             key=key,
             payload=payload,
         )
-        notification_context = getattr(result, "notification_context", None)
-        if notification_context:
-            try:
-                notification_service = self._notification_service
-                if callable(notification_service):
+        return self._dispatch_notifications(result, booking_id)
+
+    def _dispatch_notifications(self, result: dict, booking_id: str) -> dict:
+        contexts = getattr(result, "notification_contexts", None)
+        if not contexts:
+            single = getattr(result, "notification_context", None)
+            contexts = [single] if single else []
+        if contexts:
+            notification_service = self._notification_service
+            if callable(notification_service):
+                try:
                     notification_service = notification_service()
-                if notification_service is not None:
-                    notification_service.notify_business_event(
-                        notification_context["eventType"],
-                        booking_id,
-                        notification_context["recipientAccountId"],
-                    )
-            except Exception:
-                # The Booking transaction has already committed. Push delivery
-                # is best effort and must not turn that success into an API error.
-                self._logger.warning("booking_notification_dispatch_failed")
+                except Exception:
+                    self._logger.warning("booking_notification_dispatch_failed")
+                    notification_service = None
+            if notification_service is not None:
+                for ctx in contexts:
+                    try:
+                        notification_service.notify_business_event(
+                            ctx["eventType"],
+                            booking_id,
+                            ctx["recipientAccountId"],
+                        )
+                    except Exception:
+                        # The Booking transaction has already committed. Push delivery
+                        # is best effort and must not turn that success into an API error.
+                        self._logger.warning("booking_notification_dispatch_failed")
         return dict(result)
+
+
+def validate_party_display_batch(body: object) -> list[str]:
+    """Validate Booking party-display batch request DTO."""
+    if not isinstance(body, dict):
+        raise BookingValidationError({"body": ["invalid_object"]})
+    errors: dict[str, list[str]] = {}
+    if set(body) - {"bookingIds"}:
+        errors["body"] = ["unexpected_field"]
+    booking_ids = body.get("bookingIds")
+    if "bookingIds" not in body:
+        errors["bookingIds"] = ["required"]
+    elif not isinstance(booking_ids, list):
+        errors["bookingIds"] = ["invalid_array"]
+    elif not 1 <= len(booking_ids) <= 50:
+        errors["bookingIds"] = ["invalid_length"]
+    elif any(
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 128
+        # Never a Firestore document ID: path separator, "." / "..", the
+        # reserved __.*__ form, or surrounding whitespace. Rejecting here is
+        # a 422; letting it reach document() raised and surfaced as 503.
+        or "/" in value
+        or value in {".", ".."}
+        or (value.startswith("__") and value.endswith("__") and len(value) > 4)
+        or value != value.strip()
+        for value in booking_ids
+    ):
+        errors["bookingIds"] = ["invalid_item"]
+    elif len(set(booking_ids)) != len(booking_ids):
+        errors["bookingIds"] = ["duplicate_item"]
+    if errors:
+        raise BookingValidationError(errors)
+    return list(booking_ids)
 
 
 def validate_booking_lifecycle_command(kind: str, body: object) -> dict:

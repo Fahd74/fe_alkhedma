@@ -37,6 +37,19 @@ PROVIDER_COVERAGES = "providerCoverages"
 PROVIDER_SCHEDULES = "providerWorkingSchedules"
 BOOKINGS = "bookings"
 
+_DELETED_COUNTERPART_NAME = "مستخدم محذوف"
+
+
+def _is_document_id(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= 128
+        and "/" not in value
+        and value not in {".", ".."}
+        and not (value.startswith("__") and value.endswith("__") and len(value) > 4)
+        and value == value.strip()
+    )
+
 STORAGE_TO_API_STATUS = {
     "Pending": "pending",
     "Clarification": "clarification",
@@ -109,7 +122,14 @@ class FirestoreBookingRepository:
             raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
         if not isinstance(result, dict):
             raise RuntimeError("Booking idempotency record has no response")
-        return result
+        if "apiResponse" not in result:
+            return BookingMutationResult(result)
+        notification_context = (
+            result.get("notificationContext")
+            if state is IdempotencyState.STARTED
+            else None
+        )
+        return BookingMutationResult(result["apiResponse"], notification_context)
 
     def _create_in_transaction(self, tx, firebase_uid: str, principal: dict, payload: dict, now: datetime) -> dict:
         account_id = principal["accountId"]
@@ -228,7 +248,14 @@ class FirestoreBookingRepository:
         tx.create(booking_ref, booking)
         tx.create(offer_ref, offer)
         tx.create(proposal_ref, proposal)
-        return _booking_to_api(booking)
+        return {
+            "apiResponse": _booking_to_api(booking),
+            "notificationContext": _booking_notification_context(
+                operation="create",
+                booking=booking,
+                actor_account_id=account_id,
+            ),
+        }
 
     def _validate_booking_media(self, tx, media_ids: list[str], account_id: str) -> None:
         if not media_ids:
@@ -314,6 +341,75 @@ class FirestoreBookingRepository:
         if account_id not in booking.get("participantAccountIds", []):
             raise BookingNotFound()
         return _booking_to_api(booking)
+
+    def get_party_display_batch(self, *, account_id: str, booking_ids: list[str]) -> list[dict]:
+        # Verify caller participation in every requested Booking before
+        # resolving counterpart display data; fail the entire batch on 404.
+        # Two batch reads (bookings, then counterpart accounts) instead of
+        # one read per Booking plus one per counterpart.
+        booking_refs = [self._db.collection(BOOKINGS).document(bid) for bid in booking_ids]
+        bookings = {
+            snapshot.id: snapshot
+            for snapshot in self._db.get_all(booking_refs)
+        }
+        entries: list[tuple[str, str]] = []
+        counterpart_ids: list[str] = []
+        for booking_id in booking_ids:
+            snapshot = bookings.get(booking_id)
+            if snapshot is None or not snapshot.exists:
+                raise BookingNotFound()
+            booking = snapshot.to_dict() or {}
+            participants = booking.get("participantAccountIds")
+            customer_id = booking.get("customerAccountId")
+            provider_id = booking.get("providerAccountId")
+            # The caller must be one of the two parties, not merely present
+            # in participantAccountIds: a third/corrupt entry there must not
+            # receive either party's display data.
+            if (
+                not isinstance(participants, list)
+                or account_id not in participants
+                or account_id not in {customer_id, provider_id}
+                or customer_id == provider_id
+            ):
+                raise BookingNotFound()
+            counterpart_id = provider_id if account_id == customer_id else customer_id
+            if not isinstance(counterpart_id, str) or not counterpart_id:
+                raise BookingDependenciesUnavailable("Booking counterpart account is unavailable")
+            entries.append((booking_id, counterpart_id))
+            if counterpart_id not in counterpart_ids:
+                counterpart_ids.append(counterpart_id)
+
+        # A counterpart ID that cannot be a document ID (corrupt data) is
+        # treated like a deleted account below, never passed to document().
+        resolvable = [cid for cid in counterpart_ids if _is_document_id(cid)]
+        account_refs = [self._db.collection(USER_ACCOUNTS).document(cid) for cid in resolvable]
+        accounts = {
+            snapshot.id: (snapshot.to_dict() or {})
+            for snapshot in self._db.get_all(account_refs)
+            if snapshot.exists
+        }
+
+        results: list[dict] = []
+        for booking_id, counterpart_id in entries:
+            account = accounts.get(counterpart_id) or {}
+            full_name = account.get("fullName")
+            if not isinstance(full_name, str) or not full_name.strip():
+                # Deleted/blank counterpart: placeholder name, no picture.
+                # One missing account must not fail the whole batch (and the
+                # booking list behind it) with 503.
+                results.append(
+                    {"bookingId": booking_id, "counterpartDisplayName": _DELETED_COUNTERPART_NAME}
+                )
+                continue
+            item: dict = {
+                "bookingId": booking_id,
+                "counterpartDisplayName": full_name.strip()[:100],
+            }
+            picture_id = account.get("profilePictureMediaAssetId")
+            if isinstance(picture_id, str) and picture_id:
+                item["counterpartProfilePictureMediaAssetId"] = picture_id
+            results.append(item)
+        return results
 
     def list_offers(self, *, account_id: str, booking_id: str, limit: int, cursor: str | None):
         return self._list_negotiation_records(
@@ -487,7 +583,9 @@ class FirestoreBookingRepository:
             if open_requests:
                 raise BookingConflict("STATE_CONFLICT")
             media_ids = payload.get("mediaAssetIds", [])
-            self._validate_clarification_media(tx, media_ids, account_id)
+            self._validate_clarification_media(
+                tx, media_ids, account_id, purpose="bookingClarificationRequest"
+            )
             clarification_ref = booking_ref.collection("clarificationRequests").document()
             clarification = {
                 "status": "Open",
@@ -514,7 +612,9 @@ class FirestoreBookingRepository:
             if clarification.get("status") != "Open":
                 raise BookingConflict("STATE_CONFLICT")
             media_ids = payload.get("mediaAssetIds", [])
-            self._validate_clarification_media(tx, media_ids, account_id)
+            self._validate_clarification_media(
+                tx, media_ids, account_id, purpose="bookingClarificationResponse"
+            )
             transition_to = "Pending"
             changes["status"] = transition_to
 
@@ -618,13 +718,15 @@ class FirestoreBookingRepository:
             ),
         }
 
-    def _validate_clarification_media(self, tx, media_ids: list[str], account_id: str) -> None:
+    def _validate_clarification_media(
+        self, tx, media_ids: list[str], account_id: str, *, purpose: str
+    ) -> None:
         if not media_ids:
             return
         if self._media_validator is None:
             raise BookingDependenciesUnavailable("Booking media validation is unavailable")
         for media_id in media_ids:
-            if not self._media_validator(tx, media_id, account_id):
+            if not self._media_validator(tx, media_id, account_id, purpose=purpose):
                 raise BookingValidationError({"mediaAssetIds": ["ineligible_asset"]})
 
     def negotiate(self, *, firebase_uid: str, principal: dict, operation: str, booking_id: str,
@@ -650,7 +752,19 @@ class FirestoreBookingRepository:
             raise BookingConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Booking idempotency record has no response")
-        return response
+        if "apiResponse" not in response:
+            return BookingMutationResult(response)
+        if state is IdempotencyState.STARTED:
+            contexts = response.get("notificationContexts")
+            single = response.get("notificationContext")
+            if contexts is None:
+                contexts = [single] if single else []
+            return BookingMutationResult(
+                response["apiResponse"],
+                single,
+                notification_contexts=contexts,
+            )
+        return BookingMutationResult(response["apiResponse"], None, notification_contexts=[])
 
     def _negotiate_in_transaction(self, tx, *, principal: dict, operation: str, booking_id: str,
                                   record_id: str | None, payload: dict, now: datetime) -> dict:
@@ -759,7 +873,8 @@ class FirestoreBookingRepository:
         # A Booking becomes Accepted only after both independent agreements exist.
         final_price = changes.get("agreedPricePiastres", booking.get("agreedPricePiastres"))
         final_appointment = changes.get("confirmedAppointmentAt", booking.get("confirmedAppointmentAt"))
-        if status == "Pending" and final_price is not None and final_appointment is not None:
+        accepted_now = status == "Pending" and final_price is not None and final_appointment is not None
+        if accepted_now:
             changes["status"] = "Accepted"
             history_ref = self._status_history_ref(booking_ref)
             tx.create(history_ref, {
@@ -775,9 +890,22 @@ class FirestoreBookingRepository:
         changes["updatedAt"] = now
         changes["latestActivityAt"] = now
         tx.update(booking_ref, changes)
-        if operation in {"offer_create", "appointment_create"}:
-            return result_record
-        return _booking_to_api({**booking, **changes})
+        api_response = (
+            result_record
+            if operation in {"offer_create", "appointment_create"}
+            else _booking_to_api({**booking, **changes})
+        )
+        notification_contexts = _booking_notification_contexts(
+            operation=operation,
+            booking=booking,
+            actor_account_id=account_id,
+            accepted_now=accepted_now,
+        )
+        return {
+            "apiResponse": api_response,
+            "notificationContext": notification_contexts[0] if notification_contexts else None,
+            "notificationContexts": notification_contexts,
+        }
 
     @staticmethod
     def _status_history_ref(booking_ref):
@@ -901,6 +1029,13 @@ def _booking_notification_context(
     *, operation: str, booking: dict, actor_account_id: str
 ) -> dict | None:
     event_types = {
+        "create": "bookingRequested",
+        "offer_create": "offerSubmitted",
+        "offer_accept": "offerResponded",
+        "offer_reject": "offerResponded",
+        "appointment_create": "appointmentProposed",
+        "appointment_accept": "appointmentResponded",
+        "appointment_decline": "appointmentResponded",
         "clarification_create": "clarificationRequested",
         "clarification_respond": "clarificationResponded",
         "reject": "bookingRejected",
@@ -915,6 +1050,29 @@ def _booking_notification_context(
     provider_id = booking["providerAccountId"]
     recipient_id = provider_id if actor_account_id == customer_id else customer_id
     return {"eventType": event_type, "recipientAccountId": recipient_id}
+
+
+def _booking_notification_contexts(
+    *,
+    operation: str,
+    booking: dict,
+    actor_account_id: str,
+    accepted_now: bool = False,
+) -> list[dict]:
+    contexts: list[dict] = []
+    primary = _booking_notification_context(
+        operation=operation,
+        booking=booking,
+        actor_account_id=actor_account_id,
+    )
+    if primary is not None:
+        contexts.append(primary)
+    if accepted_now:
+        customer_id = booking["customerAccountId"]
+        provider_id = booking["providerAccountId"]
+        recipient_id = provider_id if actor_account_id == customer_id else customer_id
+        contexts.append({"eventType": "bookingAccepted", "recipientAccountId": recipient_id})
+    return contexts
 
 
 def _offer_to_api(offer_id: str, offer: dict, booking: dict) -> dict:

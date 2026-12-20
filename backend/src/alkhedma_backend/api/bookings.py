@@ -17,6 +17,7 @@ from alkhedma_backend.application.booking import (
     validate_booking_create,
     validate_booking_lifecycle_command,
     validate_negotiation_command,
+    validate_party_display_batch,
 )
 from alkhedma_backend.infrastructure.firebase import FirebaseTokenError
 
@@ -126,6 +127,25 @@ def get_booking(booking_id: str):
     if not booking_id or len(booking_id) > 128:
         return _error(400, "INVALID_REQUEST", "The Booking ID is invalid.")
     result, error = _invoke(lambda service, token: service.get(token=token, booking_id=booking_id))
+    if error:
+        return error
+    return jsonify({"data": result, "meta": {"requestId": g.request_id}}), 200
+
+
+@booking_blueprint.post("/party-display/batch")
+def get_booking_party_display_batch():
+    if not request.is_json:
+        return _error(400, "INVALID_REQUEST", "A JSON request body is required.")
+    body = request.get_json(silent=True)
+    if body is None:
+        return _error(400, "INVALID_REQUEST", "The JSON request body is invalid.")
+    try:
+        booking_ids = validate_party_display_batch(body)
+    except BookingValidationError as error:
+        return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
+    result, error = _invoke(
+        lambda service, token: service.get_party_display_batch(token=token, booking_ids=booking_ids)
+    )
     if error:
         return error
     return jsonify({"data": result, "meta": {"requestId": g.request_id}}), 200
