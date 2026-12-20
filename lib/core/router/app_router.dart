@@ -18,10 +18,12 @@ import '../../features/notifications/domain/booking_details_route.dart';
 import '../../features/notifications/presentation/booking_details_route_screen.dart';
 import '../../features/notifications/presentation/fcm_poc_screen.dart';
 import '../../features/provider_setup/presentation/provider_setup_screen.dart';
+import '../../features/reviews/data/review_draft_persistence.dart';
 import '../../features/reviews/presentation/review_screens.dart';
 import '../../features/discovery/presentation/customer_shell_screen.dart';
 
 import '../storage/cache_refresh_lifecycle.dart';
+import '../storage/encrypted_storage_service.dart';
 import '../widgets/app_state_view.dart';
 import '../widgets/app_tab_bar.dart';
 
@@ -153,13 +155,30 @@ final GoRouter appRouter = GoRouter(
             body: AppErrorState(message: 'بيانات المراجعة غير متاحة.'),
           );
         }
-        return AuthenticatedAppRoute(
+        final authState = context.watch<AuthCubit>().state;
+        final ownerUid =
+            args.ownerUid ?? authState.ownerUid ?? authState.account?.accountId;
+        final draftPersistence = args.draftPersistence;
+        Widget buildScreen(ReviewDraftPersistence? persistence) => AuthenticatedAppRoute(
           child: CustomerReviewScreen(
             repository: sl(),
             bookingId: args.bookingId,
             bookingStatus: args.bookingStatus,
             providerName: args.providerName,
             existingReview: args.existingReview,
+            draftPersistence: persistence,
+            ownerUid: ownerUid,
+          ),
+        );
+        if (draftPersistence != null || !sl.isRegistered<Future<EncryptedStorageService>>()) {
+          return buildScreen(draftPersistence);
+        }
+        return FutureBuilder<EncryptedStorageService>(
+          future: sl<Future<EncryptedStorageService>>(),
+          builder: (context, snapshot) => buildScreen(
+            snapshot.data == null
+                ? null
+                : EncryptedReviewDraftPersistence(snapshot.data!),
           ),
         );
       },
@@ -177,13 +196,30 @@ final GoRouter appRouter = GoRouter(
             body: AppErrorState(message: 'بيانات الرد غير متاحة.'),
           );
         }
-        return AuthenticatedAppRoute(
+        final authState = context.watch<AuthCubit>().state;
+        final ownerUid =
+            args.ownerUid ?? authState.ownerUid ?? authState.account?.accountId;
+        final draftPersistence = args.draftPersistence;
+        Widget buildScreen(ReviewDraftPersistence? persistence) => AuthenticatedAppRoute(
           providerOnly: true,
           child: ProviderReplyScreen(
             repository: sl(),
             reviewId: args.reviewId,
             customerName: args.customerName,
             existingReview: args.existingReview,
+            draftPersistence: persistence,
+            ownerUid: ownerUid,
+          ),
+        );
+        if (draftPersistence != null || !sl.isRegistered<Future<EncryptedStorageService>>()) {
+          return buildScreen(draftPersistence);
+        }
+        return FutureBuilder<EncryptedStorageService>(
+          future: sl<Future<EncryptedStorageService>>(),
+          builder: (context, snapshot) => buildScreen(
+            snapshot.data == null
+                ? null
+                : EncryptedReviewDraftPersistence(snapshot.data!),
           ),
         );
       },

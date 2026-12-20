@@ -1,10 +1,13 @@
 import 'dart:convert';
+// ignore_for_file: prefer_initializing_formals
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
 import '../../booking/domain/booking_models.dart';
+import '../data/review_draft_persistence.dart';
+import '../domain/review_draft.dart';
 import '../domain/review_models.dart';
 import '../domain/review_repository.dart';
 
@@ -21,6 +24,7 @@ class ReviewState {
     this.publishedReview,
     this.errorMessage,
     this.fieldErrors = const {},
+    this.draftRevision = 0,
   });
 
   final ReviewMode mode;
@@ -32,6 +36,7 @@ class ReviewState {
   final Review? publishedReview;
   final String? errorMessage;
   final Map<String, String> fieldErrors;
+  final int draftRevision;
 
   bool get isPublished => publishedReview != null;
 
@@ -44,6 +49,7 @@ class ReviewState {
     String? errorMessage,
     bool clearError = false,
     Map<String, String>? fieldErrors,
+    int? draftRevision,
   }) {
     return ReviewState(
       mode: mode,
@@ -55,54 +61,127 @@ class ReviewState {
       publishedReview: publishedReview ?? this.publishedReview,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       fieldErrors: fieldErrors ?? this.fieldErrors,
+      draftRevision: draftRevision ?? this.draftRevision,
     );
   }
 }
 
 class ReviewCubit extends Cubit<ReviewState> {
-  ReviewCubit.customer({
+  ReviewCubit._({
+    required ReviewRepository repository,
+    required ReviewMode mode,
+    required ReviewState initialState,
+    ReviewDraftPersistence? draftPersistence,
+    String? ownerUid,
+    String? bookingId,
+    String? reviewId,
+  }) : _repository = repository,
+       _draftPersistence = draftPersistence,
+       _ownerUid = ownerUid,
+       _bookingId = bookingId,
+       _reviewId = reviewId,
+       _mode = mode,
+       super(initialState);
+
+  factory ReviewCubit.customer({
     required ReviewRepository repository,
     required String bookingId,
     required BookingStatus bookingStatus,
     Review? existingReview,
-  }) : _repository = repository,
-       _bookingId = bookingId,
-       _reviewId = null,
-       _mode = ReviewMode.customer,
-       super(
-         ReviewState(
-           mode: ReviewMode.customer,
-           bookingStatus: bookingStatus,
-           rating: existingReview?.rating,
-           comment: existingReview?.comment ?? '',
-           publishedReview: existingReview,
-         ),
-       );
+    ReviewDraftPersistence? draftPersistence,
+    String? ownerUid,
+  }) {
+    return ReviewCubit._(
+      repository: repository,
+      mode: ReviewMode.customer,
+      draftPersistence: draftPersistence,
+      ownerUid: ownerUid,
+      bookingId: bookingId,
+      initialState: ReviewState(
+        mode: ReviewMode.customer,
+        bookingStatus: bookingStatus,
+        rating: existingReview?.rating,
+        comment: existingReview?.comment ?? '',
+        publishedReview: existingReview,
+      ),
+    );
+  }
 
-  ReviewCubit.providerReply({
+  factory ReviewCubit.providerReply({
     required ReviewRepository repository,
     required String reviewId,
     Review? existingReview,
-  }) : _repository = repository,
-       _bookingId = null,
-       _reviewId = reviewId,
-       _mode = ReviewMode.providerReply,
-       super(
-         ReviewState(
-           mode: ReviewMode.providerReply,
-           replyText: existingReview?.reply?.text ?? '',
-           publishedReview: existingReview?.hasReply == true
-               ? existingReview
-               : null,
-         ),
-       );
+    ReviewDraftPersistence? draftPersistence,
+    String? ownerUid,
+  }) {
+    return ReviewCubit._(
+      repository: repository,
+      mode: ReviewMode.providerReply,
+      draftPersistence: draftPersistence,
+      ownerUid: ownerUid,
+      reviewId: reviewId,
+      initialState: ReviewState(
+        mode: ReviewMode.providerReply,
+        replyText: existingReview?.reply?.text ?? '',
+        publishedReview: existingReview?.hasReply == true
+            ? existingReview
+            : null,
+      ),
+    );
+  }
 
   final ReviewRepository _repository;
+  final ReviewDraftPersistence? _draftPersistence;
+  final String? _ownerUid;
   final String? _bookingId;
   final String? _reviewId;
   final ReviewMode _mode;
+  String? _draftId;
   String? _idempotencyKey;
   String? _idempotencyPayload;
+
+  String? get _targetId => _mode == ReviewMode.customer ? _bookingId : _reviewId;
+
+  Future<void> loadDraft() async {
+    final persistence = _draftPersistence;
+    final ownerUid = _ownerUid;
+    final targetId = _targetId;
+    if (persistence == null ||
+        ownerUid == null ||
+        ownerUid.isEmpty ||
+        targetId == null ||
+        targetId.isEmpty ||
+        state.isPublished) {
+      return;
+    }
+
+    final draft = await persistence.load(
+      ownerUid: ownerUid,
+      targetId: targetId,
+      isReply: _mode == ReviewMode.providerReply,
+    );
+    if (draft == null || isClosed || state.isPublished) return;
+
+    _draftId = draft.draftId;
+    _idempotencyKey = draft.idempotencyKey;
+
+    if (_mode == ReviewMode.customer) {
+      emit(
+        state.copyWith(
+          rating: state.rating ?? draft.rating,
+          comment: state.comment.isNotEmpty ? state.comment : draft.comment,
+          draftRevision: state.draftRevision + 1,
+        ),
+      );
+    } else {
+      emit(
+        state.copyWith(
+          replyText: state.replyText.isNotEmpty ? state.replyText : draft.replyText,
+          draftRevision: state.draftRevision + 1,
+        ),
+      );
+    }
+  }
 
   void selectRating(int value) {
     if (_mode != ReviewMode.customer ||
@@ -118,6 +197,7 @@ class ReviewCubit extends Cubit<ReviewState> {
         fieldErrors: _withoutField(state.fieldErrors, 'rating'),
       ),
     );
+    _persistDraft();
   }
 
   void updateComment(String value) {
@@ -129,6 +209,7 @@ class ReviewCubit extends Cubit<ReviewState> {
         fieldErrors: _withoutField(state.fieldErrors, 'comment'),
       ),
     );
+    _persistDraft();
   }
 
   void updateReplyText(String value) {
@@ -138,6 +219,50 @@ class ReviewCubit extends Cubit<ReviewState> {
         replyText: value,
         clearError: true,
         fieldErrors: _withoutField(state.fieldErrors, 'text'),
+      ),
+    );
+    _persistDraft();
+  }
+
+  Future<void> _persistDraft() async {
+    final persistence = _draftPersistence;
+    final ownerUid = _ownerUid;
+    final targetId = _targetId;
+    if (persistence == null ||
+        ownerUid == null ||
+        ownerUid.isEmpty ||
+        targetId == null ||
+        targetId.isEmpty ||
+        state.isPublished) {
+      return;
+    }
+
+    final isReply = _mode == ReviewMode.providerReply;
+    final hasContent = isReply
+        ? state.replyText.trim().isNotEmpty
+        : (state.rating != null || state.comment.trim().isNotEmpty);
+
+    if (!hasContent) {
+      if (_draftId != null) {
+        await persistence.delete(ownerUid: ownerUid, draftId: _draftId!);
+        _draftId = null;
+      }
+      return;
+    }
+
+    _draftId ??= 'review_${isReply ? 'reply' : 'submit'}_$targetId';
+    _idempotencyKey = RequestOptions.generateIdempotencyKey();
+
+    await persistence.save(
+      ownerUid: ownerUid,
+      targetId: targetId,
+      isReply: isReply,
+      draft: ReviewDraft(
+        draftId: _draftId!,
+        rating: state.rating,
+        comment: state.comment,
+        replyText: state.replyText,
+        idempotencyKey: _idempotencyKey!,
       ),
     );
   }
@@ -202,6 +327,7 @@ class ReviewCubit extends Cubit<ReviewState> {
         comment: comment.isEmpty ? null : comment,
         idempotencyKey: idempotencyKey,
       );
+      await _deleteDraftIfExists();
       _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
@@ -247,6 +373,7 @@ class ReviewCubit extends Cubit<ReviewState> {
         text: cleanText,
         idempotencyKey: idempotencyKey,
       );
+      await _deleteDraftIfExists();
       _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
@@ -258,6 +385,20 @@ class ReviewCubit extends Cubit<ReviewState> {
         ),
       );
     }
+  }
+
+  Future<void> _deleteDraftIfExists() async {
+    final persistence = _draftPersistence;
+    final ownerUid = _ownerUid;
+    final draftId = _draftId;
+    if (persistence == null ||
+        ownerUid == null ||
+        ownerUid.isEmpty ||
+        draftId == null) {
+      return;
+    }
+    await persistence.delete(ownerUid: ownerUid, draftId: draftId);
+    _draftId = null;
   }
 
   String _keyForPayload(String payload) {
