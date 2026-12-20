@@ -344,6 +344,7 @@ test('Customer Booking lists require the caller ownership and approved status co
   assert.deepEqual(historyResult.docs.map((snapshot) => snapshot.id).sort(), [
     'booking-cancelled-before-chat',
     'booking-completed-a',
+    'booking-rejected-a',
     'booking-terminal-a',
   ]);
 
@@ -372,6 +373,7 @@ test('Provider Booking list requires the caller ownership and approved status co
     'booking-completed-a',
     'booking-pending-a',
     'booking-preaccepted-a',
+    'booking-rejected-a',
     'booking-terminal-a',
   ]);
   const wrongOwner = query(
@@ -392,7 +394,7 @@ test('Customer cannot read other accounts, profiles, or unlisted resources', asy
   await assertFails(getDoc(doc(customerDb, 'reviews/booking-pending-a')));
 });
 
-test('Chat reads require a participant, Accepted-or-terminal state, and a safe message projection', async () => {
+test('Chat reads require a participant, a post-acceptance readable state (never Rejected) and a safe message projection', async () => {
   const customerDb = client('customer-uid');
   const providerDb = client('provider-uid');
   const otherProviderDb = client('other-provider-uid');

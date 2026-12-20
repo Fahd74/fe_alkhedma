@@ -223,7 +223,7 @@ Only Provider updates execution status after acceptance:
 - Only terminal statuses appear: Completed, Cancelled and Rejected.
 - Sort by most recent service appointment first.
 - Allow filtering by status.
-- Previous Booking details remain accessible; existing Chat, if present, is read-only from history.
+- Previous Booking details remain accessible; existing Chat, if present (Completed/Cancelled only — a Rejected Booking never had a Chat), is read-only from history.
 - Pending or Accepted open Bookings do not belong in History.
 
 ## 9. API command, concurrency and server authority

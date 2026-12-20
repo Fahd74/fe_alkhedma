@@ -76,6 +76,23 @@ void main() {
         await pendingCubit.close();
         await pendingRepository.close();
 
+        // Rejected is pre-acceptance: no chat at all, not read-only history.
+        final rejectedRepository = _FakeChatRepository();
+        final rejectedCubit = _createCubit(
+          rejectedRepository,
+          status: BookingStatus.rejected,
+        );
+        expect(rejectedCubit.state.isAvailable, isFalse);
+        await rejectedCubit.start();
+        await rejectedCubit.sendDraft();
+        expect(rejectedCubit.state.isAvailable, isFalse);
+        expect(rejectedCubit.state.isReadOnly, isTrue);
+        expect(rejectedCubit.state.messages, isEmpty);
+        expect(rejectedRepository.watchCalls, 0);
+        expect(rejectedRepository.sendKeys, isEmpty);
+        await rejectedCubit.close();
+        await rejectedRepository.close();
+
         final closedRepository = _FakeChatRepository();
         final closedCubit = _createCubit(
           closedRepository,

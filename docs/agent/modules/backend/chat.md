@@ -50,7 +50,7 @@ Chat is not the price-negotiation or clarification channel. Those interactions r
 
 - No Chat is available before the Booking reaches `Accepted`.
 - Chat remains writable while the Booking is active after acceptance.
-- When the Booking reaches `Completed`, `Cancelled`, or `Rejected`, its Chat becomes read-only. Existing messages remain accessible to the authorized participants through Booking History.
+- When the Booking reaches `Completed` or `Cancelled`, its Chat becomes read-only and existing messages remain accessible to the authorized participants through Booking History. After `Rejected` there is **no Chat at all** (decision 20 Dec 2026): rejection is pre-acceptance and the chat root is created on acceptance, so reads return `STATE_CONFLICT` exactly like Pending/Clarification. This conflicts with SRS v2.1 FR-CHAT-005 wording (read-only after Rejected); the SRS text is not edited here and needs a separate Project Owner amendment — see `docs/security/SH-SEC-01-authorization-matrix.md`.
 - A closed Booking must never accept a new message, even if a stale client screen still displays an enabled composer.
 
 Booking is authoritative for status and eligibility. Chat must revalidate current server state when accepting a message command; UI visibility alone is not authorization.
@@ -103,7 +103,7 @@ The following are locked MVP behavior, not implementation options:
 | Access | Only the Customer and Provider participating in that Booking. |
 | Send | Text only; maximum 1,000 characters. |
 | Mutation | Sent messages are immutable; no edit/delete. |
-| Closure | Read-only after Completed, Cancelled, or Rejected. |
+| Closure | Read-only after Completed or Cancelled; no Chat at all after Rejected (pre-acceptance). |
 | Attachments | No images or files. |
 | Push | No push for regular Chat messages. |
 | Offline | No offline Chat history cache; only an unsent text draft may be retained locally. |
@@ -147,7 +147,7 @@ Key prerequisites include Booking acceptance contracts, the Security Rules gate,
 
 - Non-participant cannot read the BookingChat or nested messages.
 - Participant cannot send before Accepted.
-- No message can be sent after Completed, Cancelled, or Rejected.
+- No message can be sent after Completed, Cancelled, or Rejected, and no message can be read after Rejected.
 - Text exceeding 1,000 characters is rejected by server validation.
 - Empty/invalid text follows the approved validation contract; do not invent a new normalization rule.
 - Client-side direct Firestore message writes are denied.

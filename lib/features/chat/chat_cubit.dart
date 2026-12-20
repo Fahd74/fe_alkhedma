@@ -90,8 +90,21 @@ class ChatCubit extends Cubit<ChatState> {
   ChatDraft? _draft;
   bool _started = false;
 
-  static bool _isReadableStatus(BookingStatus status) =>
-      status.isScheduled || status.isTerminal;
+  // Readable only in post-acceptance states (decision 2026-12-20): writable
+  // while scheduled, read-only after Completed/Cancelled. Rejected has no
+  // chat at all -- rejection is pre-acceptance and the chat root is created
+  // on acceptance -- so it is deliberately not `isTerminal` here. Firestore
+  // Rules (chatIsReadable) and Backend READABLE_STATUSES mirror this set.
+  static bool _isReadableStatus(BookingStatus status) => switch (status) {
+    BookingStatus.accepted ||
+    BookingStatus.onTheWay ||
+    BookingStatus.inProgress ||
+    BookingStatus.completed ||
+    BookingStatus.cancelled => true,
+    BookingStatus.pending ||
+    BookingStatus.clarification ||
+    BookingStatus.rejected => false,
+  };
 
   Future<void> start() async {
     if (_started || isClosed) return;
