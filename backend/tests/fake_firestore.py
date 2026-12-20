@@ -160,7 +160,9 @@ class Query:
             return document_id
         current = value.get(field)
         if current is None:
-            return float("-inf") if reverse else float("inf")
+            # Firestore: null is the smallest value — first ascending,
+            # last descending (the sort's reverse flag handles the rest).
+            return float("-inf")
         return current
 
 
@@ -209,6 +211,9 @@ class FakeFirestore:
 
     def collection(self, name):
         return Collection(self, name)
+
+    def get_all(self, references):
+        return [reference.get() for reference in references]
 
     def transaction(self):
         transaction = Transaction(self)

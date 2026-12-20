@@ -29,6 +29,12 @@ from alkhedma_backend.modules.identity_access.service import (
 from alkhedma_backend.modules.provider_management.firestore_store import (
     FirestoreProviderManagementStore,
 )
+from alkhedma_backend.application.reviews import ReviewService
+from alkhedma_backend.modules.authentication.firestore_idempotency import (
+    FirestoreIdempotencyStore,
+)
+from alkhedma_backend.modules.reviews.cursor import ReviewCursorCodec
+from alkhedma_backend.modules.reviews.firestore_store import FirestoreReviewsStore
 from alkhedma_backend.reference_data import load_reference_catalogue
 from fake_firestore import FakeFirestore
 
@@ -69,6 +75,13 @@ def build_app():
             FirestoreProviderManagementStore(db)
         )
         DISCOVERY_SERVICE = service
+        REVIEWS_SERVICE = ReviewService(
+            FirestoreReviewsStore(
+                db,
+                FirestoreIdempotencyStore(db, "test-pepper"),
+                ReviewCursorCodec(b"r" * 32),
+            )
+        )
         NOTIFICATION_SERVICE = object()
 
     return create_app(TestConfig), db
@@ -238,3 +251,174 @@ def test_unknown_governorate_is_422_and_no_geographic_filter_exposed():
     assert [c["providerId"] for c in plain["data"]] == [
         c["providerId"] for c in with_geo["data"]
     ]
+
+
+# --- Deep-review fix round (2026-12-20): guard/seed/cache deficiencies ---
+
+import os
+import subprocess
+import sys
+
+import pytest
+
+from alkhedma_backend.modules.discovery.seed import (
+    SeedGuardError,
+    validate_seed_target,
+)
+
+
+@pytest.mark.parametrize(
+    "project_id",
+    ["fe-alkhedma", "latest-app", "devices-prod", "contest", "production"],
+)
+def test_seed_guard_refuses_production_looking_projects(project_id):
+    with pytest.raises(SeedGuardError):
+        validate_seed_target(project_id, project_id, emulator_host=None)
+
+
+@pytest.mark.parametrize(
+    "project_id",
+    ["fe-alkhedma-test", "app-dev-1", "demo", "staging-eu", "test"],
+)
+def test_seed_guard_accepts_token_marked_projects(project_id):
+    validate_seed_target(project_id, project_id, emulator_host=None)
+
+
+def test_seed_guard_requires_confirm_match():
+    with pytest.raises(SeedGuardError):
+        validate_seed_target("app-test", "other-test", emulator_host=None)
+    with pytest.raises(SeedGuardError):
+        validate_seed_target(None, None, emulator_host=None)
+
+
+@pytest.mark.parametrize(
+    "host", ["evil.example.com:8080", "localhost", "localhost:abc",
+             "localhost:99999", "10.0.0.5:8080", "garbage"]
+)
+def test_seed_guard_rejects_non_local_emulator_host(host):
+    with pytest.raises(SeedGuardError):
+        validate_seed_target("fe-alkhedma", "fe-alkhedma", emulator_host=host)
+
+
+@pytest.mark.parametrize("host", ["localhost:8080", "127.0.0.1:9099", "[::1]:8080"])
+def test_seed_guard_accepts_local_emulator_host(host):
+    validate_seed_target("fe-alkhedma", "fe-alkhedma", emulator_host=host)
+
+
+def test_seed_uid_binding_refuses_existing_foreign_mapping():
+    db = FakeFirestore(
+        {("firebaseUidMappings", "real-uid"): {"accountId": "real-account"}}
+    )
+    with pytest.raises(SeedGuardError):
+        apply_seed(db, apply=True, customer_firebase_uid="real-uid")
+    # Nothing written, foreign mapping untouched.
+    assert db.documents == {
+        ("firebaseUidMappings", "real-uid"): {"accountId": "real-account"}
+    }
+
+
+def test_cleanup_without_uid_removes_seed_mapping_and_keeps_foreign():
+    db = FakeFirestore()
+    apply_seed(db, apply=True, customer_firebase_uid="test-uid")
+    db.documents[("firebaseUidMappings", "other-uid")] = {
+        "accountId": "real-account"
+    }
+    apply_seed(db, apply=True, cleanup=True)
+    assert db.documents == {
+        ("firebaseUidMappings", "other-uid"): {"accountId": "real-account"}
+    }
+
+
+def test_cleanup_with_foreign_uid_keeps_foreign_mapping():
+    db = FakeFirestore()
+    apply_seed(db, apply=True)
+    db.documents[("firebaseUidMappings", "real-uid")] = {
+        "accountId": "real-account"
+    }
+    apply_seed(db, apply=True, cleanup=True, customer_firebase_uid="real-uid")
+    assert db.documents == {
+        ("firebaseUidMappings", "real-uid"): {"accountId": "real-account"}
+    }
+
+
+def test_seeded_ratings_have_consistent_reviews_and_summaries():
+    documents = seed_documents()
+    for (collection, doc_id), doc in documents.items():
+        if collection != "providerDiscoveryEntries":
+            continue
+        provider_id = doc["providerId"]
+        count = doc["reviewCount"]
+        reviews = [
+            value
+            for (coll, _), value in documents.items()
+            if coll == "reviews" and value["providerAccountId"] == provider_id
+        ]
+        assert len(reviews) == count, provider_id
+        if count == 0:
+            assert doc["averageRating"] is None
+            assert ("providerRatingSummaries", provider_id) not in documents
+            continue
+        rating_sum = sum(review["rating"] for review in reviews)
+        assert all(1 <= review["rating"] <= 5 for review in reviews)
+        assert doc["averageRating"] == rating_sum / count
+        summary = documents[("providerRatingSummaries", provider_id)]
+        assert summary["ratingSum"] == rating_sum
+        assert summary["reviewCount"] == count
+        assert summary["averageRating"] == rating_sum / count
+
+
+def test_provider_reviews_endpoint_returns_seeded_reviews():
+    app, _ = build_app()
+    client = app.test_client()
+    response = client.get(
+        "/api/v1/providers/int-disc-seed-provider-01/reviews?limit=5",
+        headers=HEADERS,
+    )
+    assert response.status_code == 200, response.get_json()
+    payload = response.get_json()
+    assert len(payload["data"]) == 5
+    assert payload["pagination"]["hasMore"] is True
+    assert all(item["rating"] == 5 for item in payload["data"])
+
+
+def test_fake_firestore_null_ordering_matches_firestore():
+    db = FakeFirestore(
+        {
+            ("items", "a"): {"score": None},
+            ("items", "b"): {"score": 1},
+            ("items", "c"): {"score": 3},
+        }
+    )
+    ascending = [
+        snap.id
+        for snap in db.collection("items").order_by("score", "ASCENDING").get()
+    ]
+    descending = [
+        snap.id
+        for snap in db.collection("items").order_by("score", "DESCENDING").get()
+    ]
+    assert ascending == ["a", "b", "c"]
+    assert descending == ["c", "b", "a"]
+
+
+def test_seed_tool_dry_run_needs_no_credentials():
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if key
+        not in (
+            "GOOGLE_APPLICATION_CREDENTIALS",
+            "FIREBASE_PROJECT_ID",
+            "FIRESTORE_EMULATOR_HOST",
+        )
+    }
+    result = subprocess.run(
+        [sys.executable, "tools/seed_discovery_integration.py"],
+        cwd=os.path.join(os.path.dirname(__file__), ".."),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "DRY RUN" in result.stdout

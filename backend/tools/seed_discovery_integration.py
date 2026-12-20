@@ -6,8 +6,11 @@ nothing.
     python tools/seed_discovery_integration.py
 
 To actually write, the target project must be named explicitly, match
-FIREBASE_PROJECT_ID, and look non-production (its id contains test, dev,
-demo or staging), unless a local Firestore emulator is targeted:
+FIREBASE_PROJECT_ID, and look non-production (a whole test/dev/demo/staging
+token in its id), unless a local Firestore emulator (localhost host:port)
+is targeted. A --customer-firebase-uid that already maps to another
+account is refused, and cleanup only deletes mappings pointing at the
+seeded customer:
 
     FIREBASE_PROJECT_ID=<project>-test python tools/seed_discovery_integration.py \
         --apply --confirm-project <project>-test
@@ -30,19 +33,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from alkhedma_backend.modules.discovery.seed import apply_seed  # noqa: E402
-
-_NON_PRODUCTION_MARKERS = ("test", "dev", "demo", "staging")
-
-
-def _is_non_production(project_id: str | None) -> bool:
-    if os.environ.get("FIRESTORE_EMULATOR_HOST"):
-        return True
-    if not project_id:
-        return False
-    lowered = project_id.casefold()
-    return any(marker in lowered for marker in _NON_PRODUCTION_MARKERS)
-
+from alkhedma_backend.modules.discovery.seed import (  # noqa: E402
+    SeedGuardError,
+    apply_seed,
+    validate_seed_target,
+)
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -67,17 +62,24 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     project_id = os.environ.get("FIREBASE_PROJECT_ID")
-    if args.apply:
-        if not project_id or args.confirm_project != project_id:
-            parser.error(
-                "--apply requires --confirm-project matching FIREBASE_PROJECT_ID"
-            )
-        if not _is_non_production(project_id):
-            parser.error(
-                "refusing to seed: FIREBASE_PROJECT_ID does not look "
-                "non-production (expected test/dev/demo/staging in the id, "
-                "or FIRESTORE_EMULATOR_HOST set)"
-            )
+    if not args.apply:
+        # Dry-run writes nothing and needs no credentials or project.
+        stats = apply_seed(
+            None,
+            apply=False,
+            cleanup=args.cleanup,
+            customer_firebase_uid=args.customer_firebase_uid,
+        )
+        print(f"DRY RUN (nothing written): {stats}")
+        return 0
+    try:
+        validate_seed_target(
+            project_id,
+            args.confirm_project,
+            emulator_host=os.environ.get("FIRESTORE_EMULATOR_HOST"),
+        )
+    except SeedGuardError as error:
+        parser.error(str(error))
 
     import firebase_admin
     from firebase_admin import firestore
@@ -97,15 +99,16 @@ def main(argv: list[str] | None = None) -> int:
         firebase_admin.initialize_app(credential=credential, options=options)
     db = firestore.client()
 
-    stats = apply_seed(
-        db,
-        apply=args.apply,
-        cleanup=args.cleanup,
-        customer_firebase_uid=args.customer_firebase_uid,
-    )
-    if not args.apply:
-        mode = "DRY RUN (nothing written)"
-    elif args.cleanup:
+    try:
+        stats = apply_seed(
+            db,
+            apply=True,
+            cleanup=args.cleanup,
+            customer_firebase_uid=args.customer_firebase_uid,
+        )
+    except SeedGuardError as error:
+        parser.error(str(error))
+    if args.cleanup:
         mode = "CLEANUP"
     else:
         mode = "APPLY"

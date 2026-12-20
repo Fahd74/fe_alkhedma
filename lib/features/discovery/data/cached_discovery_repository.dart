@@ -34,6 +34,10 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
   _pendingReviewsPaging = {};
   final Map<String, ({String? nextCursor, bool hasMore, DateTime fetchedAt})>
   _reviewsPaging = {};
+  // Recovery already performed for scopeKey|limit|cacheSyncedAt, so a
+  // full last page (hasMore=false, no cursor) is not refetched on every
+  // repeated search within the TTL.
+  final Set<String> _recoveredPaging = {};
 
   String _scopeKey(String cacheKey) => '$_ownerUid::$cacheKey';
 
@@ -129,10 +133,14 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoverySearchPage(items: [], hasMore: false);
       }
       final paging = _resolveSearchPaging(scopeKey, result);
+      final recoveryKey =
+          'search|$scopeKey|$limit|${result.lastSyncedAt?.toUtc()}';
       if (!result.isStale &&
+          !result.fromNetwork &&
           !paging.hasMore &&
           paging.nextCursor == null &&
-          items.length >= limit) {
+          items.length >= limit &&
+          !_recoveredPaging.contains(recoveryKey)) {
         // Fresh cached full page after an app restart: the cursor is
         // session-only and unknown, so pagination would silently stop
         // online within the TTL. Refetch the first page to recover it;
@@ -145,10 +153,13 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
             sortBy: sortBy,
             limit: limit,
           );
+          _recoveredPaging.add(recoveryKey);
           _searchPaging[scopeKey] = (
             nextCursor: remotePage.nextCursor,
             hasMore: remotePage.hasMore,
-            fetchedAt: DateTime.now().toUtc(),
+            // Anchor to the cached snapshot so later cache hits resolve
+            // this paging instead of recovering again.
+            fetchedAt: result.lastSyncedAt?.toUtc() ?? DateTime.now().toUtc(),
           );
           return remotePage;
         } catch (_) {
@@ -321,10 +332,14 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoveryReviewsPage(items: [], hasMore: false);
       }
       final paging = _resolveReviewsPaging(scopeKey, result);
+      final recoveryKey =
+          'reviews|$scopeKey|$limit|${result.lastSyncedAt?.toUtc()}';
       if (!result.isStale &&
+          !result.fromNetwork &&
           !paging.hasMore &&
           paging.nextCursor == null &&
-          items.length >= limit) {
+          items.length >= limit &&
+          !_recoveredPaging.contains(recoveryKey)) {
         // Same restart recovery as search: a full fresh cached reviews
         // page must not silently lose online pagination.
         try {
@@ -332,10 +347,11 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
             providerId: providerId,
             limit: limit,
           );
+          _recoveredPaging.add(recoveryKey);
           _reviewsPaging[scopeKey] = (
             nextCursor: remotePage.nextCursor,
             hasMore: remotePage.hasMore,
-            fetchedAt: DateTime.now().toUtc(),
+            fetchedAt: result.lastSyncedAt?.toUtc() ?? DateTime.now().toUtc(),
           );
           return remotePage;
         } catch (_) {

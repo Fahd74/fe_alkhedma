@@ -17,7 +17,10 @@ mapping is only written when the operator passes a real test UID).
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+from datetime import datetime, timedelta, timezone
+
+from google.cloud.firestore_v1.base_query import FieldFilter
 
 from alkhedma_backend.modules.discovery.projection import (
     PROJECTIONS,
@@ -26,6 +29,52 @@ from alkhedma_backend.modules.discovery.projection import (
 
 SEED_PREFIX = "int-disc-seed-"
 CUSTOMER_ID = f"{SEED_PREFIX}customer"
+
+
+class SeedGuardError(ValueError):
+    """Refusing to seed: target or UID binding is not provably safe."""
+
+
+_NON_PRODUCTION_TOKENS = {"test", "dev", "demo", "staging"}
+_LOCAL_EMULATOR_RE = re.compile(
+    r"^(localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})$", re.IGNORECASE
+)
+
+
+def validate_seed_target(
+    project_id: str | None,
+    confirm_project: str | None,
+    *,
+    emulator_host: str | None = None,
+) -> None:
+    """Raise SeedGuardError unless writing the seed is provably safe.
+
+    The non-production marker must be a whole ``-``/``_`` separated token
+    of the project id (``latest``/``devices`` do not count). A Firestore
+    emulator bypasses the marker check only when its host is a local
+    ``host:port``; any other FIRESTORE_EMULATOR_HOST value is refused
+    outright so a stray environment variable cannot silently retarget
+    the seed at a shared emulator.
+    """
+    if not project_id or confirm_project != project_id:
+        raise SeedGuardError(
+            "--apply requires --confirm-project matching FIREBASE_PROJECT_ID"
+        )
+    if emulator_host:
+        match = _LOCAL_EMULATOR_RE.match(emulator_host.strip())
+        if not match or not 1 <= int(match.group(2)) <= 65535:
+            raise SeedGuardError(
+                "refusing to seed: FIRESTORE_EMULATOR_HOST must be a local "
+                "host:port (localhost, 127.0.0.1 or [::1])"
+            )
+        return
+    tokens = set(re.split(r"[-_]", project_id.casefold()))
+    if not tokens & _NON_PRODUCTION_TOKENS:
+        raise SeedGuardError(
+            "refusing to seed: FIREBASE_PROJECT_ID does not look "
+            "non-production (expected a test/dev/demo/staging token in "
+            "the id, or a local FIRESTORE_EMULATOR_HOST)"
+        )
 
 # 23 Cairo plumbing providers: more than one default page (20), rating ties,
 # price ties, unreviewed providers for the rating-sort tail, Arabic names
@@ -134,6 +183,15 @@ def seed_documents(
 
     for row in _provider_rows():
         provider_id = row["providerId"]
+        review_count = row["reviewCount"]
+        # Ratings are integer stars in production, so the stored average
+        # must be an achievable sum/count, with real review documents and
+        # a rating summary behind it (details must not show "32 reviews"
+        # over an empty list).
+        rating_sum = (
+            int(row["averageRating"] * review_count + 0.5) if review_count else 0
+        )
+        average_rating = rating_sum / review_count if review_count else None
         documents[("userAccounts", provider_id)] = {
             "accountId": provider_id,
             "firebaseUid": f"{provider_id}-uid",
@@ -179,11 +237,30 @@ def seed_documents(
                 "nameSearchPrefixes": name_search_prefixes(row["fullName"]),
                 "profilePictureMediaAssetId": None,
                 "startingPricePiastres": row["startingPricePiastres"],
-                "averageRating": row["averageRating"],
-                "reviewCount": row["reviewCount"],
-                "hasReviews": row["reviewCount"] > 0,
+                "averageRating": average_rating,
+                "reviewCount": review_count,
+                "hasReviews": review_count > 0,
                 "updatedAt": now,
             }
+        if review_count:
+            documents[("providerRatingSummaries", provider_id)] = {
+                "ratingSum": rating_sum,
+                "reviewCount": review_count,
+                "averageRating": average_rating,
+                "updatedAt": now,
+            }
+            base, remainder = divmod(rating_sum, review_count)
+            stars = [base + 1] * remainder + [base] * (review_count - remainder)
+            for index, rating in enumerate(stars, start=1):
+                documents[
+                    ("reviews", f"{provider_id}-review-{index:02d}")
+                ] = {
+                    "customerAccountId": CUSTOMER_ID,
+                    "providerAccountId": provider_id,
+                    "rating": rating,
+                    "comment": "تجربة تجريبية لاختبارات تكامل الاكتشاف.",
+                    "createdAt": now - timedelta(days=index),
+                }
     return documents
 
 
@@ -194,11 +271,55 @@ def apply_seed(
     cleanup: bool = False,
     customer_firebase_uid: str | None = None,
 ) -> dict:
-    """Seed or remove the namespace. Dry-run (apply=False) writes nothing."""
+    """Seed or remove the namespace. Dry-run (apply=False) writes nothing.
+
+    A real Firebase UID is only bound when it has no existing mapping (or
+    already maps to the seeded customer): overwriting a live account's
+    mapping and later deleting it on cleanup would orphan that account.
+    Cleanup removes every mapping that points at the seeded customer,
+    whether or not the operator repeats the UID, and never touches a
+    mapping that points anywhere else.
+    """
     documents = seed_documents(customer_firebase_uid=customer_firebase_uid)
-    stats = {"documents": len(documents), "written": 0, "deleted": 0}
+    stats = {"documents": len(documents), "written": 0, "deleted": 0, "skipped": 0}
     if not apply:
         return stats
+
+    mapping_keys = {
+        key for key in documents if key[0] == "firebaseUidMappings"
+    }
+    if customer_firebase_uid and not cleanup:
+        existing = (
+            db.collection("firebaseUidMappings")
+            .document(customer_firebase_uid)
+            .get()
+        )
+        if existing.exists:
+            owner = (existing.to_dict() or {}).get("accountId")
+            if owner != CUSTOMER_ID:
+                raise SeedGuardError(
+                    "refusing to seed: --customer-firebase-uid already maps "
+                    "to a different account; use a fresh test user"
+                )
+    if cleanup:
+        # Find seed mappings even when the UID is not repeated, so cleanup
+        # cannot leave an orphan mapping behind.
+        for snapshot in (
+            db.collection("firebaseUidMappings")
+            .where(filter=FieldFilter("accountId", "==", CUSTOMER_ID))
+            .get()
+        ):
+            mapping_keys.add(("firebaseUidMappings", snapshot.id))
+        for key in mapping_keys:
+            snapshot = db.collection(key[0]).document(key[1]).get()
+            if snapshot.exists and (snapshot.to_dict() or {}).get(
+                "accountId"
+            ) != CUSTOMER_ID:
+                stats["skipped"] += 1
+                documents.pop(key, None)
+            elif key not in documents:
+                documents[key] = {}
+
     for (collection, document_id), document in documents.items():
         reference = db.collection(collection).document(document_id)
         if cleanup:
