@@ -27,8 +27,30 @@ def test_successful_send_returns_provider_message_id(monkeypatch):
     assert result.provider_message_id == "projects/alkhedma-test/messages/1"
     message = sent_messages[0]
     assert message.data == PAYLOAD
-    assert message.notification is None
+    assert message.notification is not None
+    assert message.notification.title == "تحديث الحجز"
+    assert message.notification.body == "لديك طلب حجز جديد."
+    assert "booking-1" not in message.notification.body
+    assert "notification-1" not in message.notification.body
     assert message.android.priority == "high"
+
+
+def test_unknown_event_type_falls_back_to_generic_arabic_notification(monkeypatch):
+    sent_messages = []
+
+    def send(message, app=None):
+        sent_messages.append(message)
+        return "projects/alkhedma-test/messages/2"
+
+    payload = {"eventType": "unexpectedEvent", "bookingId": "booking-secret", "notificationId": "notif-2"}
+    result = _sender(monkeypatch, send).send("device-token", payload)
+
+    assert result.sent is True
+    message = sent_messages[0]
+    assert message.notification is not None
+    assert message.notification.title == "تحديث الحجز"
+    assert message.notification.body == "لديك تحديث جديد على أحد حجوزاتك."
+    assert "booking-secret" not in message.notification.body
 
 
 def test_unregistered_and_sender_mismatch_tokens_are_classified_as_invalid(monkeypatch):
