@@ -21,6 +21,10 @@ class NotificationTapCoordinator {
     _subscription ??= _handler.openedIntents.listen(_destination.openBooking);
   }
 
+  void openIntent(BookingNotificationTapIntent intent) {
+    _destination.openBooking(intent);
+  }
+
   Future<void> close() async {
     await _subscription?.cancel();
     _subscription = null;

@@ -22,6 +22,23 @@ import 'features/booking/presentation/booking_notification_details_page.dart';
 import 'features/notifications/application/notification_tap_coordinator.dart';
 import 'features/notifications/application/notification_tap_handler.dart';
 import 'features/notifications/application/notification_tap_navigator.dart';
+import 'features/notifications/domain/booking_notification_tap_intent.dart';
+
+const _excludedChatEvents = {'chatMessage', 'chatMessageSent'};
+final GlobalKey<ScaffoldMessengerState> _rootScaffoldMessengerKey =
+    GlobalKey<ScaffoldMessengerState>();
+
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Ensure Firebase is initialized in the background isolate. The generic
+  // Arabic notification payload (D-01) is displayed by the OS; no private data
+  // is logged or persisted here.
+  try {
+    await FirebaseConfiguration.initialize();
+  } catch (_) {
+    // Background isolate initialization must never crash the process.
+  }
+}
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,6 +46,11 @@ Future<void> main() async {
   Object? startupError;
   try {
     await FirebaseConfiguration.initialize();
+    if (FirebaseAppConfiguration.isConfigured) {
+      FirebaseMessaging.onBackgroundMessage(
+        _firebaseMessagingBackgroundHandler,
+      );
+    }
     await initDependencies(
       includeBookingDependencies: true,
       includeNotificationDependencies: true,
@@ -89,6 +111,8 @@ class FeAlkhedmaApp extends StatefulWidget {
 }
 
 class _FeAlkhedmaAppState extends State<FeAlkhedmaApp> {
+  StreamSubscription<RemoteMessage>? _foregroundMessageSubscription;
+
   @override
   void initState() {
     super.initState();
@@ -97,11 +121,16 @@ class _FeAlkhedmaAppState extends State<FeAlkhedmaApp> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_startNotificationTapCoordinator(coordinator));
       });
+      _foregroundMessageSubscription = FirebaseMessaging.onMessage.listen(
+        (message) => _showForegroundBookingNotification(message, coordinator),
+      );
     }
   }
 
   @override
   void dispose() {
+    final foregroundSub = _foregroundMessageSubscription;
+    if (foregroundSub != null) unawaited(foregroundSub.cancel());
     final coordinator = widget.notificationTapCoordinator;
     if (coordinator != null) unawaited(coordinator.close());
     super.dispose();
@@ -141,6 +170,7 @@ class _FeAlkhedmaAppState extends State<FeAlkhedmaApp> {
     return BlocProvider.value(
       value: sl<AuthCubit>(),
       child: MaterialApp.router(
+        scaffoldMessengerKey: _rootScaffoldMessengerKey,
         title: 'سوق الخدمات المنزلية',
         debugShowCheckedModeBanner: false,
         locale: const Locale('ar'),
@@ -181,4 +211,31 @@ Future<void> _startNotificationTapCoordinator(
       ),
     );
   }
+}
+
+void _showForegroundBookingNotification(
+  RemoteMessage message,
+  NotificationTapCoordinator coordinator,
+) {
+  final intent = BookingNotificationTapIntent.tryParse(message.data);
+  if (intent == null || _excludedChatEvents.contains(intent.eventType)) {
+    return;
+  }
+  final messenger = _rootScaffoldMessengerKey.currentState;
+  if (messenger == null) return;
+  final body = message.notification?.body;
+  final text = (body != null && body.trim().isNotEmpty)
+      ? body.trim()
+      : 'لديك تحديث جديد على أحد حجوزاتك.';
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text(text),
+        action: SnackBarAction(
+          label: 'عرض',
+          onPressed: () => coordinator.openIntent(intent),
+        ),
+      ),
+    );
 }
