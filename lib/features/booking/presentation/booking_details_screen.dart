@@ -235,7 +235,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (booking.status.isScheduled ||
-                    booking.status.isTerminal) ...[
+                    booking.status == BookingStatus.completed ||
+                    (booking.isPriceAgreed && booking.isAppointmentAgreed)) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppButton(
                     label: 'فتح المحادثة',
@@ -273,8 +274,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                   ],
                                 ),
                               ),
-                              if (!booking.status.isTerminal &&
-                                  offer.status.toUpperCase() != 'ACCEPTED') ...[
+                              if (booking.status == BookingStatus.pending &&
+                                  !booking.isPriceAgreed &&
+                                  offer.status.toUpperCase() == 'PENDING' &&
+                                  offer.senderRole.toLowerCase() !=
+                                      (_isCustomer ? 'customer' : 'provider')) ...[
                                 const SizedBox(width: AppSpacing.sm),
                                 AppButton(
                                   label: 'قبول العرض',
@@ -297,8 +301,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   const SizedBox(height: AppSpacing.md),
                 ],
                 if (!booking.status.isTerminal) ...[
-                  _buildNegotiationSection(context, state, booking),
-                  const SizedBox(height: AppSpacing.md),
+                  if (booking.status == BookingStatus.pending &&
+                      !booking.isPriceAgreed) ...[
+                    _buildNegotiationSection(context, state, booking),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   _buildAppointmentSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
                   if (!_isCustomer)
@@ -306,8 +313,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   if (_isCustomer)
                     _buildClarificationResponseSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
-                  _buildExecutionSection(context, state, booking),
-                  const SizedBox(height: AppSpacing.md),
+                  if (!_isCustomer) ...[
+                    _buildExecutionSection(context, state, booking),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   _buildRejectOrCancelSection(context, state, booking),
                 ],
               ],
@@ -431,8 +440,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 'اقتراح ${proposal.proposedByRole == 'provider' ? 'المزود' : 'العميل'}: ${proposal.proposedAt.toLocal()} — ${proposal.status}',
                 style: AppTypography.bodySmall,
               ),
-              if (!booking.status.isTerminal &&
-                  proposal.status.toLowerCase() == 'pending')
+              if ((booking.status == BookingStatus.pending ||
+                      booking.status == BookingStatus.accepted) &&
+                  proposal.status.toLowerCase() == 'pending' &&
+                  proposal.proposedByRole.toLowerCase() !=
+                      (_isCustomer ? 'customer' : 'provider'))
                 Wrap(
                   spacing: AppSpacing.xs,
                   children: [
@@ -839,8 +851,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     BookingState state,
     Booking booking,
   ) {
-    final canReject = booking.status.isProviderRequestInbox;
-    final canCancel = booking.status == BookingStatus.accepted;
+    final canReject = !_isCustomer && booking.status.isProviderRequestInbox;
+    final canCancel = _isCustomer
+        ? booking.status.allowsCancellationBeforeTravel
+        : booking.status == BookingStatus.accepted;
 
     return AppCard(
       child: Padding(
@@ -904,6 +918,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         booking: booking,
                         reason: _selectedCancellationReason,
                         details: _reasonDetailsController.text,
+                        isCustomer: _isCustomer,
                       ),
               ),
             ],

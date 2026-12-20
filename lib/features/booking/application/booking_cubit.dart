@@ -343,8 +343,12 @@ class BookingCubit extends Cubit<BookingState> {
     required Booking booking,
     required BookingCancellationReason reason,
     String? details,
+    bool isCustomer = false,
   }) async {
-    if (booking.status != BookingStatus.accepted) {
+    final canCancel = isCustomer
+        ? booking.status.allowsCancellationBeforeTravel
+        : booking.status == BookingStatus.accepted;
+    if (!canCancel) {
       emit(
         state.copyWith(
           validationMessage: 'يمكن إلغاء الحجز قبل بدء التنقل فقط.',

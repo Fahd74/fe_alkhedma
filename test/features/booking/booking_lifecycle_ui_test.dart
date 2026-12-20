@@ -225,7 +225,7 @@ void main() {
           senderRole: 'CUSTOMER',
           amountPiastres: 45000,
           createdAt: now,
-          status: 'PROPOSED',
+          status: 'PENDING',
         ),
       ],
     );
@@ -373,6 +373,79 @@ void main() {
       tester.widget<TextField>(field).controller!.text,
       'أحتاج صورة إضافية',
     );
+  });
+
+  testWidgets('customer can cancel pending/clarification and cannot see provider actions', (
+    tester,
+  ) async {
+    for (final status in [BookingStatus.pending, BookingStatus.clarification]) {
+      final booking = sampleBooking(status: status);
+      final repo = _FakeBookingRepository(initialBooking: booking);
+      final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const BookingDetailsScreen(
+              bookingId: 'bk-101',
+              isCustomer: true,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('إلغاء الحجز قبل التنقل'), findsOneWidget);
+      expect(find.text('رفض الطلب'), findsNothing);
+      expect(find.text('قبول العرض'), findsNothing); // Customer's own offer
+      expect(find.text('فتح المحادثة'), findsNothing);
+    }
+  });
+
+  testWidgets('rejected and pre-accept cancelled bookings hide chat button and superseded offers hide accept', (
+    tester,
+  ) async {
+    final rejected = sampleBooking(status: BookingStatus.rejected);
+    final repo = _FakeBookingRepository(initialBooking: rejected);
+    final cubit = BookingCubit(repo)..openBookingDetails(rejected);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('فتح المحادثة'), findsNothing);
+
+    final now = DateTime.now().add(const Duration(days: 2));
+    final withSuperseded = sampleBooking().copyWith(
+      offers: [
+        PriceOffer(
+          id: 'off-old',
+          senderRole: 'CUSTOMER',
+          amountPiastres: 40000,
+          createdAt: now,
+          status: 'SUPERSEDED',
+        ),
+      ],
+    );
+    final repo2 = _FakeBookingRepository(initialBooking: withSuperseded);
+    final cubit2 = BookingCubit(repo2)..openBookingDetails(withSuperseded);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit2,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('قبول العرض'), findsNothing);
   });
 }
 
