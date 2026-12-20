@@ -43,7 +43,10 @@ class AppRoutes {
   static const String bookingChatName = 'booking-chat';
 }
 
+final GlobalKey<NavigatorState> appNavigatorKey = GlobalKey<NavigatorState>();
+
 final GoRouter appRouter = GoRouter(
+  navigatorKey: appNavigatorKey,
   initialLocation: AppRoutes.home,
   observers: [CacheRefreshRouteObserver()],
   errorBuilder: (context, state) => const Scaffold(
