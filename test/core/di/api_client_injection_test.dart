@@ -7,6 +7,8 @@ import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/auth_token_interceptor.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
 import 'package:fe_alkhedma/core/storage/cache_refresh_coordinator.dart';
+import 'package:fe_alkhedma/features/media/application/media_image_service.dart';
+import 'package:fe_alkhedma/features/media/data/media_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -86,6 +88,26 @@ void main() {
         sl<BookingDraftPersistence>(),
         isA<UnavailableBookingDraftPersistence>(),
       );
+    },
+  );
+
+  test(
+    'production DI registers the media services and approved compression policy',
+    () async {
+      await initDependencies(
+        config: const AppConfig(
+          apiBaseUrl: 'https://example.invalid',
+          environment: 'test',
+        ),
+        tokenProvider: _emptyTokenProvider,
+      );
+
+      expect(sl.isRegistered<MediaImageService>(), isTrue);
+      expect(sl.isRegistered<MediaRepository>(), isTrue);
+      final policy = sl<MediaCompressionPolicy>();
+      expect(policy.minWidth, 1600);
+      expect(policy.minHeight, 1600);
+      expect(policy.quality, 80);
     },
   );
 }

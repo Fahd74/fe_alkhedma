@@ -16,6 +16,7 @@ class _FakeBookingRepository implements BookingRepository {
   bool throwVersionConflictOnNextMutation = false;
   bool conflictHasOccurred = false;
   Booking? bookingAfterConflict;
+  bool throwClarificationFailure = false;
 
   @override
   Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
@@ -125,10 +126,30 @@ class _FakeBookingRepository implements BookingRepository {
     String? text,
     List<String> mediaAssetIds = const [],
   }) async {
+    if (throwClarificationFailure) {
+      throw const ApiException(
+        message: 'تعذر إرسال طلب التوضيح',
+        statusCode: 500,
+        code: 'SERVER_ERROR',
+      );
+    }
     initialBooking = initialBooking.copyWith(
       version: expectedVersion + 1,
       status: BookingStatus.clarification,
     );
+    return initialBooking;
+  }
+
+  @override
+  Future<Booking> respondToClarification({
+    required String bookingId,
+    required String clarificationId,
+    required int expectedVersion,
+    required String idempotencyKey,
+    String? text,
+    List<String> mediaIds = const [],
+  }) async {
+    initialBooking = initialBooking.copyWith(version: expectedVersion + 1);
     return initialBooking;
   }
 
@@ -288,6 +309,70 @@ void main() {
     expect(find.textContaining('النسخة المحفوظة: v1'), findsOneWidget);
     expect(find.textContaining('النسخة الحالية: v2'), findsOneWidget);
     expect(find.textContaining('بحاجة إلى توضيح'), findsOneWidget);
+  });
+
+  testWidgets('successful clarification clears the composer state', (
+    tester,
+  ) async {
+    final booking = sampleBooking();
+    final repo = _FakeBookingRepository(initialBooking: booking);
+    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final field = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'نص الاستفسار',
+    );
+    await tester.enterText(field, 'الصورة توضح مكان التسريب');
+    final submit = find.text('إرسال طلب استفسار');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+  });
+
+  testWidgets('failed clarification keeps the composer state for retry', (
+    tester,
+  ) async {
+    final booking = sampleBooking();
+    final repo = _FakeBookingRepository(initialBooking: booking)
+      ..throwClarificationFailure = true;
+    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingDetailsScreen(bookingId: 'bk-101'),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final field = find.byWidgetPredicate(
+      (widget) =>
+          widget is TextField && widget.decoration?.labelText == 'نص الاستفسار',
+    );
+    await tester.enterText(field, 'أحتاج صورة إضافية');
+    final submit = find.text('إرسال طلب استفسار');
+    await tester.ensureVisible(submit);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'أحتاج صورة إضافية',
+    );
   });
 }
 

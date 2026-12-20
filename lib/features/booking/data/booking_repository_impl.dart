@@ -125,6 +125,25 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
+  Future<Booking> respondToClarification({
+    required String bookingId,
+    required String clarificationId,
+    required int expectedVersion,
+    required String idempotencyKey,
+    String? text,
+    List<String> mediaIds = const [],
+  }) {
+    return _remoteDataSource.respondToClarification(
+      bookingId: bookingId,
+      clarificationId: clarificationId,
+      expectedVersion: expectedVersion,
+      idempotencyKey: idempotencyKey,
+      text: text,
+      mediaIds: mediaIds,
+    );
+  }
+
+  @override
   Future<Booking> rejectBooking({
     required String bookingId,
     required BookingRejectionReason reason,
