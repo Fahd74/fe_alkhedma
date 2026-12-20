@@ -511,3 +511,29 @@ def test_protected_account_route_requires_bearer_token():
     response = build_client(FakeFirestore(documents_for())).get("/api/v1/accounts/me")
     assert response.status_code == 401
     assert response.get_json()["error"]["code"] == "UNAUTHENTICATED"
+
+
+def test_profile_picture_transactional_validator_rejects_false_return():
+    from flask import Flask
+    from alkhedma_backend import _ProfilePictureMediaValidator
+    from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
+
+    class FakeMediaService:
+        def __init__(self, result):
+            self._result = result
+
+        def assert_usable_in_transaction(self, tx, media_asset_id, owner_account_id, role):
+            assert media_asset_id == "media-1"
+            assert owner_account_id == "customer-1"
+            assert role == "customer"
+            return self._result
+
+    app = Flask(__name__)
+    validator = _ProfilePictureMediaValidator(app)
+
+    app.extensions["media_service"] = FakeMediaService(False)
+    with pytest.raises(ProfilePictureNotUsable):
+        validator.assert_usable_in_transaction(object(), "customer-1", "media-1", "customer")
+
+    app.extensions["media_service"] = FakeMediaService(True)
+    validator.assert_usable_in_transaction(object(), "customer-1", "media-1", "customer")

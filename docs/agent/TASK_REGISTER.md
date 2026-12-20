@@ -36,7 +36,7 @@
 | `POC-MEDIA-01` | Technical Spike | Supabase Storage Free upload/download PoC | Monir | S | 2026-12-12 | SH-FL-01 | Not Started | 2 |
 | `SH-INFRA-01` | Shared Operations | CI/CD, environment configuration, health checks and logs | Amir | L | 2026-12-18 | POC-HOST-01, SH-BE-01 | Not Started | 5 |
 | `BE-AUTH-01` | Backend Capability | Authentication, OTP and password-reset lifecycle | Ramez | L | 2026-12-14 | SH-BE-01, SH-API-01, POC-EMAIL-01 | Not Started | 5 |
-| `BE-ACCOUNT-01` | Backend Capability | UserAccount and role-specific profile APIs | Ramez | M | 2026-12-15 | BE-AUTH-01, SH-DB-01, SH-API-01 | Not Started | 3 |
+| `BE-ACCOUNT-01` | Backend Capability | UserAccount and role-specific profile APIs | Ramez | M | 2026-12-15 | BE-AUTH-01, SH-DB-01, SH-API-01 | Implemented — Not Verified | 3 |
 | `BE-PROV-01` | Backend Capability | Provider Management APIs | Amir | L | 2026-12-14 | SH-BE-01, SH-DB-01, SH-API-01 | Not Started | 5 |
 | `BE-DISC-01` | Backend Capability | Discovery and Provider Details APIs | Amir | M | 2026-12-16 | BE-PROV-01, SH-DB-01, SH-API-01 | Implemented — Not Verified | 3 |
 | `BE-BOOK-01` | Backend Capability | Booking creation, initial offer and booking read APIs | Fares | L | 2026-12-14 | SH-BE-01, SH-DB-01, SH-API-01 | Implemented — Not Verified | 5 |
@@ -439,6 +439,7 @@ High: Codex can write/run pytest and emulator-backed auth tests; email delivery 
 **Planning target date:** 2026-12-15  
 **Dependencies:** BE-AUTH-01, SH-DB-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — current-account/profile read and permitted profile-update APIs are implemented; PR #110 fixes the profile-picture media TOCTOU gap (a falsy transactional-validator result now raises `ProfilePictureNotUsable` instead of attaching an unusable asset). Live Firestore/device proof remains Not Verified. Evidence: [BE-ACCOUNT-01 TOCTOU fix, 20 Dec 2026](../evidence/BE-ACCOUNT-01-profile-media-toctou-2026-12-20.md).  
 **Start gate:** After Auth, DB fixtures and API contract
 
 **Deliverable**

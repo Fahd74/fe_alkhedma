@@ -287,8 +287,14 @@ class _ProfilePictureMediaValidator:
         if service is None:
             raise RuntimeError("Media service unavailable")
         try:
-            service.assert_usable_in_transaction(tx, media_asset_id, account_id, role)
+            usable = service.assert_usable_in_transaction(
+                tx, media_asset_id, account_id, role
+            )
         except MediaAssetNotUsable:
+            from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
+
+            raise ProfilePictureNotUsable() from None
+        if not usable:
             from alkhedma_backend.application.accounts_profiles import ProfilePictureNotUsable
 
             raise ProfilePictureNotUsable() from None
