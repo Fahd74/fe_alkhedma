@@ -197,6 +197,15 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
                   expand: false,
+                  label: 'تقييمات العملاء والردود',
+                  onPressed: () => context.push(
+                    '/providers/${Uri.encodeComponent(state.account!.accountId)}',
+                  ),
+                  leading: const Icon(Icons.star_outline_rounded),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
                   label: 'سجل الحجوزات',
                   onPressed: () => context.push('/bookings/history'),
                   leading: const Icon(Icons.history_rounded),
@@ -235,3 +244,4 @@ Future<void> _completeAuthenticatedEntry(BuildContext context) async {
     },
   );
 }
+

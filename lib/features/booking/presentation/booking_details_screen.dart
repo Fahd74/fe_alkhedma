@@ -18,6 +18,7 @@ import '../../../core/widgets/app_card.dart';
 import '../../authentication/application/auth_cubit.dart';
 import '../../chat/chat_screen.dart';
 import '../../chat/domain/chat_message.dart';
+import '../../reviews/presentation/review_screens.dart';
 import '../application/booking_cubit.dart';
 import '../application/booking_state.dart';
 import '../domain/booking_models.dart';
@@ -252,6 +253,30 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                     ),
                   ),
                 ),
+                if (_isCustomer &&
+                    booking.status == BookingStatus.completed) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'اكتمل الحجز. شاركي تجربتك مع مقدم الخدمة.',
+                            style: AppTypography.bodySmall,
+                          ),
+                          const SizedBox(height: AppSpacing.sm),
+                          AppButton(
+                            label: 'تقييم مقدم الخدمة',
+                            onPressed: () =>
+                                _openCustomerReview(context, booking),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 if (booking.status.isScheduled ||
                     booking.status == BookingStatus.completed ||
@@ -366,6 +391,21 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
         currentRole: ChatSenderRole.parse(account.role),
         bookingStatus: booking.status,
         bookingCubit: context.read<BookingCubit>(),
+      ),
+    );
+  }
+
+  void _openCustomerReview(BuildContext context, Booking booking) {
+    if (!_isCustomer || booking.status != BookingStatus.completed) return;
+    context.pushNamed(
+      AppRoutes.customerReviewName,
+      pathParameters: {'bookingId': booking.id},
+      extra: CustomerReviewRouteArgs(
+        bookingId: booking.id,
+        bookingStatus: booking.status,
+        providerName: booking.otherPartyDisplayName.isEmpty
+            ? 'مقدم الخدمة'
+            : booking.otherPartyDisplayName,
       ),
     );
   }
@@ -1061,3 +1101,4 @@ class _AlertBanner extends StatelessWidget {
     );
   }
 }
+

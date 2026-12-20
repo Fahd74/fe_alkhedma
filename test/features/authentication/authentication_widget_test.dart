@@ -340,6 +340,7 @@ void main() {
     expect(repository.verificationKeys.first, repository.verificationKeys.last);
     expect(find.text('أهلًا منى حسن'), findsOneWidget);
     expect(find.text('حساب مقدم خدمة'), findsOneWidget);
+    expect(find.text('تقييمات العملاء والردود'), findsOneWidget);
   });
 }
 
@@ -522,3 +523,4 @@ const _providerAccount = AuthAccount(
   email: 'mona@example.com',
   role: 'provider',
 );
+

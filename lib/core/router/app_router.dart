@@ -258,7 +258,6 @@ final GoRouter appRouter = GoRouter(
         final providerId = state.pathParameters['providerId'];
         if (providerId == null || providerId.trim().isEmpty) {
           return const AuthenticatedAppRoute(
-            customerOnly: true,
             child: Scaffold(
               body: AppErrorState(message: 'بيانات مقدم الخدمة غير متاحة.'),
             ),
@@ -267,12 +266,10 @@ final GoRouter appRouter = GoRouter(
         final args = state.extra;
         if (args is ProviderDetailsRouteArgs && args.providerId == providerId) {
           return AuthenticatedAppRoute(
-            customerOnly: true,
             child: ProviderDetailsRouteScreen(args: args),
           );
         }
         return AuthenticatedAppRoute(
-          customerOnly: true,
           child: Builder(
             builder: (context) {
               final authState = context.watch<AuthCubit>().state;
@@ -310,3 +307,4 @@ final GoRouter appRouter = GoRouter(
     ),
   ],
 );
+

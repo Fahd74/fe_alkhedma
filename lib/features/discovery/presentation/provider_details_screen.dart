@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../core/config/reference_catalogue.dart';
 import '../../../core/tokens/app_colors.dart';
@@ -10,6 +11,7 @@ import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_card.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../../reviews/domain/review_models.dart';
+import '../../reviews/presentation/review_screens.dart';
 import '../application/provider_details_cubit.dart';
 import '../domain/discovery_models.dart';
 import '../domain/discovery_repository.dart';
@@ -31,6 +33,7 @@ class ProviderDetailsScreen extends StatefulWidget {
     required this.repository,
     required this.onRequestService,
     this.isRequestingService = false,
+    this.isProviderOwner = false,
     super.key,
   });
 
@@ -40,6 +43,7 @@ class ProviderDetailsScreen extends StatefulWidget {
   /// Booking handoff with the selected provider's single service.
   final ValueChanged<ProviderDetailsData> onRequestService;
   final bool isRequestingService;
+  final bool isProviderOwner;
 
   @override
   State<ProviderDetailsScreen> createState() => _ProviderDetailsScreenState();
@@ -50,7 +54,11 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) context.read<ProviderDetailsCubit>().load();
+      if (mounted) {
+        context.read<ProviderDetailsCubit>().load(
+          forceRefresh: widget.isProviderOwner,
+        );
+      }
     });
   }
 
@@ -320,18 +328,19 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
                       ),
                     ),
                   ),
-                  SafeArea(
-                    child: Padding(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      child: AppButton(
-                        label: 'طلب خدمة',
-                        isLoading: widget.isRequestingService,
-                        onPressed: widget.isRequestingService
-                            ? null
-                            : () => widget.onRequestService(details),
+                  if (!widget.isProviderOwner)
+                    SafeArea(
+                      child: Padding(
+                        padding: const EdgeInsets.all(AppSpacing.md),
+                        child: AppButton(
+                          label: 'طلب خدمة',
+                          isLoading: widget.isRequestingService,
+                          onPressed: widget.isRequestingService
+                              ? null
+                              : () => widget.onRequestService(details),
+                        ),
                       ),
                     ),
-                  ),
                 ],
               );
           }
@@ -345,9 +354,8 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
       return [
         AppErrorState(
           message: state.reviewsErrorMessage!,
-          onRetry: () => context.read<ProviderDetailsCubit>().load(
-            forceRefresh: true,
-          ),
+          onRetry: () =>
+              context.read<ProviderDetailsCubit>().load(forceRefresh: true),
         ),
       ];
     }
@@ -361,7 +369,25 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
     }
     return [
       for (final review in state.reviews) ...[
-        _ReviewCard(review: review),
+        _ReviewCard(
+          review: review,
+          canReply: widget.isProviderOwner && !review.hasReply,
+          onReply: () async {
+            await context.push(
+              '/reviews/${Uri.encodeComponent(review.reviewId)}/reply',
+              extra: ProviderReplyRouteArgs(
+                reviewId: review.reviewId,
+                customerName: review.customerDisplayName,
+                existingReview: review,
+              ),
+            );
+            if (context.mounted) {
+              await context.read<ProviderDetailsCubit>().load(
+                forceRefresh: true,
+              );
+            }
+          },
+        ),
         const SizedBox(height: AppSpacing.sm),
       ],
       if (state.reviewsErrorMessage != null)
@@ -386,9 +412,15 @@ class _ProviderDetailsScreenState extends State<ProviderDetailsScreen> {
 }
 
 class _ReviewCard extends StatelessWidget {
-  const _ReviewCard({required this.review});
+  const _ReviewCard({
+    required this.review,
+    required this.canReply,
+    required this.onReply,
+  });
 
   final Review review;
+  final bool canReply;
+  final VoidCallback onReply;
 
   @override
   Widget build(BuildContext context) {
@@ -466,8 +498,20 @@ class _ReviewCard extends StatelessWidget {
               ),
             ),
           ],
+          if (canReply) ...[
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: onReply,
+                icon: const Icon(Icons.reply_rounded),
+                label: const Text('الرد على التقييم'),
+              ),
+            ),
+          ],
         ],
       ),
     );
   }
 }
+

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
 
+import '../../../core/di/injection_container.dart';
 import '../../../core/tokens/app_colors.dart';
 import '../../../core/tokens/app_spacing.dart';
 import '../../../core/tokens/app_typography.dart';
@@ -9,6 +11,8 @@ import '../../../core/widgets/app_state_view.dart';
 import '../application/booking_cubit.dart';
 import '../application/booking_state.dart';
 import '../domain/booking_models.dart';
+import '../../authentication/application/auth_cubit.dart';
+import '../../reviews/presentation/review_screens.dart';
 import 'booking_details_screen.dart';
 import 'booking_status_badge.dart';
 
@@ -97,52 +101,86 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
         final booking = state.historyBookings[index];
+        final isCustomer =
+            sl.isRegistered<AuthCubit>() &&
+            sl<AuthCubit>().state.account?.isCustomer == true;
         return AppCard(
-          child: InkWell(
-            onTap: () async {
-              await context.read<BookingCubit>().openBookingDetails(booking);
-              if (!context.mounted) return;
-              await Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => BlocProvider.value(
-                    value: context.read<BookingCubit>(),
-                    child: BookingDetailsScreen(bookingId: booking.id),
+          child: Column(
+            children: [
+              InkWell(
+                onTap: () async {
+                  await context.read<BookingCubit>().openBookingDetails(
+                    booking,
+                  );
+                  if (!context.mounted) return;
+                  await Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => BlocProvider.value(
+                        value: context.read<BookingCubit>(),
+                        child: BookingDetailsScreen(bookingId: booking.id),
+                      ),
+                    ),
+                  );
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              booking.serviceCategory.isEmpty
+                                  ? 'الخدمة'
+                                  : booking.serviceCategory,
+                              style: AppTypography.headingSection,
+                            ),
+                            const SizedBox(height: AppSpacing.xs),
+                            Text(
+                              '${booking.otherPartyDisplayName} • ${booking.currentPricePiastres} قرش',
+                              style: AppTypography.bodySmall.copyWith(
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      BookingStatusBadge(status: booking.status),
+                    ],
                   ),
                 ),
-              );
-            },
-            child: Padding(
-              padding: const EdgeInsets.all(AppSpacing.md),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          booking.serviceCategory.isEmpty
-                              ? 'الخدمة'
-                              : booking.serviceCategory,
-                          style: AppTypography.headingSection,
-                        ),
-                        const SizedBox(height: AppSpacing.xs),
-                        Text(
-                          '${booking.otherPartyDisplayName} • ${booking.currentPricePiastres} قرش',
-                          style: AppTypography.bodySmall.copyWith(
-                            color: AppColors.textSecondary,
-                          ),
-                        ),
-                      ],
+              ),
+              if (isCustomer && booking.status == BookingStatus.completed)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpacing.md,
+                    0,
+                    AppSpacing.md,
+                    AppSpacing.md,
+                  ),
+                  child: AppButton(
+                    label: 'تقييم مقدم الخدمة',
+                    expand: false,
+                    onPressed: () => context.pushNamed(
+                      'customer-review',
+                      pathParameters: {'bookingId': booking.id},
+                      extra: CustomerReviewRouteArgs(
+                        bookingId: booking.id,
+                        bookingStatus: booking.status,
+                        providerName: booking.otherPartyDisplayName.isEmpty
+                            ? 'مقدم الخدمة'
+                            : booking.otherPartyDisplayName,
+                      ),
                     ),
                   ),
-                  BookingStatusBadge(status: booking.status),
-                ],
-              ),
-            ),
+                ),
+            ],
           ),
         );
       },
     );
   }
 }
+
