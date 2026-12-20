@@ -15,7 +15,10 @@ import '../../../core/tokens/app_typography.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../../../core/widgets/app_text_field.dart';
+import '../../media/application/media_image_service.dart';
+import '../../media/data/media_repository.dart';
 import '../application/provider_setup_cubit.dart';
+import '../data/provider_profile_picture_repository.dart';
 import '../data/provider_setup_repository.dart';
 import '../domain/provider_setup_data.dart';
 import '../domain/provider_setup_validator.dart';
@@ -58,13 +61,20 @@ class _ProviderSetupRouteState extends State<ProviderSetupRoute> {
           );
         }
         final client = sl<ApiClient>();
+        final remote = ApiProviderSetupDataSource(client);
         final repository = ApiProviderSetupRepository(
-          remote: ApiProviderSetupDataSource(client),
+          remote: remote,
           catalogue: catalogue,
         );
         return ProviderSetupScreen(
           catalogue: catalogue,
           repository: repository,
+          profilePictures: ApiProviderProfilePictureRepository(
+            accounts: remote,
+            images: sl<MediaImageService>(),
+            media: sl<MediaRepository>(),
+            policy: sl<MediaCompressionPolicy>(),
+          ),
         );
       },
     );
@@ -75,11 +85,13 @@ class ProviderSetupScreen extends StatefulWidget {
   const ProviderSetupScreen({
     required this.catalogue,
     required this.repository,
+    this.profilePictures,
     super.key,
   });
 
   final ReferenceCatalogue catalogue;
   final ProviderSetupRepository repository;
+  final ProviderProfilePictureRepository? profilePictures;
 
   @override
   State<ProviderSetupScreen> createState() => _ProviderSetupScreenState();
@@ -110,6 +122,7 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
     _cubit = ProviderSetupCubit(
       repository: widget.repository,
       catalogue: widget.catalogue,
+      profilePictures: widget.profilePictures,
     )..load();
   }
 
@@ -124,8 +137,8 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
     super.dispose();
   }
 
-  void _syncControllers(ProviderSetupData data) {
-    if (_synced) return;
+  void _syncControllers(ProviderSetupData data, {bool force = false}) {
+    if (_synced && !force) return;
     _nameController.text = data.fullName;
     _emailController.text = data.email;
     _yearsController.text = data.yearsOfExperience;
@@ -183,7 +196,9 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
         leading: state.isEditingSection
             ? IconButton(
                 tooltip: 'إلغاء التعديل',
-                onPressed: state.isSaving ? null : _confirmCancelSectionEdit,
+                onPressed: state.isSaving || state.isPickingPicture
+                    ? null
+                    : _confirmCancelSectionEdit,
                 icon: const Icon(Icons.close),
               )
             : state.step == 0
@@ -264,7 +279,9 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
               child: AppButton(
                 label: buttonLabel,
                 isLoading: state.isSaving,
-                onPressed: state.isSaving ? null : _cubit.continueOrSave,
+                onPressed: state.isSaving || state.isPickingPicture
+                    ? null
+                    : _cubit.continueOrSave,
               ),
             ),
           ],
@@ -298,31 +315,17 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
         ],
       ),
     );
-    if (shouldDiscard == true && mounted) _cubit.cancelSectionEdit();
+    if (shouldDiscard == true && mounted) {
+      await _cubit.cancelSectionEdit();
+      if (mounted) _syncControllers(_cubit.state.data, force: true);
+    }
   }
 
   Widget _profileStep(ProviderSetupState state) {
     final editing = state.isEditingSection;
     return Column(
       children: [
-        Semantics(
-          image: true,
-          label: 'صورة افتراضية لمقدم الخدمة',
-          child: SizedBox(
-            width: 100,
-            height: 100,
-            child: Stack(
-              children: [
-                SvgPicture.asset('assets/icons/provider_avatar_bg.svg'),
-                Positioned(
-                  left: 22,
-                  top: 22,
-                  child: SvgPicture.asset('assets/icons/provider_avatar.svg'),
-                ),
-              ],
-            ),
-          ),
-        ),
+        _profilePicture(state),
         const SizedBox(height: AppSpacing.sm),
         Text(
           'صورة الملف الشخصي اختيارية',
@@ -330,6 +333,25 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
             color: AppColors.brandPrimary,
           ),
         ),
+        if (widget.profilePictures != null) ...[
+          TextButton.icon(
+            onPressed: state.isSaving || state.isPickingPicture
+                ? null
+                : _cubit.pickPicture,
+            icon: const Icon(Icons.photo_library_outlined),
+            label: Text(
+              state.data.profilePictureMediaAssetId == null &&
+                      state.pictureSelection == null
+                  ? 'اختيار صورة'
+                  : 'تغيير الصورة',
+            ),
+          ),
+          if (state.pictureSelection != null)
+            TextButton(
+              onPressed: state.isSaving ? null : _cubit.clearPictureSelection,
+              child: const Text('إلغاء الصورة المختارة'),
+            ),
+        ],
         const SizedBox(height: AppSpacing.xl),
         AppTextField(
           label: 'الاسم الكامل',
@@ -367,6 +389,40 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
           onChanged: (value) => _update(state.data.copyWith(bio: value)),
         ),
       ],
+    );
+  }
+
+  Widget _profilePicture(ProviderSetupState state) {
+    final bytes = state.pictureSelection?.bytes ?? state.pictureBytes;
+    final url = state.pictureUrl;
+    final fallback = Stack(
+      children: [
+        SvgPicture.asset('assets/icons/provider_avatar_bg.svg'),
+        Positioned(
+          left: 22,
+          top: 22,
+          child: SvgPicture.asset('assets/icons/provider_avatar.svg'),
+        ),
+      ],
+    );
+    return Semantics(
+      image: true,
+      label: 'صورة الملف الشخصي لمقدم الخدمة',
+      child: SizedBox(
+        width: 100,
+        height: 100,
+        child: ClipOval(
+          child: bytes != null
+              ? Image.memory(bytes, fit: BoxFit.cover)
+              : url != null
+              ? Image.network(
+                  url.toString(),
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => fallback,
+                )
+              : fallback,
+        ),
+      ),
     );
   }
 
@@ -523,7 +579,7 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
               state.data.copyWith(
                 periods: [
                   ...state.data.periods,
-              const WorkingPeriod(startTime: '20:00', endTime: '22:00'),
+                  const WorkingPeriod(startTime: '20:00', endTime: '22:00'),
                 ],
               ),
             );
@@ -690,7 +746,10 @@ class _ProviderSetupScreenState extends State<ProviderSetupScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: AppSpacing.sm),
               child: OutlinedButton(
-                onPressed: () => _cubit.editSection(section.$2),
+                onPressed: () {
+                  _syncControllers(_cubit.state.data, force: true);
+                  _cubit.editSection(section.$2);
+                },
                 style: OutlinedButton.styleFrom(
                   padding: const EdgeInsets.symmetric(
                     horizontal: AppSpacing.lg,

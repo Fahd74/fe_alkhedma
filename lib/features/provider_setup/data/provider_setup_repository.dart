@@ -90,6 +90,10 @@ class ApiProviderSetupRepository implements ProviderSetupRepository {
     return ProviderSetupData(
       fullName: _string(account['fullName']),
       email: _string(account['email']),
+      profilePictureMediaAssetId:
+          account['profilePictureMediaAssetId'] is String
+          ? account['profilePictureMediaAssetId'] as String
+          : null,
       bio: _string(profile['bio']),
       yearsOfExperience: _string(profile['yearsOfExperience']),
       serviceCategoryId: categoryId is String && categories.contains(categoryId)
@@ -98,7 +102,7 @@ class ApiProviderSetupRepository implements ProviderSetupRepository {
       startingPriceEgp: _toEgp(service['startingPricePiastres']),
       governorateIds: _stringSet(coverage['governorateIds']),
       weekdays: _weekdaySet(schedule['workingDays']),
-      periods: rawPeriods.isEmpty
+      periods: schedule.isEmpty
           ? const [WorkingPeriod(startTime: '10:00', endTime: '20:00')]
           : rawPeriods,
     );

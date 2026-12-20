@@ -11,6 +11,7 @@ class ProviderSetupData {
   const ProviderSetupData({
     this.fullName = '',
     this.email = '',
+    this.profilePictureMediaAssetId,
     this.bio = '',
     this.yearsOfExperience = '',
     this.serviceCategoryId,
@@ -22,6 +23,7 @@ class ProviderSetupData {
 
   final String fullName;
   final String email;
+  final String? profilePictureMediaAssetId;
   final String bio;
   final String yearsOfExperience;
   final String? serviceCategoryId;
@@ -33,6 +35,7 @@ class ProviderSetupData {
   ProviderSetupData copyWith({
     String? fullName,
     String? email,
+    String? profilePictureMediaAssetId,
     String? bio,
     String? yearsOfExperience,
     String? serviceCategoryId,
@@ -45,6 +48,8 @@ class ProviderSetupData {
     return ProviderSetupData(
       fullName: fullName ?? this.fullName,
       email: email ?? this.email,
+      profilePictureMediaAssetId:
+          profilePictureMediaAssetId ?? this.profilePictureMediaAssetId,
       bio: bio ?? this.bio,
       yearsOfExperience: yearsOfExperience ?? this.yearsOfExperience,
       serviceCategoryId: clearServiceCategory
@@ -60,9 +65,8 @@ class ProviderSetupData {
   int? get yearsValue => int.tryParse(yearsOfExperience.trim());
 
   int? get startingPricePiastres {
-    final match = RegExp(
-      r'^(\d+)(?:\.(\d{1,2}))?$',
-    ).firstMatch(startingPriceEgp.trim());
+    final match = RegExp(r'^(\d+)(?:\.(\d{1,2}))?$')
+        .firstMatch(startingPriceEgp.trim());
     if (match == null) return null;
     final pounds = int.parse(match.group(1)!);
     final fraction = (match.group(2) ?? '').padRight(2, '0');
