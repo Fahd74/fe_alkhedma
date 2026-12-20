@@ -225,6 +225,7 @@ class FirestoreBookingRepository:
             "status": "Pending",
             "version": 1,
             "startingPricePiastres": starting_price,
+            "latestProposedPricePiastres": payload["initialOffer"]["amountPiastres"],
             "requestedAppointmentAt": appointment,
             "serviceAppointmentAt": appointment,
             "createdAt": now,
@@ -821,6 +822,7 @@ class FirestoreBookingRepository:
                 }
                 if "note" in payload:
                     item["note"] = payload["note"]
+                changes["latestProposedPricePiastres"] = payload["amountPiastres"]
                 result_record = _offer_to_api(item_ref.id, item, booking)
             else:
                 proposed_time = payload["appointmentAt"]
@@ -1022,6 +1024,12 @@ def _booking_to_api(booking: dict) -> dict:
         result["confirmedAppointmentAt"] = _iso(booking["confirmedAppointmentAt"])
     if booking.get("agreedPricePiastres") is not None:
         result["agreedPricePiastres"] = booking["agreedPricePiastres"]
+    if booking.get("latestProposedPricePiastres") is not None:
+        result["latestProposedPricePiastres"] = booking["latestProposedPricePiastres"]
+    category_id = service_snapshot.get("serviceCategoryId")
+    category_name = service_snapshot.get("serviceCategoryDisplayName")
+    if category_id is not None and category_name is not None:
+        result["serviceCategory"] = {"id": category_id, "name": category_name}
     return result
 
 

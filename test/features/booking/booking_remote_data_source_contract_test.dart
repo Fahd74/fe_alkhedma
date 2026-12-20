@@ -33,6 +33,8 @@ void main() {
       'buildingNumber': '12',
     },
     'startingPricePiastres': 30000,
+    'latestProposedPricePiastres': 42000,
+    'serviceCategory': {'id': 'plumbing', 'name': 'سباكة'},
     'requestedAppointmentAt': '2026-12-22T10:30:00Z',
     'createdAt': '2026-12-18T10:00:00Z',
     'updatedAt': '2026-12-19T10:00:00Z',
@@ -54,7 +56,14 @@ void main() {
           if (request.uri.path.endsWith('/offers')) postedBody = body;
         }
         requests.add('${request.method} ${request.uri.path}');
-        if (request.uri.path.endsWith('/offers') && request.method == 'POST') {
+        if (request.uri.path.endsWith('/active') && request.method == 'GET') {
+          await _send(request, 200, {
+            'data': [booking],
+            'meta': {'requestId': 'req-active'},
+            'pagination': {'nextCursor': 'cursor-2', 'hasMore': true},
+          });
+        } else if (request.uri.path.endsWith('/offers') &&
+            request.method == 'POST') {
           postedKey = request.headers.value('Idempotency-Key');
           await _send(request, 201, {
             'data': {
@@ -148,6 +157,20 @@ void main() {
   });
 
   tearDown(() => server.close(force: true));
+
+  test('loads the authenticated active-booking list contract', () async {
+    final result = await source.getActiveBookings();
+
+    expect(result.items, hasLength(1));
+    expect(result.items.single.id, 'booking-1');
+    expect(result.items.single.counterpartDisplayName, 'أحمد علي');
+    expect(result.items.single.serviceCategory, 'سباكة');
+    expect(result.items.single.currentPricePiastres, 42000);
+    expect(result.hasMore, isTrue);
+    expect(result.nextCursor, 'cursor-2');
+    expect(requests, contains('GET /api/v1/bookings/me/active'));
+    expect(requests, contains('POST /api/v1/bookings/party-display/batch'));
+  });
 
   test(
     'parses real booking and reply resources from the API envelopes',

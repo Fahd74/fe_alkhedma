@@ -22,10 +22,27 @@ class ProviderBookingInboxScreen extends StatefulWidget {
 
 class _ProviderBookingInboxScreenState
     extends State<ProviderBookingInboxScreen> {
+  final ScrollController _scrollController = ScrollController();
+
   @override
   void initState() {
     super.initState();
     context.read<BookingCubit>().loadProviderRequests();
+    _scrollController.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    if (position.pixels >= position.maxScrollExtent - 200) {
+      context.read<BookingCubit>().loadMoreProviderRequests();
+    }
+  }
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
   }
 
   @override
@@ -55,10 +72,38 @@ class _ProviderBookingInboxScreenState
             onRefresh: () =>
                 context.read<BookingCubit>().loadProviderRequests(),
             child: ListView.separated(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(AppSpacing.md),
-              itemCount: state.requests.length,
+              itemCount: state.requests.length + 1,
               separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
               itemBuilder: (context, index) {
+                if (index == state.requests.length) {
+                  if (state.isLoadingMoreRequests) {
+                    return const Padding(
+                      padding: EdgeInsets.all(AppSpacing.md),
+                      child: Center(child: CircularProgressIndicator()),
+                    );
+                  }
+                  if (!state.requestsHasMore) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    children: [
+                      if (state.errorMessage != null)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+                          child: Text(state.errorMessage!),
+                        ),
+                      TextButton(
+                        onPressed: () => context
+                            .read<BookingCubit>()
+                            .loadMoreProviderRequests(),
+                        child: const Text('تحميل المزيد'),
+                      ),
+                    ],
+                  );
+                }
                 final booking = state.requests[index];
                 return _ProviderRequestCard(
                   booking: booking,

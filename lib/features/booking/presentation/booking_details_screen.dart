@@ -66,10 +66,17 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       BookingCancellationReason.providerSchedulingConflict;
   DateTime? _proposedAppointment;
   VoidCallback? _unregisterRefreshTarget;
+  bool _initialBookingRefreshStarted = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (!_initialBookingRefreshStarted) {
+      _initialBookingRefreshStarted = true;
+      unawaited(
+        context.read<BookingCubit>().refreshBookingDetails(widget.bookingId),
+      );
+    }
     _registerRefreshTarget();
   }
 

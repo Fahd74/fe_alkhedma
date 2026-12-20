@@ -7037,6 +7037,30 @@
             "type": "integer",
             "minimum": 0
           },
+          "latestProposedPricePiastres": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "serviceCategory": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              }
+            },
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name"
+            ]
+          },
           "requestedAppointmentAt": {
             "type": "string",
             "format": "date-time"
