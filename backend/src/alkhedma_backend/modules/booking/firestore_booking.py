@@ -315,6 +315,53 @@ class FirestoreBookingRepository:
             raise BookingNotFound()
         return _booking_to_api(booking)
 
+    def get_party_display_batch(self, *, account_id: str, booking_ids: list[str]) -> list[dict]:
+        # Verify caller participation in every requested Booking before
+        # resolving counterpart display data; fail the entire batch on 404.
+        entries: list[tuple[str, str]] = []
+        counterpart_ids: set[str] = set()
+        for booking_id in booking_ids:
+            snapshot = self._db.collection(BOOKINGS).document(booking_id).get()
+            if not snapshot.exists:
+                raise BookingNotFound()
+            booking = snapshot.to_dict() or {}
+            participants = booking.get("participantAccountIds")
+            if not isinstance(participants, list) or account_id not in participants:
+                raise BookingNotFound()
+            counterpart_id = (
+                booking.get("providerAccountId")
+                if account_id == booking.get("customerAccountId")
+                else booking.get("customerAccountId")
+            )
+            if not isinstance(counterpart_id, str) or not counterpart_id:
+                raise BookingDependenciesUnavailable("Booking counterpart account is unavailable")
+            entries.append((booking_id, counterpart_id))
+            counterpart_ids.add(counterpart_id)
+
+        accounts: dict[str, dict] = {}
+        for counterpart_id in counterpart_ids:
+            snap = self._db.collection(USER_ACCOUNTS).document(counterpart_id).get()
+            if not snap.exists:
+                raise BookingDependenciesUnavailable("Booking counterpart account is unavailable")
+            data = snap.to_dict() or {}
+            full_name = data.get("fullName")
+            if not isinstance(full_name, str) or not full_name.strip():
+                raise BookingDependenciesUnavailable("Booking counterpart display name is unavailable")
+            accounts[counterpart_id] = data
+
+        results: list[dict] = []
+        for booking_id, counterpart_id in entries:
+            account = accounts[counterpart_id]
+            item: dict = {
+                "bookingId": booking_id,
+                "counterpartDisplayName": account["fullName"].strip()[:100],
+            }
+            picture_id = account.get("profilePictureMediaAssetId")
+            if isinstance(picture_id, str) and picture_id:
+                item["counterpartProfilePictureMediaAssetId"] = picture_id
+            results.append(item)
+        return results
+
     def list_offers(self, *, account_id: str, booking_id: str, limit: int, cursor: str | None):
         return self._list_negotiation_records(
             account_id=account_id, booking_id=booking_id, kind="offers", limit=limit, cursor=cursor

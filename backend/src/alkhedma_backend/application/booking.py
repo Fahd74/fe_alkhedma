@@ -101,6 +101,12 @@ class BookingService:
         _, principal = self._principal(token)
         return self._repository.get_booking(account_id=principal["accountId"], booking_id=booking_id)
 
+    def get_party_display_batch(self, *, token: str, booking_ids: list[str]) -> list[dict]:
+        _, principal = self._principal(token)
+        return self._repository.get_party_display_batch(
+            account_id=principal["accountId"], booking_ids=booking_ids
+        )
+
     def list_active(self, *, token: str, limit: int, cursor: str | None) -> tuple[list[dict], dict]:
         _, principal = self._principal(token)
         return self._repository.list_active(principal=principal, limit=limit, cursor=cursor)
@@ -178,6 +184,29 @@ class BookingService:
                 # is best effort and must not turn that success into an API error.
                 self._logger.warning("booking_notification_dispatch_failed")
         return dict(result)
+
+
+def validate_party_display_batch(body: object) -> list[str]:
+    """Validate Booking party-display batch request DTO."""
+    if not isinstance(body, dict):
+        raise BookingValidationError({"body": ["invalid_object"]})
+    errors: dict[str, list[str]] = {}
+    if set(body) - {"bookingIds"}:
+        errors["body"] = ["unexpected_field"]
+    booking_ids = body.get("bookingIds")
+    if "bookingIds" not in body:
+        errors["bookingIds"] = ["required"]
+    elif not isinstance(booking_ids, list):
+        errors["bookingIds"] = ["invalid_array"]
+    elif not 1 <= len(booking_ids) <= 50:
+        errors["bookingIds"] = ["invalid_length"]
+    elif any(not isinstance(value, str) or not 1 <= len(value) <= 128 for value in booking_ids):
+        errors["bookingIds"] = ["invalid_item"]
+    elif len(set(booking_ids)) != len(booking_ids):
+        errors["bookingIds"] = ["duplicate_item"]
+    if errors:
+        raise BookingValidationError(errors)
+    return list(booking_ids)
 
 
 def validate_booking_lifecycle_command(kind: str, body: object) -> dict:
