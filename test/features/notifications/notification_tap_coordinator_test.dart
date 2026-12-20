@@ -33,6 +33,22 @@ void main() {
 
     expect(destination.bookingIds, ['booking-1', 'booking-2']);
   });
+
+  test('openIntent routes a foreground banner tap immediately', () {
+    final destination = _FakeDestination();
+    final coordinator = NotificationTapCoordinator(
+      handler: NotificationTapHandler(_FakeSource(initial: const {})),
+      destination: destination,
+    );
+    coordinator.openIntent(
+      const BookingNotificationTapIntent(
+        eventType: 'offerSubmitted',
+        bookingId: 'booking-3',
+        notificationId: 'notification-3',
+      ),
+    );
+    expect(destination.bookingIds, ['booking-3']);
+  });
 }
 
 class _FakeSource implements NotificationTapMessageSource {
