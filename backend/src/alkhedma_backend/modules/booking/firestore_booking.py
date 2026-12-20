@@ -37,6 +37,19 @@ PROVIDER_COVERAGES = "providerCoverages"
 PROVIDER_SCHEDULES = "providerWorkingSchedules"
 BOOKINGS = "bookings"
 
+_DELETED_COUNTERPART_NAME = "مستخدم محذوف"
+
+
+def _is_document_id(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and 1 <= len(value) <= 128
+        and "/" not in value
+        and value not in {".", ".."}
+        and not (value.startswith("__") and value.endswith("__") and len(value) > 4)
+        and value == value.strip()
+    )
+
 STORAGE_TO_API_STATUS = {
     "Pending": "pending",
     "Clarification": "clarification",
@@ -332,43 +345,65 @@ class FirestoreBookingRepository:
     def get_party_display_batch(self, *, account_id: str, booking_ids: list[str]) -> list[dict]:
         # Verify caller participation in every requested Booking before
         # resolving counterpart display data; fail the entire batch on 404.
+        # Two batch reads (bookings, then counterpart accounts) instead of
+        # one read per Booking plus one per counterpart.
+        booking_refs = [self._db.collection(BOOKINGS).document(bid) for bid in booking_ids]
+        bookings = {
+            snapshot.id: snapshot
+            for snapshot in self._db.get_all(booking_refs)
+        }
         entries: list[tuple[str, str]] = []
-        counterpart_ids: set[str] = set()
+        counterpart_ids: list[str] = []
         for booking_id in booking_ids:
-            snapshot = self._db.collection(BOOKINGS).document(booking_id).get()
-            if not snapshot.exists:
+            snapshot = bookings.get(booking_id)
+            if snapshot is None or not snapshot.exists:
                 raise BookingNotFound()
             booking = snapshot.to_dict() or {}
             participants = booking.get("participantAccountIds")
-            if not isinstance(participants, list) or account_id not in participants:
+            customer_id = booking.get("customerAccountId")
+            provider_id = booking.get("providerAccountId")
+            # The caller must be one of the two parties, not merely present
+            # in participantAccountIds: a third/corrupt entry there must not
+            # receive either party's display data.
+            if (
+                not isinstance(participants, list)
+                or account_id not in participants
+                or account_id not in {customer_id, provider_id}
+                or customer_id == provider_id
+            ):
                 raise BookingNotFound()
-            counterpart_id = (
-                booking.get("providerAccountId")
-                if account_id == booking.get("customerAccountId")
-                else booking.get("customerAccountId")
-            )
+            counterpart_id = provider_id if account_id == customer_id else customer_id
             if not isinstance(counterpart_id, str) or not counterpart_id:
                 raise BookingDependenciesUnavailable("Booking counterpart account is unavailable")
             entries.append((booking_id, counterpart_id))
-            counterpart_ids.add(counterpart_id)
+            if counterpart_id not in counterpart_ids:
+                counterpart_ids.append(counterpart_id)
 
-        accounts: dict[str, dict] = {}
-        for counterpart_id in counterpart_ids:
-            snap = self._db.collection(USER_ACCOUNTS).document(counterpart_id).get()
-            if not snap.exists:
-                raise BookingDependenciesUnavailable("Booking counterpart account is unavailable")
-            data = snap.to_dict() or {}
-            full_name = data.get("fullName")
-            if not isinstance(full_name, str) or not full_name.strip():
-                raise BookingDependenciesUnavailable("Booking counterpart display name is unavailable")
-            accounts[counterpart_id] = data
+        # A counterpart ID that cannot be a document ID (corrupt data) is
+        # treated like a deleted account below, never passed to document().
+        resolvable = [cid for cid in counterpart_ids if _is_document_id(cid)]
+        account_refs = [self._db.collection(USER_ACCOUNTS).document(cid) for cid in resolvable]
+        accounts = {
+            snapshot.id: (snapshot.to_dict() or {})
+            for snapshot in self._db.get_all(account_refs)
+            if snapshot.exists
+        }
 
         results: list[dict] = []
         for booking_id, counterpart_id in entries:
-            account = accounts[counterpart_id]
+            account = accounts.get(counterpart_id) or {}
+            full_name = account.get("fullName")
+            if not isinstance(full_name, str) or not full_name.strip():
+                # Deleted/blank counterpart: placeholder name, no picture.
+                # One missing account must not fail the whole batch (and the
+                # booking list behind it) with 503.
+                results.append(
+                    {"bookingId": booking_id, "counterpartDisplayName": _DELETED_COUNTERPART_NAME}
+                )
+                continue
             item: dict = {
                 "bookingId": booking_id,
-                "counterpartDisplayName": account["fullName"].strip()[:100],
+                "counterpartDisplayName": full_name.strip()[:100],
             }
             picture_id = account.get("profilePictureMediaAssetId")
             if isinstance(picture_id, str) and picture_id:

@@ -222,7 +222,18 @@ def validate_party_display_batch(body: object) -> list[str]:
         errors["bookingIds"] = ["invalid_array"]
     elif not 1 <= len(booking_ids) <= 50:
         errors["bookingIds"] = ["invalid_length"]
-    elif any(not isinstance(value, str) or not 1 <= len(value) <= 128 for value in booking_ids):
+    elif any(
+        not isinstance(value, str)
+        or not 1 <= len(value) <= 128
+        # Never a Firestore document ID: path separator, "." / "..", the
+        # reserved __.*__ form, or surrounding whitespace. Rejecting here is
+        # a 422; letting it reach document() raised and surfaced as 503.
+        or "/" in value
+        or value in {".", ".."}
+        or (value.startswith("__") and value.endswith("__") and len(value) > 4)
+        or value != value.strip()
+        for value in booking_ids
+    ):
         errors["bookingIds"] = ["invalid_item"]
     elif len(set(booking_ids)) != len(booking_ids):
         errors["bookingIds"] = ["duplicate_item"]
