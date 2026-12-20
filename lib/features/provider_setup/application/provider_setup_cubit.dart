@@ -1,7 +1,11 @@
+import 'dart:typed_data';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/config/reference_catalogue.dart';
 import '../../../core/network/api_exceptions.dart';
+import '../../media/application/media_image_service.dart';
+import '../data/provider_profile_picture_repository.dart';
 import '../data/provider_setup_repository.dart';
 import '../domain/provider_setup_data.dart';
 import '../domain/provider_setup_validator.dart';
@@ -13,6 +17,10 @@ class ProviderSetupState {
     this.isSaving = false,
     this.isComplete = false,
     this.isEditingSection = false,
+    this.isPickingPicture = false,
+    this.pictureSelection,
+    this.pictureBytes,
+    this.pictureUrl,
     this.step = 0,
     this.errorMessage,
     this.fieldErrors = const {},
@@ -23,6 +31,10 @@ class ProviderSetupState {
   final bool isSaving;
   final bool isComplete;
   final bool isEditingSection;
+  final bool isPickingPicture;
+  final MediaImageSelection? pictureSelection;
+  final Uint8List? pictureBytes;
+  final Uri? pictureUrl;
   final int step;
   final String? errorMessage;
   final Map<String, String> fieldErrors;
@@ -35,6 +47,13 @@ class ProviderSetupState {
     bool? isSaving,
     bool? isComplete,
     bool? isEditingSection,
+    bool? isPickingPicture,
+    MediaImageSelection? pictureSelection,
+    bool clearPictureSelection = false,
+    Uint8List? pictureBytes,
+    bool clearPictureBytes = false,
+    Uri? pictureUrl,
+    bool clearPictureUrl = false,
     int? step,
     String? errorMessage,
     bool clearError = false,
@@ -45,6 +64,12 @@ class ProviderSetupState {
     isSaving: isSaving ?? this.isSaving,
     isComplete: isComplete ?? this.isComplete,
     isEditingSection: isEditingSection ?? this.isEditingSection,
+    isPickingPicture: isPickingPicture ?? this.isPickingPicture,
+    pictureSelection: clearPictureSelection
+        ? null
+        : pictureSelection ?? this.pictureSelection,
+    pictureBytes: clearPictureBytes ? null : pictureBytes ?? this.pictureBytes,
+    pictureUrl: clearPictureUrl ? null : pictureUrl ?? this.pictureUrl,
     step: step ?? this.step,
     errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
     fieldErrors: fieldErrors ?? this.fieldErrors,
@@ -55,28 +80,91 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
   ProviderSetupCubit({
     required ProviderSetupRepository repository,
     required ReferenceCatalogue catalogue,
+    ProviderProfilePictureRepository? profilePictures,
   }) : _repository = repository,
+       _profilePictures = profilePictures,
        _validator = ProviderSetupValidator(catalogue),
        super(const ProviderSetupState());
 
   final ProviderSetupRepository _repository;
+  final ProviderProfilePictureRepository? _profilePictures;
   final ProviderSetupValidator _validator;
   ProviderSetupData? _sectionEditSnapshot;
+  String? _pendingPictureAssetId;
+  bool _refreshOnCancel = false;
+  final _confirmedSections = <ProviderSetupSection, ProviderSetupData>{};
 
   Future<void> load() async {
     emit(state.copyWith(isLoading: true, clearError: true));
     try {
       final data = await _repository.load();
-      emit(state.copyWith(data: data, isLoading: false));
+      if (isClosed) return;
+      final pictureChanged =
+          data.profilePictureMediaAssetId !=
+          state.data.profilePictureMediaAssetId;
+      emit(
+        state.copyWith(
+          data: data,
+          isLoading: false,
+          isComplete: _validator.validate(data).isEmpty,
+          clearPictureBytes: pictureChanged,
+          clearPictureUrl: pictureChanged,
+        ),
+      );
+      await _loadPictureUrl(data.profilePictureMediaAssetId);
     } catch (error) {
-      emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
+      if (!isClosed) {
+        emit(
+          state.copyWith(isLoading: false, errorMessage: _messageFor(error)),
+        );
+      }
     }
+  }
+
+  Future<void> _loadPictureUrl(String? id) async {
+    final pictures = _profilePictures;
+    if (id == null || id.isEmpty || pictures == null) return;
+    try {
+      final url = await pictures.downloadUrl(id);
+      if (!isClosed && state.data.profilePictureMediaAssetId == id) {
+        emit(state.copyWith(pictureUrl: url));
+      }
+    } catch (_) {
+      // The profile remains usable if its thumbnail cannot be loaded.
+    }
+  }
+
+  Future<void> pickPicture() async {
+    final pictures = _profilePictures;
+    if (pictures == null || state.isPickingPicture || state.isSaving) return;
+    emit(state.copyWith(isPickingPicture: true, clearError: true));
+    try {
+      final selection = await pictures.pick();
+      if (isClosed) return;
+      if (selection != null) {
+        _pendingPictureAssetId = null;
+        emit(state.copyWith(pictureSelection: selection));
+      }
+    } catch (error) {
+      if (!isClosed) {
+        emit(state.copyWith(errorMessage: _messageFor(error)));
+      }
+    } finally {
+      if (!isClosed) emit(state.copyWith(isPickingPicture: false));
+    }
+  }
+
+  void clearPictureSelection() {
+    if (state.isSaving || state.isPickingPicture) return;
+    _pendingPictureAssetId = null;
+    emit(state.copyWith(clearPictureSelection: true, clearError: true));
   }
 
   void update(ProviderSetupData data) =>
       emit(state.copyWith(data: data, clearError: true, fieldErrors: const {}));
 
   void editSection(ProviderSetupSection section) {
+    _confirmedSections.clear();
     _sectionEditSnapshot = state.data;
     emit(
       state.copyWith(
@@ -89,17 +177,26 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
     );
   }
 
-  void cancelSectionEdit() {
+  Future<void> cancelSectionEdit() async {
+    if (state.isSaving || state.isPickingPicture) return;
+    final refresh = _refreshOnCancel;
+    _refreshOnCancel = false;
+    _confirmedSections.clear();
+    if (state.section == ProviderSetupSection.profile) {
+      _pendingPictureAssetId = null;
+    }
     emit(
       state.copyWith(
         data: _sectionEditSnapshot ?? state.data,
         isEditingSection: false,
-        isComplete: true,
+        isComplete: !refresh,
         clearError: true,
         fieldErrors: const {},
+        clearPictureSelection: state.section == ProviderSetupSection.profile,
       ),
     );
     _sectionEditSnapshot = null;
+    if (refresh) await load();
   }
 
   void backToPreviousStep() {
@@ -109,6 +206,7 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
   }
 
   Future<bool> continueOrSave() async {
+    if (state.isPickingPicture || state.isSaving) return false;
     final errors = _validator.validate(state.data, section: state.section);
     if (errors.isNotEmpty) {
       emit(state.copyWith(fieldErrors: errors, clearError: true));
@@ -139,17 +237,97 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
   }
 
   Future<bool> _saveSections(Iterable<ProviderSetupSection> sections) async {
+    if (state.isEditingSection) _refreshOnCancel = true;
     emit(
       state.copyWith(isSaving: true, clearError: true, fieldErrors: const {}),
     );
+    String? attachedPictureId;
+    MediaImageSelection? attachedSelection;
     try {
       for (final section in sections) {
-        await _repository.saveSection(section, state.data);
+        final confirmed = _confirmedSections[section];
+        if (confirmed == null ||
+            !_sameSection(section, confirmed, state.data)) {
+          final submitted = state.data;
+          await _repository.saveSection(section, submitted);
+          if (isClosed) return false;
+          _confirmedSections[section] = submitted;
+        }
+        final selection = state.pictureSelection;
+        final pictures = _profilePictures;
+        if (section == ProviderSetupSection.profile &&
+            selection != null &&
+            pictures != null) {
+          final id = _pendingPictureAssetId ?? await pictures.upload(selection);
+          if (isClosed) return false;
+          _pendingPictureAssetId = id;
+          await pictures.attach(id);
+          if (isClosed) return false;
+          attachedPictureId = id;
+          attachedSelection = selection;
+          _pendingPictureAssetId = null;
+          emit(
+            state.copyWith(
+              data: state.data.copyWith(profilePictureMediaAssetId: id),
+              pictureBytes: selection.bytes,
+              clearPictureSelection: true,
+              clearPictureUrl: true,
+            ),
+          );
+        }
       }
-      if (state.isEditingSection) _sectionEditSnapshot = state.data;
-      emit(state.copyWith(isSaving: false, isComplete: true));
+      final saved = await _repository.load();
+      if (isClosed) return false;
+      final complete = _validator.validate(saved).isEmpty;
+      final changed = _confirmedSections.entries
+          .where((entry) => !_sameSection(entry.key, entry.value, saved))
+          .map((entry) => entry.key)
+          .toList();
+      for (final section in changed) {
+        _confirmedSections.remove(section);
+      }
+      final pictureMismatch =
+          attachedPictureId != null &&
+          saved.profilePictureMediaAssetId != attachedPictureId;
+      if (!complete || changed.isNotEmpty || pictureMismatch) {
+        final firstIncomplete = pictureMismatch
+            ? ProviderSetupSection.profile
+            : !complete
+            ? ProviderSetupSection.values.firstWhere(
+                (section) =>
+                    _validator.validate(saved, section: section).isNotEmpty,
+              )
+            : changed.first;
+        if (pictureMismatch) _pendingPictureAssetId = attachedPictureId;
+        emit(
+          state.copyWith(
+            isSaving: false,
+            isComplete: false,
+            isEditingSection:
+                state.isEditingSection && state.section == firstIncomplete,
+            step: firstIncomplete.index,
+            pictureSelection: pictureMismatch ? attachedSelection : null,
+            clearPictureBytes: pictureMismatch,
+            clearPictureUrl: pictureMismatch,
+            errorMessage: 'راجعي بيانات الإعداد المتبقية قبل الإكمال.',
+          ),
+        );
+        return false;
+      }
+      _sectionEditSnapshot = null;
+      _refreshOnCancel = false;
+      _confirmedSections.clear();
+      emit(
+        state.copyWith(
+          data: saved,
+          isSaving: false,
+          isComplete: true,
+          isEditingSection: false,
+        ),
+      );
       return true;
     } catch (error) {
+      if (isClosed) return false;
       emit(
         state.copyWith(
           isSaving: false,
@@ -160,6 +338,40 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
       return false;
     }
   }
+
+  bool _sameSection(
+    ProviderSetupSection section,
+    ProviderSetupData before,
+    ProviderSetupData after,
+  ) => switch (section) {
+    ProviderSetupSection.profile =>
+      before.fullName.trim() == after.fullName.trim() &&
+          before.bio.trim() == after.bio.trim() &&
+          (before.yearsOfExperience.trim().isEmpty
+                  ? null
+                  : before.yearsValue) ==
+              (after.yearsOfExperience.trim().isEmpty
+                  ? null
+                  : after.yearsValue),
+    ProviderSetupSection.service =>
+      before.serviceCategoryId == after.serviceCategoryId &&
+          before.startingPricePiastres == after.startingPricePiastres,
+    ProviderSetupSection.coverage =>
+      before.governorateIds.length == after.governorateIds.length &&
+          before.governorateIds.containsAll(after.governorateIds),
+    ProviderSetupSection.schedule =>
+      before.weekdays.length == after.weekdays.length &&
+          before.weekdays.containsAll(after.weekdays) &&
+          before.periods.length == after.periods.length &&
+          before.periods
+              .map((period) => '${period.startTime}/${period.endTime}')
+              .toSet()
+              .containsAll(
+                after.periods.map(
+                  (period) => '${period.startTime}/${period.endTime}',
+                ),
+              ),
+  };
 
   Map<String, String> _fieldErrorsFor(Object error) {
     if (error is! ApiException || error.fieldErrors == null) {
@@ -191,8 +403,7 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
 
   String? _uiFieldFor(String wireField) {
     if (wireField == 'startingPricePiastres') return 'startingPriceEgp';
-    if (wireField == 'workingDays' ||
-        wireField.startsWith('workingDays[')) {
+    if (wireField == 'workingDays' || wireField.startsWith('workingDays[')) {
       return wireField.contains('.periods') ? 'periods' : 'weekdays';
     }
     const supportedFields = {
@@ -215,9 +426,7 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
         .where((message) => message != null)
         .cast<String>()
         .toSet();
-    return messages.isEmpty
-        ? 'راجعي البيانات المدخلة.'
-        : messages.join('، ');
+    return messages.isEmpty ? 'راجعي البيانات المدخلة.' : messages.join('، ');
   }
 
   String? _arabicValidationCode(Object? value) {
@@ -240,7 +449,7 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
       'start_must_precede_end': 'تأكدي أن وقت البداية قبل وقت النهاية.',
       'overlap_not_allowed': 'فترات العمل لا يمكن أن تتداخل.',
       'periods_must_match_all_working_days':
-        'يجب أن تتطابق الفترات في أيام العمل.',
+          'يجب أن تتطابق الفترات في أيام العمل.',
       'required_or_unexpected_field': 'راجعي البيانات المطلوبة.',
       'invalid_object': 'راجعي بيانات الطلب.',
     };
@@ -259,6 +468,7 @@ class ProviderSetupCubit extends Cubit<ProviderSetupState> {
         return 'الحساب الحالي غير مسموح له بتعديل ملف مقدم الخدمة.';
       }
       if (error.isNetworkError || error.isTimeout) return error.message;
+      if (error.code?.startsWith('MEDIA_') ?? false) return error.message;
       return _arabicApiMessage(error);
     }
     return 'تعذر حفظ البيانات الآن. حاولي مرة أخرى.';
