@@ -42,7 +42,7 @@ def _list_options():
     cursor = request.args.get("cursor")
     if cursor is not None and not cursor:
         return None, error_response(
-            422, "VALIDATION_ERROR", "The request fields are invalid.",
+            400, "INVALID_REQUEST", "The pagination cursor is invalid.",
             {"fieldErrors": {"cursor": ["invalid_cursor"]}},
         )
     return {"limit": min(limit, 50), "cursor": cursor}, None
@@ -54,6 +54,13 @@ def _run_authorized(service, callback):
     except DiscoveryNotFound:
         return None, error_response(404, "NOT_FOUND", "The Provider was not found.")
     except DiscoveryValidationError as exc:
+        if set(exc.field_errors) == {"cursor"}:
+            return None, error_response(
+                400,
+                "INVALID_REQUEST",
+                "The pagination cursor is invalid.",
+                {"fieldErrors": exc.field_errors},
+            )
         return None, error_response(
             422,
             "VALIDATION_ERROR",
