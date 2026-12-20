@@ -38,7 +38,7 @@
 | `BE-AUTH-01` | Backend Capability | Authentication, OTP and password-reset lifecycle | Ramez | L | 2026-12-14 | SH-BE-01, SH-API-01, POC-EMAIL-01 | Not Started | 5 |
 | `BE-ACCOUNT-01` | Backend Capability | UserAccount and role-specific profile APIs | Ramez | M | 2026-12-15 | BE-AUTH-01, SH-DB-01, SH-API-01 | Not Started | 3 |
 | `BE-PROV-01` | Backend Capability | Provider Management APIs | Amir | L | 2026-12-14 | SH-BE-01, SH-DB-01, SH-API-01 | Not Started | 5 |
-| `BE-DISC-01` | Backend Capability | Discovery and Provider Details APIs | Amir | M | 2026-12-16 | BE-PROV-01, SH-DB-01, SH-API-01 | Not Started | 3 |
+| `BE-DISC-01` | Backend Capability | Discovery and Provider Details APIs | Amir | M | 2026-12-16 | BE-PROV-01, SH-DB-01, SH-API-01 | Implemented — Not Verified | 3 |
 | `BE-BOOK-01` | Backend Capability | Booking creation, initial offer and booking read APIs | Fares | L | 2026-12-14 | SH-BE-01, SH-DB-01, SH-API-01 | Not Started | 5 |
 | `BE-BOOK-02` | Backend Capability | Booking negotiation and acceptance APIs | Fares | L | 2026-12-15 | BE-BOOK-01 | Not Started | 5 |
 | `BE-BOOK-03` | Backend Capability | Booking clarification, cancellation and lifecycle transitions | Fares | L | 2026-12-16 | BE-BOOK-02 | Not Started | 5 |
@@ -491,6 +491,7 @@ High: Codex can run domain/API tests and test boundary cases.
 **Planning target date:** 2026-12-16  
 **Dependencies:** BE-PROV-01, SH-DB-01, SH-API-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — provider search, category/governorate filtering, rating/price sorting, provider details and signed cursor pagination are implemented. On 20 Dec 2026 three audited defects were fixed: deleted-account details now return 404 instead of 503, name search matches any word in the provider name (Fahd's decision) with a one-time backfill tool for existing projections, and cursor pagination survives deletion of the cursor document. Agent-executed evidence: 17 Discovery tests passed and the full Backend suite passed 347 with 46 Emulator-gated skips. Live Firestore behavior and the backfill live run remain Not Verified. Evidence: [BE-DISC-01 fixes, 20 Dec 2026](../evidence/discovery/BE-DISC-01-fixes-2026-12-20.md).  
 **Start gate:** After Provider Management API and DB indexes
 
 **Deliverable**

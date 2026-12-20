@@ -79,13 +79,13 @@ class ProviderManagementStub:
         }]}
 
 
-def build_app():
+def build_app(accounts=None):
     repository = DiscoveryRepositoryStub()
     codec = DiscoveryCursorCodec(b"d" * 32)
     service = DiscoveryService(
         repository,
         load_reference_catalogue(),
-        AccountsStub(),
+        accounts or AccountsStub(),
         ProviderManagementStub(),
         codec,
     )
@@ -260,3 +260,17 @@ def test_missing_or_incomplete_provider_details_return_not_found():
     client = app.test_client()
     headers = {"Authorization": "Bearer valid-token"}
     assert client.get("/api/v1/discovery/providers/unknown", headers=headers).status_code == 404
+
+
+def test_provider_details_with_deleted_account_return_not_found():
+    class DeletedAccountStub(AccountsStub):
+        def get_account(self, account_id):
+            return None
+
+    app, _ = build_app(accounts=DeletedAccountStub())
+    response = app.test_client().get(
+        "/api/v1/discovery/providers/provider-1",
+        headers={"Authorization": "Bearer valid-token"},
+    )
+    assert response.status_code == 404
+    assert response.get_json()["error"]["code"] == "NOT_FOUND"
