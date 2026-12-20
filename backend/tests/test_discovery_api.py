@@ -274,3 +274,42 @@ def test_provider_details_with_deleted_account_return_not_found():
     )
     assert response.status_code == 404
     assert response.get_json()["error"]["code"] == "NOT_FOUND"
+
+
+def test_discovery_search_invalid_cursor_is_400_but_unknown_governorate_is_422():
+    # The repository raises DiscoveryQueryError for a tampered cursor and
+    # for a cursor minted for a different query; the service maps both to a
+    # cursor-only validation error, which the contract answers with 400.
+    from alkhedma_backend.modules.discovery.firestore_store import DiscoveryQueryError
+
+    app, repository = build_app()
+    client = app.test_client()
+    headers = {"Authorization": "Bearer valid-token"}
+
+    def reject_cursor(**kwargs):
+        raise DiscoveryQueryError("invalid_cursor")
+
+    repository.search_providers = reject_cursor
+    for cursor in ("tampered", "minted-for-another-query"):
+        response = client.get(
+            f"/api/v1/discovery/providers?governorateId=gov-cairo&cursor={cursor}",
+            headers=headers,
+        )
+        assert response.status_code == 400
+        assert response.get_json()["error"]["code"] == "INVALID_REQUEST"
+        assert response.get_json()["error"]["details"]["fieldErrors"] == {
+            "cursor": ["invalid_cursor"]
+        }
+
+    unknown = client.get(
+        "/api/v1/discovery/providers?governorateId=gov-unknown", headers=headers
+    )
+    assert unknown.status_code == 422
+    assert unknown.get_json()["error"]["code"] == "VALIDATION_ERROR"
+
+    # Reference-list cursors keep the same 400 contract.
+    bad_list_cursor = client.get(
+        "/api/v1/discovery/governorates?cursor=tampered", headers=headers
+    )
+    assert bad_list_cursor.status_code == 400
+    assert bad_list_cursor.get_json()["error"]["code"] == "INVALID_REQUEST"

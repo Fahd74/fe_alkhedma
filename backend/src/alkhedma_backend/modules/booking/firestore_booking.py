@@ -796,7 +796,13 @@ class FirestoreBookingRepository:
 
         provider_id = booking["providerAccountId"]
         changes: dict = {}
+        pending_proposal_ref = None
+        pending_offer_ref = None
+        offer_update: dict | None = None
 
+        # Phase 1: every read and validation happens before the first
+        # write. Firestore transactions reject reads after writes, and a
+        # rejected edit must leave zero writes behind.
         if "mediaAssetIds" in payload:
             self._validate_booking_media(tx, payload["mediaAssetIds"], account_id)
             changes["mediaAssetIds"] = list(payload["mediaAssetIds"])
@@ -808,10 +814,17 @@ class FirestoreBookingRepository:
             gov_id = address["governorateId"]
             if gov_id not in self._governorate_ids:
                 raise BookingValidationError({"serviceAddress.governorateId": ["invalid_choice"]})
-            coverage_snap = self._db.collection(PROVIDER_COVERAGES).document(provider_id).get(transaction=tx)
-            coverage = coverage_snap.to_dict() or {}
-            if not coverage_snap.exists or gov_id not in coverage.get("governorateIds", []):
-                raise BookingConflict("PROVIDER_OUTSIDE_COVERAGE")
+            # Coverage is one document per governorate with singular
+            # providerAccountId/governorateId fields; query it exactly as
+            # Booking creation does, with the same conflict code.
+            coverage_query = (
+                self._db.collection(PROVIDER_COVERAGES)
+                .where(filter=FieldFilter("providerAccountId", "==", provider_id))
+                .where(filter=FieldFilter("governorateId", "==", gov_id))
+                .limit(1)
+            )
+            if not list(tx.get(coverage_query)):
+                raise BookingConflict("PROVIDER_DOES_NOT_COVER_GOVERNORATE")
             changes["serviceAddress"] = dict(address)
 
         if "requestedAppointmentAt" in payload:
@@ -822,14 +835,19 @@ class FirestoreBookingRepository:
             pending_proposals = list(
                 booking_ref.collection("appointmentProposals")
                 .where(filter=FieldFilter("status", "==", "Pending"))
-                .limit(1)
+                .limit(2)
                 .stream(transaction=tx)
             )
-            if pending_proposals:
-                tx.update(
-                    pending_proposals[0].reference,
-                    {"requestedAppointmentAt": appointment, "appointmentAt": appointment},
-                )
+            # The editable proposal is the customer's single pending one;
+            # a provider proposal, a missing one, or duplicates mean the
+            # request is no longer in the editable initial state.
+            if (
+                len(pending_proposals) != 1
+                or (pending_proposals[0].to_dict() or {}).get("proposedByAccountId")
+                != account_id
+            ):
+                raise BookingConflict("STATE_CONFLICT")
+            pending_proposal_ref = pending_proposals[0].reference
             changes["requestedAppointmentAt"] = appointment
             changes["serviceAppointmentAt"] = appointment
 
@@ -841,18 +859,36 @@ class FirestoreBookingRepository:
             pending_offers = list(
                 booking_ref.collection("priceOffers")
                 .where(filter=FieldFilter("status", "==", "Pending"))
-                .limit(1)
+                .limit(2)
                 .stream(transaction=tx)
             )
-            if pending_offers:
-                offer_update: dict = {"amountPiastres": offer["amountPiastres"]}
-                if "note" in offer:
-                    offer_update["note"] = offer["note"]
-                tx.update(pending_offers[0].reference, offer_update)
+            if (
+                len(pending_offers) != 1
+                or (pending_offers[0].to_dict() or {}).get("senderAccountId")
+                != account_id
+            ):
+                raise BookingConflict("STATE_CONFLICT")
+            pending_offer_ref = pending_offers[0].reference
+            offer_update = {"amountPiastres": offer["amountPiastres"]}
+            if "note" in offer:
+                offer_update["note"] = offer["note"]
+            changes["latestProposedPricePiastres"] = offer["amountPiastres"]
 
         if "problemDescription" in payload:
             changes["problemDescription"] = payload["problemDescription"]
 
+        # Phase 2: writes only, with the Booking root written once and
+        # its version bumped exactly once.
+        if pending_proposal_ref is not None:
+            tx.update(
+                pending_proposal_ref,
+                {
+                    "requestedAppointmentAt": changes["requestedAppointmentAt"],
+                    "appointmentAt": changes["requestedAppointmentAt"],
+                },
+            )
+        if pending_offer_ref is not None:
+            tx.update(pending_offer_ref, offer_update)
         changes["version"] = booking["version"] + 1
         changes["updatedAt"] = now
         changes["latestActivityAt"] = now

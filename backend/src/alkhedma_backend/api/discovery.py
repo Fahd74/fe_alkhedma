@@ -116,22 +116,21 @@ def search_providers():
             422, "VALIDATION_ERROR", "The request fields are invalid.",
             {"fieldErrors": {"sortBy": ["invalid_value"]}},
         )
-    try:
-        rows, pagination = service.search_providers(
+    # Route through the shared handler so a cursor-only validation error
+    # is 400 INVALID_REQUEST here too, while other field errors stay 422.
+    result, error = _run_authorized(
+        service,
+        lambda svc: svc.search_providers(
             governorate_id=governorate_id,
             service_category_id=service_category_id,
             name=name,
             sort_by=sort_by,
             **options,
-        )
-    except DiscoveryValidationError as exc:
-        return error_response(
-            422, "VALIDATION_ERROR", "The request fields are invalid.",
-            {"fieldErrors": exc.field_errors},
-        )
-    except Exception:
-        current_app.logger.warning("discovery_search_failed")
-        return error_response(503, "SERVICE_UNAVAILABLE", "Discovery is unavailable.")
+        ),
+    )
+    if error:
+        return error
+    rows, pagination = result
     return jsonify({"data": rows, "pagination": pagination, "meta": {"requestId": g.request_id}}), 200
 
 
