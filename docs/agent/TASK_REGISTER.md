@@ -59,7 +59,7 @@
 | `FL-OFF-02` | Offline Capability | Cache TTL, refresh triggers and stale-draft conflict flow | Omnia | L | 2026-12-17 | FL-OFF-01, SH-API-02, BE-BOOK-01, BE-BOOK-02 | Not Started | 5 |
 | `INT-AUTH-01` | Integration | Authentication and account journey integration | Ramez | M | 2026-12-16 | BE-AUTH-01, BE-ACCOUNT-01, FL-AUTH-01, SH-SEC-01 | Not Started | 3 |
 | `INT-PROV-01` | Integration | Provider setup and listing integration | Amir | M | 2026-12-19 | BE-PROV-01, FL-PROV-01, BE-MEDIA-01, FL-MEDIA-01 | Not Started | 3 |
-| `INT-DISC-01` | Integration | Discovery API and Flutter integration | Monir | S | 2026-12-18 | BE-DISC-01, FL-DISC-01 | Not Started | 2 |
+| `INT-DISC-01` | Integration | Discovery API and Flutter integration | Monir | S | 2026-12-18 | BE-DISC-01, FL-DISC-01 | Implemented — Not Verified | 2 |
 | `INT-BOOK-01` | Integration | Booking, negotiation and clarification integration | Fares | L | 2026-12-18 | BE-BOOK-01, BE-BOOK-02, BE-BOOK-03, FL-BOOK-01, FL-BOOK-02 | Not Started | 5 |
 | `INT-CHAT-01` | Integration | Chat and notification integration | Ramez | M | 2026-12-18 | BE-CHAT-01, BE-NOTIF-01, FL-CHAT-01, FL-NOTIF-01, SH-SEC-01 | Not Started | 3 |
 | `INT-MEDIA-01` | Integration | Booking and Clarification media integration | Alaa | M | 2026-12-19 | BE-MEDIA-01, FL-MEDIA-01, POC-MEDIA-01 | Not Started | 3 |

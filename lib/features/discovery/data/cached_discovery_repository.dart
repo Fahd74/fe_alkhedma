@@ -129,8 +129,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoverySearchPage(items: [], hasMore: false);
       }
       final paging = _resolveSearchPaging(scopeKey, result);
-      if (!result.fromNetwork &&
-          !result.isStale &&
+      if (!result.isStale &&
           !paging.hasMore &&
           paging.nextCursor == null &&
           items.length >= limit) {
@@ -322,8 +321,7 @@ class CachedDiscoveryRepository implements DiscoveryRepository {
         return const DiscoveryReviewsPage(items: [], hasMore: false);
       }
       final paging = _resolveReviewsPaging(scopeKey, result);
-      if (!result.fromNetwork &&
-          !result.isStale &&
+      if (!result.isStale &&
           !paging.hasMore &&
           paging.nextCursor == null &&
           items.length >= limit) {
