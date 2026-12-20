@@ -19,7 +19,14 @@ class BookingConflictSnapshot {
 class BookingState {
   final bool isLoading;
   final bool isSubmitting;
+  final List<Booking> activeBookings;
+  final String? activeNextCursor;
+  final bool activeHasMore;
+  final bool isLoadingMoreActive;
   final List<Booking> requests;
+  final String? requestsNextCursor;
+  final bool requestsHasMore;
+  final bool isLoadingMoreRequests;
   final List<Booking> scheduleBookings;
   final List<Booking> historyBookings;
   final DateTime selectedScheduleDate;
@@ -34,7 +41,14 @@ class BookingState {
     required this.selectedScheduleDate,
     this.isLoading = false,
     this.isSubmitting = false,
+    this.activeBookings = const [],
+    this.activeNextCursor,
+    this.activeHasMore = false,
+    this.isLoadingMoreActive = false,
     this.requests = const [],
+    this.requestsNextCursor,
+    this.requestsHasMore = false,
+    this.isLoadingMoreRequests = false,
     this.scheduleBookings = const [],
     this.historyBookings = const [],
     this.historyStatusFilter,
@@ -48,7 +62,16 @@ class BookingState {
   BookingState copyWith({
     bool? isLoading,
     bool? isSubmitting,
+    List<Booking>? activeBookings,
+    String? activeNextCursor,
+    bool clearActiveNextCursor = false,
+    bool? activeHasMore,
+    bool? isLoadingMoreActive,
     List<Booking>? requests,
+    String? requestsNextCursor,
+    bool clearRequestsNextCursor = false,
+    bool? requestsHasMore,
+    bool? isLoadingMoreRequests,
     List<Booking>? scheduleBookings,
     List<Booking>? historyBookings,
     DateTime? selectedScheduleDate,
@@ -67,7 +90,19 @@ class BookingState {
     return BookingState(
       isLoading: isLoading ?? this.isLoading,
       isSubmitting: isSubmitting ?? this.isSubmitting,
+      activeBookings: activeBookings ?? this.activeBookings,
+      activeNextCursor: clearActiveNextCursor
+          ? null
+          : (activeNextCursor ?? this.activeNextCursor),
+      activeHasMore: activeHasMore ?? this.activeHasMore,
+      isLoadingMoreActive: isLoadingMoreActive ?? this.isLoadingMoreActive,
       requests: requests ?? this.requests,
+      requestsNextCursor: clearRequestsNextCursor
+          ? null
+          : (requestsNextCursor ?? this.requestsNextCursor),
+      requestsHasMore: requestsHasMore ?? this.requestsHasMore,
+      isLoadingMoreRequests:
+          isLoadingMoreRequests ?? this.isLoadingMoreRequests,
       scheduleBookings: scheduleBookings ?? this.scheduleBookings,
       historyBookings: historyBookings ?? this.historyBookings,
       selectedScheduleDate: selectedScheduleDate ?? this.selectedScheduleDate,

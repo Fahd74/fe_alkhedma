@@ -1,7 +1,9 @@
-﻿import 'booking_models.dart';
+import 'booking_models.dart';
 
 abstract interface class BookingRepository {
-  Future<List<Booking>> getProviderBookingRequests({String? cursor});
+  Future<BookingPage> getActiveBookings({String? cursor});
+
+  Future<BookingPage> getProviderBookingRequests({String? cursor});
 
   Future<List<Booking>> getProviderScheduleForMonth({
     required int year,
@@ -87,4 +89,3 @@ abstract interface class BookingRepository {
     required String idempotencyKey,
   });
 }
-

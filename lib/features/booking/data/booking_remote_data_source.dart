@@ -9,13 +9,18 @@ class BookingRemoteDataSource implements BookingRepository {
   final ApiClient _apiClient;
 
   @override
-  Future<List<Booking>> getProviderBookingRequests({String? cursor}) async {
-    return _fetchBookingList(
+  Future<BookingPage> getActiveBookings({String? cursor}) async {
+    return _fetchBookingPage(
       path: '/api/v1/bookings/me/active',
       queryParameters: {
         if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
       },
     );
+  }
+
+  @override
+  Future<BookingPage> getProviderBookingRequests({String? cursor}) {
+    return getActiveBookings(cursor: cursor);
   }
 
   @override
@@ -57,14 +62,22 @@ class BookingRemoteDataSource implements BookingRepository {
       _apiClient.get('/api/v1/bookings/$bookingId/offers'),
       _apiClient.get('/api/v1/bookings/$bookingId/appointment-proposals'),
       _apiClient.get('/api/v1/bookings/$bookingId/clarifications'),
-      _apiClient.post(
-        '/api/v1/bookings/party-display/batch',
-        body: {
-          'bookingIds': [bookingId],
-        },
-      ),
     ]);
-    final party = _extractList(records[3]);
+    // Party display names come from #113; a failure there must not hide
+    // the booking itself, so degrade to no counterpart name.
+    var party = const <dynamic>[];
+    try {
+      party = _extractList(
+        await _apiClient.post(
+          '/api/v1/bookings/party-display/batch',
+          body: {
+            'bookingIds': [bookingId],
+          },
+        ),
+      );
+    } catch (_) {
+      party = const <dynamic>[];
+    }
     final display = party.isEmpty ? null : _asMap(party.first);
     final offers = _extractList(records[0]).map(_offerFromMap).toList();
     final currentOfferPrice = offers.isEmpty
@@ -187,7 +200,8 @@ class BookingRemoteDataSource implements BookingRepository {
     List<String> mediaIds = const [],
   }) async {
     return _postBookingAction(
-      path: '/api/v1/bookings/$bookingId/clarifications/$clarificationId/response',
+      path:
+          '/api/v1/bookings/$bookingId/clarifications/$clarificationId/response',
       expectedVersion: expectedVersion,
       idempotencyKey: idempotencyKey,
       body: {
@@ -284,28 +298,63 @@ class BookingRemoteDataSource implements BookingRepository {
     required String path,
     required Map<String, dynamic> queryParameters,
   }) async {
+    final page = await _fetchBookingPage(
+      path: path,
+      queryParameters: queryParameters,
+    );
+    return page.items;
+  }
+
+  Future<BookingPage> _fetchBookingPage({
+    required String path,
+    required Map<String, dynamic> queryParameters,
+  }) async {
     final response = await _apiClient.get(
       path,
       options: RequestOptions(queryParameters: queryParameters),
     );
+    final pagination = _asMap(_asMap(response)?['pagination']);
+    final nextCursor = pagination?['nextCursor']?.toString();
+    final hasMore =
+        pagination?['hasMore'] == true &&
+        nextCursor != null &&
+        nextCursor.isNotEmpty;
     final bookings = _mapBookingList(_extractList(response));
-    if (bookings.isEmpty) return bookings;
-    final displayResponse = await _apiClient.post(
-      '/api/v1/bookings/party-display/batch',
-      body: {'bookingIds': bookings.map((booking) => booking.id).toList()},
+    if (bookings.isEmpty) {
+      return BookingPage(
+        items: bookings,
+        nextCursor: hasMore ? nextCursor : null,
+        hasMore: hasMore,
+      );
+    }
+    // Party display names come from #113; degrade to unnamed cards rather
+    // than failing the whole list when that endpoint is unavailable.
+    var names = const <String, String>{};
+    try {
+      final displayResponse = await _apiClient.post(
+        '/api/v1/bookings/party-display/batch',
+        body: {'bookingIds': bookings.map((booking) => booking.id).toList()},
+      );
+      names = {
+        for (final item in _extractList(displayResponse))
+          if (_asMap(item) case final Map<String, dynamic> display)
+            display['bookingId'].toString(): display['counterpartDisplayName']
+                .toString(),
+      };
+    } catch (_) {
+      names = const <String, String>{};
+    }
+    return BookingPage(
+      items: bookings
+          .map(
+            (booking) => booking.copyWith(
+              counterpartDisplayName: names[booking.id] ?? '',
+            ),
+          )
+          .toList(),
+      nextCursor: hasMore ? nextCursor : null,
+      hasMore: hasMore,
     );
-    final names = {
-      for (final item in _extractList(displayResponse))
-        if (_asMap(item) case final Map<String, dynamic> display)
-          display['bookingId'].toString(): display['counterpartDisplayName']
-              .toString(),
-    };
-    return bookings
-        .map(
-          (booking) =>
-              booking.copyWith(counterpartDisplayName: names[booking.id] ?? ''),
-        )
-        .toList();
   }
 
   Map<String, dynamic>? _asMap(dynamic data) {
@@ -364,13 +413,22 @@ class BookingRemoteDataSource implements BookingRepository {
     }
 
     final startingPrice = parseInt(json['startingPricePiastres'], 0);
-    final currentPrice = parseInt(json['agreedPricePiastres'], startingPrice);
+    // Card price: agreed price once accepted, otherwise the latest
+    // proposed offer (not the provider's starting price).
+    final currentPrice = parseInt(
+      json['agreedPricePiastres'] ?? json['latestProposedPricePiastres'],
+      startingPrice,
+    );
+    final category = json['serviceCategory'];
+    final serviceCategory = category is Map
+        ? (category['name'] ?? '').toString()
+        : (category ?? json['serviceCategoryDisplayName'] ?? '').toString();
 
     return Booking(
       id: (json['bookingId'] ?? '').toString(),
       version: parseInt(json['version'], 1),
       status: BookingStatus.fromWire(json['status']?.toString()),
-      serviceCategory: '',
+      serviceCategory: serviceCategory,
       customerName: '',
       providerName: '',
       problemSummary: (json['problemDescription'] ?? '').toString(),

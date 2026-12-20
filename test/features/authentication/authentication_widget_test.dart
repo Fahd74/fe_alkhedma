@@ -133,6 +133,24 @@ void main() {
     expect(find.text('محتوى مقدم الخدمة المحمي'), findsNothing);
   });
 
+  testWidgets('provider account cannot enter customer active bookings', (
+    tester,
+  ) async {
+    final repository = _FakeAuthOperations()
+      ..restoredAccount = _providerAccount;
+    final cubit = AuthCubit(repository);
+    final router = _router('/customer-active-bookings');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+    await cubit.restoreSession();
+
+    await tester.pumpWidget(_app(cubit, router));
+    await tester.pumpAndSettle();
+
+    expect(find.text('هذه الصفحة متاحة للعملاء فقط.'), findsOneWidget);
+    expect(find.text('محتوى حجوزات العميل'), findsNothing);
+  });
+
   testWidgets(
     'home explains notifications and requests permission after login',
     (tester) async {
@@ -359,6 +377,13 @@ GoRouter _router(String initialLocation) => GoRouter(
       builder: (context, state) => const AuthenticatedAppRoute(
         providerOnly: true,
         child: Text('محتوى مقدم الخدمة المحمي'),
+      ),
+    ),
+    GoRoute(
+      path: '/customer-active-bookings',
+      builder: (context, state) => const AuthenticatedAppRoute(
+        customerOnly: true,
+        child: Text('محتوى حجوزات العميل'),
       ),
     ),
   ],

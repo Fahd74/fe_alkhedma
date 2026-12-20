@@ -6,12 +6,17 @@ import '../../../core/tokens/app_spacing.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/app_state_view.dart';
+import '../../../core/widgets/app_tab_bar.dart';
 import '../../discovery/presentation/customer_shell_screen.dart';
 import '../application/auth_cubit.dart';
 import 'sign_in_screen.dart';
 
 class AuthGateScreen extends StatefulWidget {
-  const AuthGateScreen({super.key});
+  const AuthGateScreen({this.initialTab = AppTab.home, super.key});
+
+  /// Customer-shell tab to open first (`/?tab=bookings` after a booking
+  /// is created); ignored for provider accounts.
+  final AppTab initialTab;
 
   @override
   State<AuthGateScreen> createState() => _AuthGateScreenState();
@@ -139,9 +144,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
       if (state.account!.isCustomer) {
         final ownerUid = state.ownerUid ?? state.account!.accountId;
         return CustomerShellScreen(
-          key: ValueKey(ownerUid),
+          key: ValueKey('$ownerUid-${widget.initialTab.name}'),
           account: state.account!,
           ownerUid: ownerUid,
+          initialTab: widget.initialTab,
           onSignOut: () => context.read<AuthCubit>().signOut(),
         );
       }
@@ -173,7 +179,28 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
                 onPressed: () => context.push('/fcm-poc'),
                 leading: const Icon(Icons.notifications_active_outlined),
               ),
+              const SizedBox(height: AppSpacing.md),
               if (state.account!.isProvider) ...[
+                AppButton(
+                  expand: false,
+                  label: 'طلبات الحجز الواردة',
+                  onPressed: () => context.push('/provider/bookings'),
+                  leading: const Icon(Icons.inbox_outlined),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
+                  label: 'جدول الحجوزات',
+                  onPressed: () => context.push('/provider/schedule'),
+                  leading: const Icon(Icons.calendar_month_outlined),
+                ),
+                const SizedBox(height: AppSpacing.md),
+                AppButton(
+                  expand: false,
+                  label: 'سجل الحجوزات',
+                  onPressed: () => context.push('/bookings/history'),
+                  leading: const Icon(Icons.history_rounded),
+                ),
                 const SizedBox(height: AppSpacing.md),
                 AppButton(
                   expand: false,
