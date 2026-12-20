@@ -225,7 +225,7 @@ void main() {
           senderRole: 'CUSTOMER',
           amountPiastres: 45000,
           createdAt: now,
-          status: 'PROPOSED',
+          status: 'PENDING',
         ),
       ],
     );
@@ -338,7 +338,10 @@ void main() {
     await tester.tap(submit);
     await tester.pumpAndSettle();
 
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    // Booking is now in Clarification: the create form is stale and hidden
+    // (backend allows creation only from Pending with no open request).
+    expect(field, findsNothing);
+    expect(find.text('إرسال طلب استفسار'), findsNothing);
   });
 
   testWidgets('failed clarification keeps the composer state for retry', (
@@ -374,5 +377,246 @@ void main() {
       'أحتاج صورة إضافية',
     );
   });
-}
 
+  testWidgets(
+    'customer can cancel pending/clarification and cannot see provider actions',
+    (tester) async {
+      for (final status in [
+        BookingStatus.pending,
+        BookingStatus.clarification,
+      ]) {
+        final booking = sampleBooking(status: status);
+        final repo = _FakeBookingRepository(initialBooking: booking);
+        final cubit = BookingCubit(repo)..openBookingDetails(booking);
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: BlocProvider.value(
+              value: cubit,
+              child: const BookingDetailsScreen(
+                bookingId: 'bk-101',
+                isCustomer: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('إلغاء الحجز قبل التنقل'), findsOneWidget);
+        expect(find.text('رفض الطلب'), findsNothing);
+        expect(find.text('قبول العرض'), findsNothing); // Customer's own offer
+        expect(find.text('فتح المحادثة'), findsNothing);
+      }
+    },
+  );
+
+  testWidgets(
+    'rejected and pre-accept cancelled bookings hide chat button and superseded offers hide accept',
+    (tester) async {
+      final rejected = sampleBooking(status: BookingStatus.rejected);
+      final repo = _FakeBookingRepository(initialBooking: rejected);
+      final cubit = BookingCubit(repo)..openBookingDetails(rejected);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const BookingDetailsScreen(bookingId: 'bk-101'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('فتح المحادثة'), findsNothing);
+
+      final now = DateTime.now().add(const Duration(days: 2));
+      final withSuperseded = sampleBooking().copyWith(
+        offers: [
+          PriceOffer(
+            id: 'off-old',
+            senderRole: 'CUSTOMER',
+            amountPiastres: 40000,
+            createdAt: now,
+            status: 'SUPERSEDED',
+          ),
+        ],
+      );
+      final repo2 = _FakeBookingRepository(initialBooking: withSuperseded);
+      final cubit2 = BookingCubit(repo2)..openBookingDetails(withSuperseded);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit2,
+            child: const BookingDetailsScreen(bookingId: 'bk-101'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('قبول العرض'), findsNothing);
+    },
+  );
+
+  Future<void> pumpDetails(
+    WidgetTester tester,
+    Booking booking, {
+    bool isCustomer = false,
+  }) async {
+    final repo = _FakeBookingRepository(initialBooking: booking);
+    final cubit = BookingCubit(repo)..openBookingDetails(booking);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: BookingDetailsScreen(
+            bookingId: booking.id,
+            isCustomer: isCustomer,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('accepted provider: no clarification/negotiation/reject forms', (
+    tester,
+  ) async {
+    await pumpDetails(
+      tester,
+      sampleBooking(
+        status: BookingStatus.accepted,
+        isPriceAgreed: true,
+        isAppointmentAgreed: true,
+      ),
+    );
+    expect(find.text('إرسال طلب استفسار'), findsNothing);
+    expect(find.text('إرسال عرض مضاد'), findsNothing);
+    expect(find.text('رفض الطلب'), findsNothing);
+    expect(find.text('اقتراح الموعد'), findsOneWidget);
+    expect(find.text('إلغاء الحجز قبل التنقل'), findsOneWidget);
+    expect(find.text('فتح المحادثة'), findsOneWidget);
+  });
+
+  testWidgets('clarification provider: no new clarification/appointment form', (
+    tester,
+  ) async {
+    await pumpDetails(
+      tester,
+      sampleBooking(status: BookingStatus.clarification),
+    );
+    expect(find.text('إرسال طلب استفسار'), findsNothing);
+    expect(find.text('اقتراح الموعد'), findsNothing);
+    expect(find.text('اختيار موعد بديل'), findsNothing);
+    expect(find.text('رفض الطلب'), findsOneWidget);
+  });
+
+  testWidgets('on-the-way customer: no stale action sections, chat stays', (
+    tester,
+  ) async {
+    final booking =
+        sampleBooking(
+          status: BookingStatus.onTheWay,
+          isPriceAgreed: true,
+          isAppointmentAgreed: true,
+        ).copyWith(
+          clarifications: [
+            ClarificationEntry(
+              id: 'clar-1',
+              text: 'سؤال قديم',
+              createdAt: DateTime.now(),
+              isOpen: true,
+            ),
+          ],
+        );
+    await pumpDetails(tester, booking, isCustomer: true);
+    expect(find.text('الرفض أو الإلغاء'), findsNothing);
+    expect(find.text('إرسال الرد'), findsNothing);
+    expect(find.text('اقتراح الموعد'), findsNothing);
+    expect(find.text('فتح المحادثة'), findsOneWidget);
+  });
+
+  testWidgets('counter-offer hidden when own offer is the latest pending', (
+    tester,
+  ) async {
+    // sampleBooking's latest offer is the customer's: customer cannot
+    // counter their own offer (backend STATE_CONFLICT), provider can.
+    await pumpDetails(tester, sampleBooking(), isCustomer: true);
+    expect(find.text('إرسال عرض مضاد'), findsNothing);
+    await pumpDetails(tester, sampleBooking());
+    expect(find.text('إرسال عرض مضاد'), findsOneWidget);
+  });
+
+  testWidgets('chat only when a chat root can exist', (tester) async {
+    await pumpDetails(
+      tester,
+      sampleBooking(
+        status: BookingStatus.cancelled,
+        isPriceAgreed: true,
+        isAppointmentAgreed: true,
+      ),
+      isCustomer: true,
+    );
+    expect(find.text('فتح المحادثة'), findsOneWidget);
+
+    await pumpDetails(
+      tester,
+      sampleBooking(
+        status: BookingStatus.rejected,
+        isPriceAgreed: true,
+        isAppointmentAgreed: true,
+      ),
+      isCustomer: true,
+    );
+    expect(find.text('فتح المحادثة'), findsNothing);
+
+    await pumpDetails(
+      tester,
+      sampleBooking(isPriceAgreed: true, isAppointmentAgreed: true),
+      isCustomer: true,
+    );
+    expect(find.text('فتح المحادثة'), findsNothing);
+  });
+
+  test('cubit guards reject mutations the backend would reject', () async {
+    final accepted = sampleBooking(
+      status: BookingStatus.accepted,
+      isPriceAgreed: true,
+      isAppointmentAgreed: true,
+    );
+    final repo = _FakeBookingRepository(initialBooking: accepted);
+    final cubit = BookingCubit(repo)..openBookingDetails(accepted);
+
+    await cubit.acceptOffer(booking: accepted, offerId: 'off-1');
+    expect(cubit.state.validationMessage, isNotNull);
+    expect(cubit.state.selectedBooking!.version, accepted.version);
+
+    await cubit.requestClarification(booking: accepted, text: 'سؤال');
+    expect(cubit.state.selectedBooking!.version, accepted.version);
+
+    await cubit.rejectBooking(
+      booking: accepted,
+      reason: BookingRejectionReason.other,
+    );
+    expect(cubit.state.selectedBooking!.version, accepted.version);
+
+    final pending = sampleBooking(isPriceAgreed: true);
+    final repo2 = _FakeBookingRepository(initialBooking: pending);
+    final cubit2 = BookingCubit(repo2)..openBookingDetails(pending);
+    await cubit2.submitCounterOffer(booking: pending, amountPiastres: 50000);
+    expect(cubit2.state.selectedBooking!.version, pending.version);
+    await cubit2.respondToClarification(
+      booking: pending,
+      clarificationId: 'clar-1',
+      text: 'رد',
+    );
+    expect(cubit2.state.selectedBooking!.version, pending.version);
+
+    final clarification = sampleBooking(status: BookingStatus.clarification);
+    final repo3 = _FakeBookingRepository(initialBooking: clarification);
+    final cubit3 = BookingCubit(repo3)..openBookingDetails(clarification);
+    await cubit3.proposeAppointment(
+      booking: clarification,
+      proposedAt: DateTime.now().add(const Duration(days: 3)),
+    );
+    expect(cubit3.state.selectedBooking!.version, clarification.version);
+  });
+}

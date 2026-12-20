@@ -121,6 +121,18 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
       (sl.isRegistered<AuthCubit>() &&
           sl<AuthCubit>().state.account?.isCustomer == true);
 
+  String get _ownRole => _isCustomer ? 'customer' : 'provider';
+
+  /// The backend rejects a counter-offer when the latest offer is already
+  /// the actor's own, so the form is stale in that state.
+  bool _latestOfferIsOwn(Booking booking) {
+    if (booking.offers.isEmpty) return false;
+    final latest = booking.offers.reduce(
+      (a, b) => a.createdAt.isAfter(b.createdAt) ? a : b,
+    );
+    return latest.senderRole.toLowerCase() == _ownRole;
+  }
+
   @override
   void dispose() {
     _unregisterRefreshTarget?.call();
@@ -235,7 +247,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 ),
                 const SizedBox(height: AppSpacing.md),
                 if (booking.status.isScheduled ||
-                    booking.status.isTerminal) ...[
+                    booking.status == BookingStatus.completed ||
+                    (booking.status == BookingStatus.cancelled &&
+                        booking.isPriceAgreed &&
+                        booking.isAppointmentAgreed)) ...[
                   const SizedBox(height: AppSpacing.md),
                   AppButton(
                     label: 'فتح المحادثة',
@@ -273,8 +288,13 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                   ],
                                 ),
                               ),
-                              if (!booking.status.isTerminal &&
-                                  offer.status.toUpperCase() != 'ACCEPTED') ...[
+                              if (booking.status == BookingStatus.pending &&
+                                  !booking.isPriceAgreed &&
+                                  offer.status.toUpperCase() == 'PENDING' &&
+                                  offer.senderRole.toLowerCase() !=
+                                      (_isCustomer
+                                          ? 'customer'
+                                          : 'provider')) ...[
                                 const SizedBox(width: AppSpacing.sm),
                                 AppButton(
                                   label: 'قبول العرض',
@@ -297,8 +317,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   const SizedBox(height: AppSpacing.md),
                 ],
                 if (!booking.status.isTerminal) ...[
-                  _buildNegotiationSection(context, state, booking),
-                  const SizedBox(height: AppSpacing.md),
+                  if (booking.status == BookingStatus.pending &&
+                      !booking.isPriceAgreed &&
+                      !_latestOfferIsOwn(booking)) ...[
+                    _buildNegotiationSection(context, state, booking),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   _buildAppointmentSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
                   if (!_isCustomer)
@@ -306,8 +330,10 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   if (_isCustomer)
                     _buildClarificationResponseSection(context, state, booking),
                   const SizedBox(height: AppSpacing.md),
-                  _buildExecutionSection(context, state, booking),
-                  const SizedBox(height: AppSpacing.md),
+                  if (!_isCustomer) ...[
+                    _buildExecutionSection(context, state, booking),
+                    const SizedBox(height: AppSpacing.md),
+                  ],
                   _buildRejectOrCancelSection(context, state, booking),
                 ],
               ],
@@ -400,10 +426,16 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     BookingState state,
     Booking booking,
   ) {
+    // Backend appointment negotiation is allowed only in Pending/Accepted,
+    // and proposing again while own proposal is pending conflicts.
     final canPropose =
-        booking.status != BookingStatus.onTheWay &&
-        booking.status != BookingStatus.inProgress &&
-        !booking.status.isTerminal;
+        (booking.status == BookingStatus.pending ||
+            booking.status == BookingStatus.accepted) &&
+        !booking.appointmentProposals.any(
+          (proposal) =>
+              proposal.status.toLowerCase() == 'pending' &&
+              proposal.proposedByRole.toLowerCase() == _ownRole,
+        );
 
     return AppCard(
       child: Padding(
@@ -431,8 +463,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 'اقتراح ${proposal.proposedByRole == 'provider' ? 'المزود' : 'العميل'}: ${proposal.proposedAt.toLocal()} — ${proposal.status}',
                 style: AppTypography.bodySmall,
               ),
-              if (!booking.status.isTerminal &&
-                  proposal.status.toLowerCase() == 'pending')
+              if ((booking.status == BookingStatus.pending ||
+                      booking.status == BookingStatus.accepted) &&
+                  proposal.status.toLowerCase() == 'pending' &&
+                  proposal.proposedByRole.toLowerCase() !=
+                      (_isCustomer ? 'customer' : 'provider'))
                 Wrap(
                   spacing: AppSpacing.xs,
                   children: [
@@ -465,63 +500,69 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                   ],
                 ),
             ],
-            const SizedBox(height: AppSpacing.xs),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: canPropose
-                        ? () async {
-                            final pickedDate = await showDatePicker(
-                              context: context,
-                              initialDate: DateTime.now().add(
-                                const Duration(days: 1),
-                              ),
-                              firstDate: DateTime.now(),
-                              lastDate: DateTime.now().add(
-                                const Duration(days: 365),
-                              ),
-                            );
-                            if (pickedDate == null || !context.mounted) return;
-                            final pickedTime = await showTimePicker(
-                              context: context,
-                              initialTime: const TimeOfDay(hour: 10, minute: 0),
-                            );
-                            if (pickedTime == null) return;
-                            setState(() {
-                              _proposedAppointment = DateTime(
-                                pickedDate.year,
-                                pickedDate.month,
-                                pickedDate.day,
-                                pickedTime.hour,
-                                pickedTime.minute,
+            if (canPropose) ...[
+              const SizedBox(height: AppSpacing.xs),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: canPropose
+                          ? () async {
+                              final pickedDate = await showDatePicker(
+                                context: context,
+                                initialDate: DateTime.now().add(
+                                  const Duration(days: 1),
+                                ),
+                                firstDate: DateTime.now(),
+                                lastDate: DateTime.now().add(
+                                  const Duration(days: 365),
+                                ),
                               );
-                            });
-                          }
-                        : null,
-                    child: Text(
-                      _proposedAppointment == null
-                          ? 'اختيار موعد بديل'
-                          : 'المختار: ${_proposedAppointment!.toLocal()}',
+                              if (pickedDate == null || !context.mounted)
+                                return;
+                              final pickedTime = await showTimePicker(
+                                context: context,
+                                initialTime: const TimeOfDay(
+                                  hour: 10,
+                                  minute: 0,
+                                ),
+                              );
+                              if (pickedTime == null) return;
+                              setState(() {
+                                _proposedAppointment = DateTime(
+                                  pickedDate.year,
+                                  pickedDate.month,
+                                  pickedDate.day,
+                                  pickedTime.hour,
+                                  pickedTime.minute,
+                                );
+                              });
+                            }
+                          : null,
+                      child: Text(
+                        _proposedAppointment == null
+                            ? 'اختيار موعد بديل'
+                            : 'المختار: ${_proposedAppointment!.toLocal()}',
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: AppSpacing.xs),
-                AppButton(
-                  label: 'اقتراح الموعد',
-                  expand: false,
-                  onPressed:
-                      (!canPropose ||
-                          state.isSubmitting ||
-                          _proposedAppointment == null)
-                      ? null
-                      : () => context.read<BookingCubit>().proposeAppointment(
-                          booking: booking,
-                          proposedAt: _proposedAppointment!,
-                        ),
-                ),
-              ],
-            ),
+                  const SizedBox(width: AppSpacing.xs),
+                  AppButton(
+                    label: 'اقتراح الموعد',
+                    expand: false,
+                    onPressed:
+                        (!canPropose ||
+                            state.isSubmitting ||
+                            _proposedAppointment == null)
+                        ? null
+                        : () => context.read<BookingCubit>().proposeAppointment(
+                            booking: booking,
+                            proposedAt: _proposedAppointment!,
+                          ),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
@@ -533,6 +574,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     BookingState state,
     Booking booking,
   ) {
+    // Backend clarification creation is provider-only, Pending-only, and
+    // blocked while another clarification is open.
+    final canCreate =
+        booking.status == BookingStatus.pending &&
+        !booking.clarifications.any((item) => item.isOpen);
+    if (!canCreate && booking.clarifications.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return AppCard(
       child: Padding(
         padding: const EdgeInsets.all(AppSpacing.md),
@@ -554,42 +603,44 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 style: AppTypography.captionRegular,
               ),
             ],
-            const SizedBox(height: AppSpacing.xs),
-            TextField(
-              controller: _clarificationController,
-              decoration: const InputDecoration(labelText: 'نص الاستفسار'),
-            ),
-            if (_canAttachClarificationMedia) ...[
-              const SizedBox(height: AppSpacing.sm),
-              Text('الصور المرفقة: ${_clarificationMediaIds.length}/3'),
-              if (_clarificationMediaSelections.isNotEmpty)
-                _buildMediaPreview(_clarificationMediaSelections),
+            if (canCreate) ...[
               const SizedBox(height: AppSpacing.xs),
+              TextField(
+                controller: _clarificationController,
+                decoration: const InputDecoration(labelText: 'نص الاستفسار'),
+              ),
+              if (_canAttachClarificationMedia) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Text('الصور المرفقة: ${_clarificationMediaIds.length}/3'),
+                if (_clarificationMediaSelections.isNotEmpty)
+                  _buildMediaPreview(_clarificationMediaSelections),
+                const SizedBox(height: AppSpacing.xs),
+                AppButton(
+                  label: 'إرفاق صور',
+                  expand: false,
+                  onPressed:
+                      state.isSubmitting || _clarificationMediaIds.length >= 3
+                      ? null
+                      : () => _pickClarificationMedia(booking),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.sm),
               AppButton(
-                label: 'إرفاق صور',
-                expand: false,
-                onPressed:
-                    state.isSubmitting || _clarificationMediaIds.length >= 3
+                label: 'إرسال طلب استفسار',
+                onPressed: state.isSubmitting
                     ? null
-                    : () => _pickClarificationMedia(booking),
+                    : () async {
+                        final submitted = await context
+                            .read<BookingCubit>()
+                            .requestClarification(
+                              booking: booking,
+                              text: _clarificationController.text,
+                              mediaAssetIds: _clarificationMediaIds,
+                            );
+                        if (submitted) _clearSubmittedClarificationRequest();
+                      },
               ),
             ],
-            const SizedBox(height: AppSpacing.sm),
-            AppButton(
-              label: 'إرسال طلب استفسار',
-              onPressed: state.isSubmitting
-                  ? null
-                  : () async {
-                      final submitted = await context
-                          .read<BookingCubit>()
-                          .requestClarification(
-                            booking: booking,
-                            text: _clarificationController.text,
-                            mediaAssetIds: _clarificationMediaIds,
-                          );
-                      if (submitted) _clearSubmittedClarificationRequest();
-                    },
-            ),
           ],
         ),
       ),
@@ -651,6 +702,9 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     BookingState state,
     Booking booking,
   ) {
+    if (booking.status != BookingStatus.clarification) {
+      return const SizedBox.shrink();
+    }
     final openClarifications = booking.clarifications
         .where((item) => item.isOpen)
         .toList();
@@ -839,8 +893,11 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
     BookingState state,
     Booking booking,
   ) {
-    final canReject = booking.status.isProviderRequestInbox;
-    final canCancel = booking.status == BookingStatus.accepted;
+    final canReject = !_isCustomer && booking.status.isProviderRequestInbox;
+    final canCancel = _isCustomer
+        ? booking.status.allowsCancellationBeforeTravel
+        : booking.status == BookingStatus.accepted;
+    if (!canReject && !canCancel) return const SizedBox.shrink();
 
     return AppCard(
       child: Padding(
@@ -904,6 +961,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                         booking: booking,
                         reason: _selectedCancellationReason,
                         details: _reasonDetailsController.text,
+                        isCustomer: _isCustomer,
                       ),
               ),
             ],

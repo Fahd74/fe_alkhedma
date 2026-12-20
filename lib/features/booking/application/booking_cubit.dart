@@ -184,6 +184,18 @@ class BookingCubit extends Cubit<BookingState> {
     required Booking booking,
     required String offerId,
   }) async {
+    final offer = booking.offers.where((item) => item.id == offerId);
+    if (booking.status != BookingStatus.pending ||
+        booking.isPriceAgreed ||
+        offer.isEmpty ||
+        offer.first.status.toUpperCase() != 'PENDING') {
+      emit(
+        state.copyWith(
+          validationMessage: 'لا يمكن قبول هذا العرض في حالة الحجز الحالية.',
+        ),
+      );
+      return;
+    }
     await _runMutation(
       booking: booking,
       action: (key) => _repository.acceptPriceOffer(
@@ -200,6 +212,14 @@ class BookingCubit extends Cubit<BookingState> {
     required int amountPiastres,
     String? note,
   }) async {
+    if (booking.status != BookingStatus.pending || booking.isPriceAgreed) {
+      emit(
+        state.copyWith(
+          validationMessage: 'لا يمكن تقديم عرض مضاد في حالة الحجز الحالية.',
+        ),
+      );
+      return;
+    }
     if (amountPiastres <= 0) {
       emit(
         state.copyWith(
@@ -225,6 +245,15 @@ class BookingCubit extends Cubit<BookingState> {
     required DateTime proposedAt,
     String? note,
   }) async {
+    if (booking.status != BookingStatus.pending &&
+        booking.status != BookingStatus.accepted) {
+      emit(
+        state.copyWith(
+          validationMessage: 'لا يمكن اقتراح موعد في حالة الحجز الحالية.',
+        ),
+      );
+      return;
+    }
     if (!proposedAt.isAfter(DateTime.now())) {
       emit(
         state.copyWith(
@@ -250,6 +279,21 @@ class BookingCubit extends Cubit<BookingState> {
     required String proposalId,
     required bool accept,
   }) async {
+    final proposal = booking.appointmentProposals.where(
+      (item) => item.id == proposalId,
+    );
+    if ((booking.status != BookingStatus.pending &&
+            booking.status != BookingStatus.accepted) ||
+        proposal.isEmpty ||
+        proposal.first.status.toLowerCase() != 'pending') {
+      emit(
+        state.copyWith(
+          validationMessage:
+              'لا يمكن الرد على هذا الموعد في حالة الحجز الحالية.',
+        ),
+      );
+      return;
+    }
     await _runMutation(
       booking: booking,
       action: (key) => _repository.respondToAppointmentProposal(
@@ -267,6 +311,15 @@ class BookingCubit extends Cubit<BookingState> {
     String? text,
     List<String> mediaAssetIds = const [],
   }) async {
+    if (booking.status != BookingStatus.pending ||
+        booking.clarifications.any((item) => item.isOpen)) {
+      emit(
+        state.copyWith(
+          validationMessage: 'لا يمكن طلب استفسار في حالة الحجز الحالية.',
+        ),
+      );
+      return false;
+    }
     final cleanText = text?.trim() ?? '';
     if (cleanText.isEmpty && mediaAssetIds.isEmpty) {
       emit(
@@ -294,6 +347,18 @@ class BookingCubit extends Cubit<BookingState> {
     String? text,
     List<String> mediaIds = const [],
   }) async {
+    if (booking.status != BookingStatus.clarification ||
+        !booking.clarifications.any(
+          (item) => item.id == clarificationId && item.isOpen,
+        )) {
+      emit(
+        state.copyWith(
+          validationMessage:
+              'لا يمكن الرد على الاستفسار في حالة الحجز الحالية.',
+        ),
+      );
+      return false;
+    }
     final cleanText = text?.trim() ?? '';
     if (cleanText.isEmpty && mediaIds.isEmpty) {
       emit(
@@ -327,6 +392,14 @@ class BookingCubit extends Cubit<BookingState> {
     required BookingRejectionReason reason,
     String? details,
   }) async {
+    if (!booking.status.isProviderRequestInbox) {
+      emit(
+        state.copyWith(
+          validationMessage: 'لا يمكن رفض الطلب في حالة الحجز الحالية.',
+        ),
+      );
+      return;
+    }
     await _runMutation(
       booking: booking,
       action: (key) => _repository.rejectBooking(
@@ -343,8 +416,12 @@ class BookingCubit extends Cubit<BookingState> {
     required Booking booking,
     required BookingCancellationReason reason,
     String? details,
+    bool isCustomer = false,
   }) async {
-    if (booking.status != BookingStatus.accepted) {
+    final canCancel = isCustomer
+        ? booking.status.allowsCancellationBeforeTravel
+        : booking.status == BookingStatus.accepted;
+    if (!canCancel) {
       emit(
         state.copyWith(
           validationMessage: 'يمكن إلغاء الحجز قبل بدء التنقل فقط.',
