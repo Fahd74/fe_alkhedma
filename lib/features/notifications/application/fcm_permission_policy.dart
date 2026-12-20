@@ -1,5 +1,10 @@
 import 'package:firebase_messaging/firebase_messaging.dart';
 
+const notificationPermissionRequestedPreferenceKey =
+    'fcm_permission_prompt_requested';
+const notificationPermissionExplanationPresentedPreferenceKey =
+    'fcm_permission_explanation_presented';
+
 class FcmPermissionPolicy {
   const FcmPermissionPolicy._();
 

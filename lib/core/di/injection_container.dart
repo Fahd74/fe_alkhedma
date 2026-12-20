@@ -20,6 +20,7 @@ import '../../features/media/data/media_repository.dart';
 import '../../features/chat/chat_repository_factory.dart';
 import '../../features/notifications/application/notification_auth_lifecycle_adapter.dart';
 import '../../features/notifications/application/notification_auth_lifecycle_factory.dart';
+import '../../features/notifications/application/notification_permission_login_adapter.dart';
 import '../../features/reviews/data/api_review_repository.dart';
 import '../../features/reviews/domain/review_repository.dart';
 import '../storage/cache_refresh_coordinator.dart';
@@ -90,6 +91,9 @@ Future<void> initDependencies({
         NotificationAuthLifecycleFactory.create(
           apiClient: sl<ApiClient>(),
           preferences: preferences,
+          permissionAdapter: NotificationPermissionLoginAdapter(
+            FirebaseNotificationPermissionSession(preferences: preferences),
+          ),
         ),
       );
     } catch (_) {
@@ -100,7 +104,8 @@ Future<void> initDependencies({
     sl.registerLazySingleton<AuthCubit>(
       () => AuthCubit(
         sl<AuthRepository>(),
-        notificationLifecycle: sl.isRegistered<NotificationAuthLifecycleAdapter>()
+        notificationLifecycle:
+            sl.isRegistered<NotificationAuthLifecycleAdapter>()
             ? sl<NotificationAuthLifecycleAdapter>()
             : null,
       ),

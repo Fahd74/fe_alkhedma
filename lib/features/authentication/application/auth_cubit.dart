@@ -5,6 +5,7 @@ import '../../../core/config/firebase_app_configuration.dart';
 import '../../../core/network/api_exceptions.dart';
 import '../../../core/network/api_models.dart';
 import '../../notifications/application/notification_auth_lifecycle_adapter.dart';
+import '../../notifications/application/notification_permission_login_adapter.dart';
 import '../data/auth_repository.dart';
 import '../domain/auth_models.dart';
 
@@ -58,9 +59,11 @@ class AuthState {
 }
 
 class AuthCubit extends Cubit<AuthState> {
-  AuthCubit(this._repository, {NotificationAuthLifecycleAdapter? notificationLifecycle})
-    : _notificationLifecycle = notificationLifecycle,
-      super(const AuthState());
+  AuthCubit(
+    this._repository, {
+    NotificationAuthLifecycleAdapter? notificationLifecycle,
+  }) : _notificationLifecycle = notificationLifecycle,
+       super(const AuthState());
 
   final AuthOperations _repository;
   final NotificationAuthLifecycleAdapter? _notificationLifecycle;
@@ -86,7 +89,6 @@ class AuthCubit extends Cubit<AuthState> {
     );
     try {
       final account = await _repository.restoreSession();
-      if (account != null) await _notificationLifecycle?.onLoginCompleted();
       emit(
         state.copyWith(
           isCheckingSession: false,
@@ -114,7 +116,6 @@ class AuthCubit extends Cubit<AuthState> {
       if (account == null) {
         throw const AuthRepositoryException('ACCOUNT_NOT_READY');
       }
-      await _notificationLifecycle?.onLoginCompleted();
       emit(
         state.copyWith(
           isLoading: false,
@@ -186,7 +187,6 @@ class AuthCubit extends Cubit<AuthState> {
     try {
       final account = await _repository.verifyRegistration(draft, code, key);
       _clearRegistration();
-      await _notificationLifecycle?.onLoginCompleted();
       emit(
         state.copyWith(
           isLoading: false,
@@ -337,6 +337,14 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  Future<void> onAuthenticatedHomeShown({
+    required ShowNotificationPermissionExplanation showPermissionExplanation,
+  }) async {
+    await _notificationLifecycle?.onLoginCompleted(
+      showPermissionExplanation: showPermissionExplanation,
+    );
+  }
+
   void _clearRegistration() {
     _registrationDraft = null;
     _registrationIdempotencyKey = null;
@@ -394,4 +402,3 @@ class AuthCubit extends Cubit<AuthState> {
     return 'تعذر إكمال الطلب. حاول مرة أخرى.';
   }
 }
-

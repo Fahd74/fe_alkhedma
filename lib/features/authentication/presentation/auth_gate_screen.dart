@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../core/tokens/app_spacing.dart';
 import '../../../core/widgets/app_button.dart';
+import '../../../core/widgets/app_dialog.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../application/auth_cubit.dart';
 import 'sign_in_screen.dart';
@@ -39,7 +40,10 @@ class _AuthenticatedAppRouteState extends State<AuthenticatedAppRoute> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<AuthCubit, AuthState>(
+  Widget build(BuildContext context) => BlocConsumer<AuthCubit, AuthState>(
+    listenWhen: (previous, current) =>
+        previous.account == null && current.account != null,
+    listener: (context, state) => _completeAuthenticatedEntry(context),
     builder: (context, state) {
       if (state.isCheckingSession) {
         return const Scaffold(body: AppLoadingState());
@@ -91,7 +95,10 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => BlocBuilder<AuthCubit, AuthState>(
+  Widget build(BuildContext context) => BlocConsumer<AuthCubit, AuthState>(
+    listenWhen: (previous, current) =>
+        previous.account == null && current.account != null,
+    listener: (context, state) => _completeAuthenticatedEntry(context),
     builder: (context, state) {
       if (state.isCheckingSession) {
         return const Scaffold(
@@ -163,6 +170,25 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
           ),
         ),
       );
+    },
+  );
+}
+
+Future<void> _completeAuthenticatedEntry(BuildContext context) async {
+  await context.read<AuthCubit>().onAuthenticatedHomeShown(
+    showPermissionExplanation: () async {
+      final accepted = await showAppDialog<bool>(
+        context: context,
+        title: 'إشعارات تحديثات الحجوزات',
+        content: const Text(
+          'فعّل الإشعارات لتعرف التحديثات المهمة عن طلبات الخدمات وحالة '
+          'الحجز. يمكنك تغيير الإذن لاحقًا من إعدادات Android.',
+        ),
+        confirmLabel: 'متابعة',
+        cancelLabel: 'ليس الآن',
+        onConfirm: () => Navigator.of(context).pop(true),
+      );
+      return accepted ?? false;
     },
   );
 }
