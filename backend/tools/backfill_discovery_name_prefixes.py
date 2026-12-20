@@ -56,7 +56,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if not firebase_admin._apps:
         options = {"projectId": project_id} if project_id else None
-        firebase_admin.initialize_app(options=options)
+        credential = None
+        if os.environ.get("FIRESTORE_EMULATOR_HOST"):
+            from firebase_admin import credentials
+            from google.auth.credentials import AnonymousCredentials
+
+            class _AnonymousEmulatorCredential(credentials.Base):
+                def get_credential(self):
+                    return AnonymousCredentials()
+
+            credential = _AnonymousEmulatorCredential()
+        firebase_admin.initialize_app(credential=credential, options=options)
     db = firestore.client()
 
     stats = backfill_name_search_prefixes(db, apply=args.apply)

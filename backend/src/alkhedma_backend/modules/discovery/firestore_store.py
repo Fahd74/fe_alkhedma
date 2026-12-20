@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import math
+
 from firebase_admin import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from google.cloud.firestore_v1.field_path import FieldPath
@@ -108,7 +110,9 @@ def _valid_sort_values(sort_by: str, values: list) -> bool:
             return False
         rating = values[1]
         return rating is None or (
-            isinstance(rating, (int, float)) and not isinstance(rating, bool)
+            isinstance(rating, (int, float))
+            and not isinstance(rating, bool)
+            and math.isfinite(rating)
         )
     return (
         len(values) == 1

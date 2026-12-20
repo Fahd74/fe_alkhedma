@@ -367,3 +367,67 @@ def test_rating_cursor_page_survives_deleted_cursor_document(discovery_store):
         "provider-3_gov-cairo",
         "provider-4_gov-cairo",
     ]
+
+
+def test_rating_cursor_page_survives_deleted_unreviewed_cursor_document():
+    docs = {
+        ("providerDiscoveryEntries", "provider-1_gov-cairo"): _entry(
+            provider_id="provider-1", category="cat-plumbing", prefixes=["a"],
+            has_reviews=True, rating=4.5, price=35000,
+        ),
+        ("providerDiscoveryEntries", "provider-2_gov-cairo"): _entry(
+            provider_id="provider-2", category="cat-plumbing", prefixes=["b"],
+            has_reviews=False, rating=None, price=30000,
+        ),
+        ("providerDiscoveryEntries", "provider-3_gov-cairo"): _entry(
+            provider_id="provider-3", category="cat-plumbing", prefixes=["c"],
+            has_reviews=False, rating=None, price=40000,
+        ),
+    }
+    store = FirestoreDiscoveryStore(FakeFirestore(docs), DiscoveryCursorCodec(b"s" * 32))
+    first, paging = store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="rating",
+        limit=2,
+        cursor=None,
+    )
+    assert [row["_documentId"] for row in first] == [
+        "provider-1_gov-cairo",
+        "provider-2_gov-cairo",
+    ]
+    del store._db.documents[("providerDiscoveryEntries", "provider-2_gov-cairo")]
+    second, final_paging = store.search_providers(
+        governorate_id="gov-cairo",
+        service_category_id=None,
+        name_prefix=None,
+        sort_by="rating",
+        limit=2,
+        cursor=paging["nextCursor"],
+    )
+    assert [row["_documentId"] for row in second] == ["provider-3_gov-cairo"]
+    assert final_paging == {"nextCursor": None, "hasMore": False}
+
+
+@pytest.mark.parametrize("bad_rating", [float("nan"), float("inf"), float("-inf")])
+def test_cursor_rejects_non_finite_rating_sort_value(discovery_store, bad_rating):
+    context = {
+        "kind": "provider-search",
+        "governorateId": "gov-cairo",
+        "serviceCategoryId": None,
+        "namePrefix": None,
+        "sortBy": "rating",
+    }
+    bad_cursor = discovery_store._cursor_codec.encode_search(
+        "provider-10_gov-cairo", [True, bad_rating], context
+    )
+    with pytest.raises(DiscoveryQueryError, match="invalid_cursor"):
+        discovery_store.search_providers(
+            governorate_id="gov-cairo",
+            service_category_id=None,
+            name_prefix=None,
+            sort_by="rating",
+            limit=2,
+            cursor=bad_cursor,
+        )
