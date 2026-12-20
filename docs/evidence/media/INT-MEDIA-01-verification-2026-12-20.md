@@ -29,7 +29,13 @@
 | Backend Firestore/Auth Emulator suite | **330 passed, 0 skipped** | Recorded in the BE-MEDIA-01 follow-up evidence |
 | Provider-level Supabase PoC | **Passed live** | PR #50 evidence; this is not the Flask server-key path |
 | Fresh local Flutter rerun in this worktree | **Blocked** | Flutter command did not return output and was stopped; no pass is claimed |
+| Fresh Flutter rerun by Codex | **Not Run / Blocked** | `flutter test --no-pub test/features/media test/features/booking/booking_request_screen_test.dart` produced no output and was interrupted after approximately 71 seconds; no pass is claimed |
+| Android target discovery by Codex | **Not Run / Blocked** | `flutter devices` produced no output and was interrupted after approximately 30 seconds; no emulator/device evidence is available |
 | Fresh Flask Media API live run | **Not Run** | Requires a reachable non-production Backend, Firebase test ID token and server-side Storage configuration |
+
+## Current environment blocker
+
+The available local `backend/.env` is ignored and contains only Supabase PoC variables; it does not provide the server-side `SUPABASE_SECRET_KEY` or `SUPABASE_MEDIA_BUCKET` required by the Flask Media service. A Python runtime was also not available in the execution environment. No credentials, tokens, signed URLs or user data were copied into this branch or included in this evidence.
 
 ## Acceptance and remaining verification
 
