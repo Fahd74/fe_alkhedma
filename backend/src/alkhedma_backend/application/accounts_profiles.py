@@ -55,6 +55,11 @@ class AccountProfileService:
                 errors["profilePictureMediaAssetId"] = ["invalid_length"]
         if errors:
             raise ProfileValidationError(errors)
+        # Store the same values whose lengths were validated.
+        fields = {
+            key: value.strip() if isinstance(value, str) else value
+            for key, value in fields.items()
+        }
         if "profilePictureMediaAssetId" in fields and fields["profilePictureMediaAssetId"] is not None:
             validator = self._profile_picture_validator
             if validator is None:

@@ -532,6 +532,28 @@ def test_account_patch_rejects_whitespace_name_phone_and_empty_picture_id():
     assert "profilePictureMediaAssetId" in fields
 
 
+def test_account_patch_stores_the_trimmed_values_it_validates():
+    db = FakeFirestore(documents_for())
+    validator = ProfilePictureValidator()
+    client = build_client(db, validator=validator)
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={
+            "fullName": "  " + "a" * 100 + "  ",
+            "phoneNumber": "  01012345678  ",
+            "profilePictureMediaAssetId": "  media-1  ",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    stored = db.documents[("userAccounts", "customer-1")]
+    assert stored["fullName"] == "a" * 100
+    assert stored["phoneNumber"] == "01012345678"
+    assert stored["profilePictureMediaAssetId"] == "media-1"
+    assert validator.calls == [("customer-1", "media-1", "customer")]
+
+
 def test_profile_picture_transactional_validator_rejects_false_return():
     from flask import Flask
     from alkhedma_backend import _ProfilePictureMediaValidator
