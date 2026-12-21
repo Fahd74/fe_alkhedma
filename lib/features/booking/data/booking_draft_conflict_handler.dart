@@ -106,7 +106,7 @@ class BookingDraftConflictHandler {
         idempotencyKey: idempotencyKey,
         reason:
             reason ??
-            'Booking state changed on server; requested action is no longer allowed.',
+            'تغيرت حالة الحجز على الخادم ولم يعد الإجراء المطلوب مسموحًا.',
       );
     }
 
@@ -126,7 +126,7 @@ class BookingDraftConflictHandler {
       idempotencyKey: idempotencyKey,
       reason:
           reason ??
-          'Booking version changed on server; explicit user review is required.',
+          'تغيرت نسخة الحجز على الخادم؛ يرجى مراجعة التغييرات قبل إعادة المحاولة.',
     );
   }
 
@@ -160,8 +160,8 @@ class BookingDraftConflictHandler {
       reason:
           reason ??
           (withinWindow
-              ? 'Request timed out; keep draft and reuse the same idempotency key on explicit retry.'
-              : 'Request timed out outside the 24-hour idempotency window; reconcile server state before issuing a new key.'),
+              ? 'انتهت مهلة الاتصال؛ احتفظ بالمسودة وسيُعاد استخدام نفس مفتاح الطلب عند إعادة المحاولة الصريحة.'
+              : 'انتهت مهلة الاتصال خارج نافذة الـ 24 ساعة؛ يرجى مراجعة حالة الحجز على الخادم قبل إرسال طلب جديد.'),
     );
   }
 }
