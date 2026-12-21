@@ -298,14 +298,17 @@ class ReviewCubit extends Cubit<ReviewState> {
     );
   }
 
-  Future<bool> _queueDraftWrite(Future<void> Function() write) async {
+  Future<bool> _queueDraftWrite(
+    Future<void> Function() write, {
+    bool reportFailure = true,
+  }) async {
     final next = _draftWrites.then((_) => write());
     _draftWrites = next.catchError((Object _) {});
     try {
       await next;
       return true;
     } catch (_) {
-      if (!isClosed) {
+      if (reportFailure && !isClosed) {
         emit(state.copyWith(errorMessage: 'تعذر حفظ المسودة محليًا.'));
       }
       return false;
@@ -385,7 +388,11 @@ class ReviewCubit extends Cubit<ReviewState> {
       );
       await _deleteDraftIfExists();
       _clearIdempotencyState();
-      emit(state.copyWith(isSubmitting: false, publishedReview: review));
+      emit(state.copyWith(
+        isSubmitting: false,
+        publishedReview: review,
+        clearError: true,
+      ));
     } on Object catch (error) {
       emit(
         state.copyWith(
@@ -432,7 +439,11 @@ class ReviewCubit extends Cubit<ReviewState> {
       );
       await _deleteDraftIfExists();
       _clearIdempotencyState();
-      emit(state.copyWith(isSubmitting: false, publishedReview: review));
+      emit(state.copyWith(
+        isSubmitting: false,
+        publishedReview: review,
+        clearError: true,
+      ));
     } on Object catch (error) {
       emit(
         state.copyWith(
@@ -456,6 +467,7 @@ class ReviewCubit extends Cubit<ReviewState> {
     }
     final deleted = await _queueDraftWrite(
       () => persistence.delete(ownerUid: ownerUid, draftId: draftId),
+      reportFailure: false,
     );
     if (deleted) _draftId = null;
   }

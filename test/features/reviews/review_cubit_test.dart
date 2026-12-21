@@ -129,6 +129,7 @@ void main() {
     await cubit.submit();
     expect(repository.replyCalls, 1);
     expect(cubit.state.isPublished, isTrue);
+    expect(cubit.state.errorMessage, isNull);
     await cubit.close();
   });
 
