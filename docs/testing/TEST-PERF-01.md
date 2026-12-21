@@ -4,6 +4,8 @@
 - **Evidence date:** 2026-12-21
 - **Task status recommendation:** Implemented — Not Verified
 - **Branch base:** `49847ef1c29d8abdb488cab2c97f58ad49acdccf`
+- **Task branch head at readiness recheck:** `5ce28365bbc70b18551b582ca56d49f3d5011d39`
+- **Current deployed host commit:** Not Verified
 
 ## Result
 
@@ -51,6 +53,8 @@ separate run and are not measured by the steady-state runner.
 
 ### Readiness recheck — 2026-12-21 17:25 UTC
 
+- The task branch was fetched and verified clean at `5ce2836`; `origin/main`
+  remained `49847ef` and is an ancestor of the task branch.
 - `GET https://ameerunseen.pythonanywhere.com/health` returned HTTP 200 with
   `{"status":"ok"}`. This confirms only that the deployed Flask process answers
   its health route.
@@ -60,6 +64,8 @@ separate run and are not measured by the steady-state runner.
 - The current repository `origin/main` is `49847ef`; Discovery, Booking and Chat
   sources/contracts can be inspected locally, but there is no evidence mapping
   that commit to the live host.
+- Current evidence does not prove that the runtime Firebase project is a
+  dedicated non-production project or that its Firestore data is isolated.
 - No authenticated API probes were sent. No test ID tokens or isolated seeded
   Provider/Booking/Accepted-Booking records were present in the task worktree.
 
