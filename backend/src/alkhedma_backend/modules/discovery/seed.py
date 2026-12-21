@@ -36,6 +36,7 @@ class SeedGuardError(ValueError):
 
 
 _NON_PRODUCTION_TOKENS = {"test", "dev", "demo", "staging"}
+_PRODUCTION_TOKENS = {"prod", "production"}
 _LOCAL_EMULATOR_RE = re.compile(
     r"^(localhost|127\.0\.0\.1|\[::1\]):(\d{1,5})$", re.IGNORECASE
 )
@@ -69,6 +70,10 @@ def validate_seed_target(
             )
         return
     tokens = set(re.split(r"[-_]", project_id.casefold()))
+    if tokens & _PRODUCTION_TOKENS:
+        raise SeedGuardError(
+            "refusing to seed: FIREBASE_PROJECT_ID contains a production token"
+        )
     if not tokens & _NON_PRODUCTION_TOKENS:
         raise SeedGuardError(
             "refusing to seed: FIREBASE_PROJECT_ID does not look "

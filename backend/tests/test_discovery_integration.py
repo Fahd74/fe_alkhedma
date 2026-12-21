@@ -269,7 +269,16 @@ from alkhedma_backend.modules.discovery.seed import (
 
 @pytest.mark.parametrize(
     "project_id",
-    ["fe-alkhedma", "latest-app", "devices-prod", "contest", "production"],
+    [
+        "fe-alkhedma",
+        "latest-app",
+        "devices-prod",
+        "contest",
+        "production",
+        "fe-prod-test",
+        "production-test",
+        "prod_demo",
+    ],
 )
 def test_seed_guard_refuses_production_looking_projects(project_id):
     with pytest.raises(SeedGuardError):
