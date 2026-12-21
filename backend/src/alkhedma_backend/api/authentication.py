@@ -14,7 +14,6 @@ from alkhedma_backend.application.authentication import (
 )
 from alkhedma_backend.infrastructure.firebase import FirebaseTokenError
 from alkhedma_backend.modules.authentication.otp import (
-    OTP_RESEND_DELAY,
     OtpIssueDecision,
     OtpPurpose,
 )
@@ -69,7 +68,7 @@ def _request_code(purpose: OtpPurpose):
         eligible = not exists if purpose is OtpPurpose.EMAIL_VERIFICATION else exists
         service.request_code(email, purpose, eligible=eligible)
     except OtpRateLimitError as exc:
-        retry_after = int(OTP_RESEND_DELAY.total_seconds())
+        retry_after = exc.retry_after_seconds
         response, status = _error(
             429,
             "RATE_LIMITED",
@@ -180,12 +179,15 @@ def register_account():
         return _error(503, "SERVICE_UNAVAILABLE", "Authentication service is unavailable.")
 
     try:
+        phone_number = body.get("phoneNumber")
+        if isinstance(phone_number, str):
+            phone_number = phone_number.strip()
         account = service.register(
             token=token,
             code=body["verificationCode"],
             full_name=body["fullName"].strip(),
             role=body["role"],
-            phone_number=body.get("phoneNumber"),
+            phone_number=phone_number,
             default_address=body.get("defaultAddress"),
             key=key,
         )

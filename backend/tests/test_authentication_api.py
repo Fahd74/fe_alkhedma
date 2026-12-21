@@ -77,16 +77,36 @@ def test_registered_email_is_eligible_for_password_reset():
 
 
 def test_rate_limit_uses_shared_contract_error_envelope():
-    service = OtpService(OtpRateLimitError(OtpIssueDecision.RESEND_TOO_SOON))
+    service = OtpService(
+        OtpRateLimitError(OtpIssueDecision.RESEND_TOO_SOON, retry_after_seconds=7)
+    )
     response = build_app(service=service).test_client().post(
         "/api/v1/auth/registration-otp", json={"email": "person@example.com"}
     )
 
     assert response.status_code == 429
     assert response.get_json()["error"]["code"] == "RATE_LIMITED"
-    assert response.headers.get("Retry-After") == "60"
-    assert response.get_json()["error"]["details"]["retryAfterSeconds"] == 60
+    assert response.headers.get("Retry-After") == "7"
+    assert response.get_json()["error"]["details"]["retryAfterSeconds"] == 7
     assert "requestId" in response.get_json()["meta"]
+
+
+def test_hourly_otp_limit_returns_the_actual_remaining_window():
+    service = OtpService(
+        OtpRateLimitError(
+            OtpIssueDecision.HOURLY_LIMIT_REACHED, retry_after_seconds=3300
+        )
+    )
+    response = build_app(service=service).test_client().post(
+        "/api/v1/auth/registration-otp", json={"email": "person@example.com"}
+    )
+
+    assert response.status_code == 429
+    assert response.headers.get("Retry-After") == "3300"
+    assert response.get_json()["error"]["details"] == {
+        "retryAfterSeconds": 3300,
+        "reason": OtpIssueDecision.HOURLY_LIMIT_REACHED.value,
+    }
 
 
 def test_invalid_body_and_unconfigured_services_fail_with_safe_errors():
@@ -160,17 +180,27 @@ def test_provider_registration_rejects_customer_address_and_requires_firebase_to
 
 def test_registration_uses_otp_then_creates_account_and_returns_contract_response():
     class RegistrationService:
+        def __init__(self):
+            self.calls = []
+
         def register(self, **kwargs):
             assert kwargs["token"] == "firebase-token"
             assert kwargs["code"] == "123456"
             assert kwargs["role"] == "provider"
             assert kwargs["default_address"] is None
             assert kwargs["key"] == "00000000-0000-4000-8000-000000000001"
+            self.calls.append(kwargs)
             return {"accountId": "account-1", "role": "provider", "status": "active"}
 
-    response = build_app(registration_service=RegistrationService()).test_client().post(
+    registration_service = RegistrationService()
+    response = build_app(registration_service=registration_service).test_client().post(
         "/api/v1/auth/register",
-        json={"verificationCode": "123456", "fullName": "Provider", "role": "provider"},
+        json={
+            "verificationCode": "123456",
+            "fullName": "Provider",
+            "role": "provider",
+            "phoneNumber": "  +20123456789  ",
+        },
         headers={
             "Authorization": "Bearer firebase-token",
             "Idempotency-Key": "00000000-0000-4000-8000-000000000001",
@@ -179,6 +209,7 @@ def test_registration_uses_otp_then_creates_account_and_returns_contract_respons
 
     assert response.status_code == 201
     assert response.get_json()["data"]["status"] == "active"
+    assert registration_service.calls[0]["phone_number"] == "+20123456789"
 
 
 def test_registration_rejects_whitespace_only_phone_number():
