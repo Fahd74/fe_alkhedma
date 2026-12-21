@@ -406,7 +406,7 @@ def test_edit_request_returns_idempotency_in_progress():
             return IdempotencyState.IN_PROGRESS, None
 
     repo._idempotency = _Idem()
-    with pytest.raises(BookingConflict, match="IDEMPOTENCY_IN_PROGRESS"):
+    with pytest.raises(BookingConflict, match="STATE_CONFLICT"):
         repo.edit_booking_request(
             firebase_uid="uid-1",
             principal=CUSTOMER,

@@ -118,7 +118,7 @@ class FirestoreBookingRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise BookingConflict("STATE_CONFLICT")
         if not isinstance(result, dict):
             raise RuntimeError("Booking idempotency record has no response")
         if "apiResponse" not in result:
@@ -520,7 +520,7 @@ class FirestoreBookingRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise BookingConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Booking idempotency record has no response")
         # Older idempotency records stored the public response directly. New
@@ -759,7 +759,7 @@ class FirestoreBookingRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise BookingConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Booking idempotency record has no response")
         return response
@@ -915,7 +915,7 @@ class FirestoreBookingRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise BookingConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Booking idempotency record has no response")
         if "apiResponse" not in response:
