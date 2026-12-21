@@ -49,6 +49,25 @@ separate run and are not measured by the steady-state runner.
   were available in this workspace. The required `SH-INFRA-01` start environment
   is therefore not evidenced for a live run.
 
+### Readiness recheck — 2026-12-21 17:25 UTC
+
+- `GET https://ameerunseen.pythonanywhere.com/health` returned HTTP 200 with
+  `{"status":"ok"}`. This confirms only that the deployed Flask process answers
+  its health route.
+- The current host does not expose a deployment revision in the health response.
+  The historical host report references commit `0c3d8c0`, but that does not prove
+  which revision is currently deployed or that it contains the workload APIs.
+- The current repository `origin/main` is `49847ef`; Discovery, Booking and Chat
+  sources/contracts can be inspected locally, but there is no evidence mapping
+  that commit to the live host.
+- No authenticated API probes were sent. No test ID tokens or isolated seeded
+  Provider/Booking/Accepted-Booking records were present in the task worktree.
+
+Readiness verdict: **Blocked before live workload**. Do not use the host for
+authenticated probes or load until the deployed revision and its Firebase/
+Firestore test project are verified and the isolated fixtures and identities are
+available.
+
 For these reasons, no live workload was sent to PythonAnywhere, Firebase,
 Firestore, or external services. No Booking or Chat test records were created.
 
@@ -58,10 +77,13 @@ Firestore, or external services. No Booking or Chat test records were created.
 |---|---|---|
 | `python -m unittest discover -s backend/tests -p 'test_perf_load_runner.py' -v` | Passed — 11 tests | Python 3.15.3; local runner code |
 | `python -m py_compile backend/tools/perf/load_25_users.py backend/tests/test_perf_load_runner.py` | Passed | Python 3.15.3 |
+| `python backend/tools/build_openapi.py --check` | Passed | Python 3.15.3; local API contract |
+| `python -m compileall -q backend/src` | Passed | Python 3.15.3; current local Backend source |
 | `python backend/tools/perf/load_25_users.py --self-test` | Passed — 25 synthetic VUs, 225 local HTTP 200 responses, 0 failures | In-process loopback HTTP server; not app/performance evidence |
 | `git diff --check` | Passed | Task worktree |
 | `python -m pytest -q backend/tests/test_perf_load_runner.py` | Blocked — `pytest` is not installed in this clean worktree; standard-library `unittest` suite passed instead | Python 3.15.3 |
 | Live 25-user workload | Not Run / Not Verified | No evidenced isolated representative environment or test fixture |
+| Authenticated API smoke checks | Not Run | No approved non-production project and test identities |
 | SRS latency thresholds | Not evaluated | No live measurements |
 
 The local self-test validates runner mechanics only. Its loopback timings are not
