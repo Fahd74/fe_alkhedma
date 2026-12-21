@@ -294,7 +294,7 @@ void main() {
                   .having(
                     (error) => error.message,
                     'message',
-                    'error-$statusCode',
+                    contains(RegExp(r'[\u0600-\u06FF]')),
                   )
                   .having(
                     (error) => error.isValidationError,
@@ -313,6 +313,65 @@ void main() {
         await server.close(force: true);
       },
     );
+
+    test('preserves full details and parses 429 Retry-After header in Arabic', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      server.listen((request) async {
+        if (request.uri.path == '/rate-limit') {
+          request.response
+            ..statusCode = HttpStatus.tooManyRequests
+            ..headers.set(HttpHeaders.retryAfterHeader, '60')
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'error': {
+                  'code': 'RATE_LIMITED',
+                  'message': 'Please wait before requesting another code.',
+                  'details': {'retryAfterSeconds': 60},
+                },
+              }),
+            );
+        } else {
+          request.response
+            ..statusCode = HttpStatus.conflict
+            ..headers.contentType = ContentType.json
+            ..write(
+              jsonEncode({
+                'error': {
+                  'code': 'VERSION_CONFLICT',
+                  'message': 'Version mismatch',
+                  'details': {'expectedVersion': 2, 'currentVersion': 5},
+                },
+              }),
+            );
+        }
+        await request.response.close();
+      });
+
+      final client = ApiClient(
+        baseUrl: 'http://${server.address.address}:${server.port}',
+      );
+      await expectLater(
+        client.get('/rate-limit', options: const RequestOptions(requiresAuth: false)),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.isRateLimited, 'isRateLimited', isTrue)
+              .having((e) => e.retryAfterSeconds, 'retryAfterSeconds', 60)
+              .having((e) => e.message, 'message', contains('60')),
+        ),
+      );
+      await expectLater(
+        client.get('/conflict', options: const RequestOptions(requiresAuth: false)),
+        throwsA(
+          isA<ApiException>()
+              .having((e) => e.expectedVersion, 'expectedVersion', 2)
+              .having((e) => e.currentVersion, 'currentVersion', 5)
+              .having((e) => e.details?['currentVersion'], 'details', 5)
+              .having((e) => e.message, 'message', contains('أحدث نسخة')),
+        ),
+      );
+      await server.close(force: true);
+    });
 
     test('does not automatically retry a timed-out mutation', () async {
       var requestCount = 0;
