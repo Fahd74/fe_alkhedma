@@ -262,7 +262,7 @@ Do not treat the selected design as already implemented. Do not auto-submit draf
 | Status | **NOT TESTED** |
 | Required matrix | Android 10 / API 29+; 3 GB RAM reference baseline plus newer device; multiple screen sizes; Arabic RTL; Wi-Fi/mobile data; weak/intermittent connection; disconnect/reconnect; offline cache/drafts/conflicts; notification permission where relevant. |
 | Evidence | Device/API/RAM/network states, critical journey results, crash/regression log, offline indicator and last-sync correctness, draft persistence/no auto-submit result. |
-| Related WBS | `TEST-REG-01` (Owner: Aya). |
+| Related WBS | `TEST-REG-01` (Owner: Ramez). |
 
 ### TEST-03 — End-to-end core journeys
 
@@ -363,4 +363,8 @@ Last reconciled against the above source snapshot: 08 December 2026. Recheck liv
 - **14 December 2026 (historical, partly superseded):** the only mandatory human PR review was the Team Leader's review of PRs authored by other team members; a PR authored by Fahd74 required no reviewer; no other team member could be made an approval dependency for API/DTO contracts, database, security, cross-module integration, UI, or test decisions; Agents must execute relevant tests/checks they can actually run, and checks unavailable to the Agent are not mandatory Agent-handoff blockers, recorded honestly as Not Run/Blocked/Skipped; Task Owner final handoff is a delivery declaration, not a peer-review gate.
 - **17 December 2026 (current):** the human PR reviewers are Fahd (Team Leader, `Fahd74`) or Ramez (`RamezKhaled77`); either one reviewing and accepting is final, both are not required, and no other team-member approval is required. A Fahd-authored PR requires no reviewer; a Ramez-authored PR is reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. A task may have multiple PRs only when its dependencies are incomplete; if dependencies are fully complete, the task is finished entirely in one PR. See [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md) and [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
 - Section 2 of the 14 December decision (Agent-executable verification only) remains in force. These decisions change Agent workflow approval and handoff policy only; they do not amend SRS, product requirements, or technical behavior, and they do not permit claims of external integration or release readiness without evidence.
+
+## 13. Approved task Owner change — 20 December 2026
+
+Fahd (Project Owner / Team Leader) approved reassignment of `TEST-REG-01` from Aya to Ramez. The approval was conveyed by Ramez in this conversation on 20 December 2026. The task scope, dependencies, acceptance criteria, and status are unchanged. `TASK_REGISTER.md` is reconciled to show Ramez as the single human Owner.
 

@@ -70,7 +70,7 @@
 | `TEST-OFF-01` | Quality & Testing | Offline, TTL, Draft and Conflict test suite | Omnia | L | 2026-12-20 | INT-OFF-01, FL-OFF-02 | Not Started | 5 |
 | `TEST-E2E-01` | Quality & Testing | End-to-end core Customer and Provider journeys | Fahd | XL | 2026-12-20 | INT-AUTH-01, INT-PROV-01, INT-DISC-01, INT-BOOK-01, INT-CHAT-01, INT-MEDIA-01, INT-REV-01 | Not Started | 8 |
 | `TEST-PERF-01` | Quality & Testing | 25-concurrent-user performance workload | Amir | M | 2026-12-20 | SH-INFRA-01, BE-DISC-01, BE-BOOK-02, BE-CHAT-01 | Not Started | 3 |
-| `TEST-REG-01` | Quality & Testing | Android, connectivity and regression verification | Aya | M | 2026-12-20 | INT-AUTH-01, INT-PROV-01, INT-DISC-01, INT-BOOK-01, INT-CHAT-01, INT-REV-01, INT-OFF-01 | Not Started | 3 |
+| `TEST-REG-01` | Quality & Testing | Android, connectivity and regression verification | Ramez | M | 2026-12-20 | INT-AUTH-01, INT-PROV-01, INT-DISC-01, INT-BOOK-01, INT-CHAT-01, INT-REV-01, INT-OFF-01 | Not Started | 3 |
 | `REL-01` | Release & Readiness | Release candidate backend deployment and release checklist | Amir | L | 2026-12-20 | SH-INFRA-01, TEST-UNIT-01, TEST-SEC-01, TEST-OFF-01, TEST-PERF-01, TEST-REG-01, TEST-E2E-01 | Not Started | 5 |
 | `REVIEW-01` | Release & Readiness | Final technical review and Go/No-Go decision | Fahd | L | 2026-12-21 | TEST-E2E-01, TEST-PERF-01, TEST-REG-01, TEST-SEC-01, TEST-OFF-01, REL-01 | Not Started | 5 |
 | `READY-01` | Release & Readiness | Usable MVP handoff and professor demo package | Omnia | L | 2026-12-22 | REL-01, REVIEW-01, INT-OFF-01, TEST-OFF-01 | Not Started | 5 |
@@ -1342,7 +1342,7 @@ High: Codex can create/run load scripts; result validity depends on representati
 ### `TEST-REG-01` — Android, connectivity and regression verification
 
 **Workstream:** Quality & Testing  
-**Human Owner:** Aya  
+**Human Owner:** Ramez<br>
 **Size / Complexity:** M / 3 points  
 **Planning target date:** 2026-12-20  
 **Dependencies:** INT-AUTH-01, INT-PROV-01, INT-DISC-01, INT-BOOK-01, INT-CHAT-01, INT-REV-01, INT-OFF-01  
@@ -1364,6 +1364,8 @@ The Agent runs available emulator/automated regression checks and records Androi
 **Codex support**
 
 High: Codex can automate repeatable emulator checks. Physical-device and real-network interruption checks are optional/non-blocking when the Agent cannot execute them.
+
+**Owner change (20 Dec 2026):** Reassigned from Aya to Ramez with Team Leader Fahd's approval, as conveyed by Ramez. See [OPEN_DECISIONS.md](OPEN_DECISIONS.md#13-approved-task-owner-change-20-december-2026).<br>
 
 ### `REL-01` — Release candidate backend deployment and release checklist
 

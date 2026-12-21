@@ -268,7 +268,7 @@ Before feature freeze:
 | `TEST-OFF-01` | Offline, TTL, Draft and Conflict suite | Omnia | TTL boundaries, refresh deduplication, stale fallback, no auto-send, version conflicts, retained drafts, scenario report. |
 | `TEST-E2E-01` | Core Customer and Provider end-to-end journeys | Fahd | Test-environment run, logs/screenshots, seeded accounts, negative branches, Android target result, defect list. |
 | `TEST-PERF-01` | 25-concurrent-user performance workload | Amir | Repeatable scripts, test data/environment/run parameters, p50/p95, failures, bottlenecks, SRS acceptance assessment. |
-| `TEST-REG-01` | Android, connectivity and regression verification | Aya | Device/API level/RAM/screen/network state, offline indicator, stale cache/draft persistence, crashes/regressions, pass/fail evidence. |
+| `TEST-REG-01` | Android, connectivity and regression verification | Ramez | Device/API level/RAM/screen/network state, offline indicator, stale cache/draft persistence, crashes/regressions, pass/fail evidence. |
 
 ### 9.1 Recommended test pyramid (Agent-executable checks only are mandatory for Agent completion)
 
