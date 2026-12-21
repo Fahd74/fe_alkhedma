@@ -59,7 +59,7 @@
 | `FL-OFF-02` | Offline Capability | Cache TTL, refresh triggers and stale-draft conflict flow | Omnia | L | 2026-12-17 | FL-OFF-01, SH-API-02, BE-BOOK-01, BE-BOOK-02 | Not Started | 5 |
 | `INT-AUTH-01` | Integration | Authentication and account journey integration | Ramez | M | 2026-12-16 | BE-AUTH-01, BE-ACCOUNT-01, FL-AUTH-01, SH-SEC-01 | Not Started | 3 |
 | `INT-PROV-01` | Integration | Provider setup and listing integration | Amir | M | 2026-12-19 | BE-PROV-01, FL-PROV-01, BE-MEDIA-01, FL-MEDIA-01 | Not Started | 3 |
-| `INT-DISC-01` | Integration | Discovery API and Flutter integration | Monir | S | 2026-12-18 | BE-DISC-01, FL-DISC-01 | Not Started | 2 |
+| `INT-DISC-01` | Integration | Discovery API and Flutter integration | Monir | S | 2026-12-18 | BE-DISC-01, FL-DISC-01 | Implemented — Not Verified | 2 |
 | `INT-BOOK-01` | Integration | Booking, negotiation and clarification integration | Fares | L | 2026-12-18 | BE-BOOK-01, BE-BOOK-02, BE-BOOK-03, FL-BOOK-01, FL-BOOK-02 | Not Started | 5 |
 | `INT-CHAT-01` | Integration | Chat and notification integration | Ramez | M | 2026-12-18 | BE-CHAT-01, BE-NOTIF-01, FL-CHAT-01, FL-NOTIF-01, SH-SEC-01 | Not Started | 3 |
 | `INT-MEDIA-01` | Integration | Booking and Clarification media integration | Alaa | M | 2026-12-19 | BE-MEDIA-01, FL-MEDIA-01, POC-MEDIA-01 | Not Started | 3 |
@@ -1050,6 +1050,8 @@ Test Provider is searchable after setup; invalid setup remains undiscoverable; c
 High: Codex can run API/UI integration tests; image upload needs live Storage test.
 
 ### `INT-DISC-01` — Discovery API and Flutter integration
+
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — guarded representative seed (dry-run default, non-production guard, cleanup), Flask-route integration tests over seeded data (AND filters incl. any-word Arabic name, rating sort with unreviewed last, price sort, 3-page cursor pagination without duplicates, details journey), and INT gap fixes (fresh-cache restart pagination recovery, stuck `isLoadingMore`, manual governorate overwrite, Android INTERNET/cleartext-debug) are implemented (on Monir's behalf with Team Leader approval; local LAN backend first, Amir redeploy later). Agent-executed evidence: backend 398 passed/47 skipped, Flutter 256 passed, analyze 0 errors/0 warnings. Live Firestore/device journey and PythonAnywhere redeploy remain Not Verified. Evidence: [INT-DISC-01, 20 Dec 2026](../evidence/discovery/INT-DISC-01-2026-12-20.md).
 
 **Workstream:** Integration  
 **Human Owner:** Monir  
