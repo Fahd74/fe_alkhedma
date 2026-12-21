@@ -24,14 +24,14 @@ class BookingRemoteDataSource implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
   }) async {
     final formattedMonth =
         '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
-    return _fetchBookingList(
+    return _fetchBookingPage(
       path: '/api/v1/bookings/me/schedule',
       queryParameters: {
         'month': formattedMonth,
@@ -41,11 +41,11 @@ class BookingRemoteDataSource implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
   }) async {
-    return _fetchBookingList(
+    return _fetchBookingPage(
       path: '/api/v1/bookings/me/history',
       queryParameters: {
         if (statusFilter != null) 'status': statusFilter.wireValue,
@@ -292,17 +292,6 @@ class BookingRemoteDataSource implements BookingRepository {
     // Booking. Reload the aggregate after every successful command.
     _extractBookingMap(_asMap(response));
     return getBookingDetails(path.split('/')[4]);
-  }
-
-  Future<List<Booking>> _fetchBookingList({
-    required String path,
-    required Map<String, dynamic> queryParameters,
-  }) async {
-    final page = await _fetchBookingPage(
-      path: path,
-      queryParameters: queryParameters,
-    );
-    return page.items;
   }
 
   Future<BookingPage> _fetchBookingPage({
