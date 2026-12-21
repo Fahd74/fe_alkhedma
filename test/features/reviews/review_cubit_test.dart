@@ -207,7 +207,7 @@ void main() {
       await cubit.close();
     });
 
-    test('duplicate reply conflict is terminal without retrying', () async {
+    test('ambiguous reply conflict retains the draft and key for review', () async {
       final repository = _FakeReviewRepository()..duplicateReply = true;
       final cubit = ReviewCubit.providerReply(
         repository: repository,
@@ -218,14 +218,17 @@ void main() {
       await cubit.submit();
 
       expect(cubit.state.isPublished, isFalse);
-      expect(cubit.state.alreadyPublished, isTrue);
-      expect(cubit.state.errorMessage, 'تم إرسال هذه المراجعة أو الرد من قبل.');
+      expect(cubit.state.alreadyPublished, isFalse);
+      expect(cubit.state.errorMessage, contains('تعذر تأكيد الإرسال'));
       expect(repository.replyCalls, 1);
 
-      cubit.updateReplyText('محاولة ثانية');
+      expect(cubit.state.replyText, 'شكرًا لتقييمك');
+      repository.duplicateReply = false;
       await cubit.submit();
       expect(cubit.state.replyText, 'شكرًا لتقييمك');
-      expect(repository.replyCalls, 1);
+      expect(cubit.state.isPublished, isTrue);
+      expect(repository.replyCalls, 2);
+      expect(repository.replyKeys[1], repository.replyKeys[0]);
       await cubit.close();
     });
 

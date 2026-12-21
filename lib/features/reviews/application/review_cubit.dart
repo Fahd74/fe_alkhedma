@@ -32,9 +32,8 @@ class ReviewState {
   final bool isSubmitting;
   final Review? publishedReview;
 
-  /// The Backend reported this Review/reply already exists (409
-  /// DUPLICATE_REVIEW, or a reply STATE_CONFLICT): terminal, like
-  /// [isPublished], so the form stops offering resubmission. The caller
+  /// The Backend explicitly reported an existing Review (409
+  /// DUPLICATE_REVIEW). The caller
   /// reloads after returning, which hides the entry.
   final bool alreadyPublished;
   final String? errorMessage;
@@ -289,11 +288,9 @@ class ReviewCubit extends Cubit<ReviewState> {
       // in-flight duplicate, so only the explicit code is terminal.
       return error.code == 'DUPLICATE_REVIEW';
     }
-    // A reply conflict means a reply already exists (or the same command
-    // is in flight); either way resubmitting from this form cannot help —
-    // returning reloads Provider details, which shows the reply or, if
-    // nothing landed, offers the entry again.
-    return error.code == 'STATE_CONFLICT';
+    // STATE_CONFLICT can also mean the command is still in progress.
+    // Keep the reply draft until the server confirms publication.
+    return false;
   }
 
   String _keyForPayload(String payload) {
@@ -321,7 +318,12 @@ class ReviewCubit extends Cubit<ReviewState> {
     if (error is ApiException) {
       if (error.isUnauthorized) return 'انتهت الجلسة. سجّلي الدخول مرة أخرى.';
       if (error.isForbidden) return 'هذا الحساب غير مسموح له بهذا الإجراء.';
-      if (error.isConflict) return 'تم إرسال هذه المراجعة أو الرد من قبل.';
+      if (error.isConflict) {
+        if (_isAlreadyPublished(error)) {
+          return 'تم إرسال هذه المراجعة أو الرد من قبل.';
+        }
+        return 'تعذر تأكيد الإرسال بسبب تعارض. راجع الحالة الحالية قبل المحاولة مجددًا.';
+      }
       return error.message.isNotEmpty ? error.message : 'تعذر إتمام الطلب.';
     }
     return 'تعذر إتمام الطلب. حاولي مرة أخرى.';
