@@ -32,15 +32,13 @@ BOOKINGS = "bookings"
 BOOKING_CHATS = "bookingChats"
 MESSAGES = "messages"
 
-# Chat availability contract (decision 20 Dec 2026): writable while the
-# Booking is active after acceptance, read-only after Completed/Cancelled.
-# Rejected has no Chat at all: rejection is pre-acceptance and the chat root
-# is created atomically on acceptance, so no legitimate messages can exist.
-# This intentionally excludes Rejected despite SRS v2.1 FR-CHAT-005 wording;
-# see docs/security/SH-SEC-01-authorization-matrix.md for the recorded
-# conflict. Rules (chatIsReadable) and Flutter (ChatCubit) mirror this set.
+# Chat availability follows SRS v2.1 FR-CHAT-001/005 and Architecture §9.5:
+# writable while the Booking is active after acceptance, read-only after
+# Completed, Cancelled, or Rejected. Rejection does not create a Chat root;
+# when an existing root is present, participants can still read its history.
+# Rules (chatIsReadable) and Flutter (ChatCubit) mirror this distinction.
 WRITABLE_STATUSES = ("Accepted", "On The Way", "In Progress")
-READABLE_STATUSES = WRITABLE_STATUSES + ("Completed", "Cancelled")
+READABLE_STATUSES = WRITABLE_STATUSES + ("Completed", "Cancelled", "Rejected")
 PARTICIPANT_FIELDS = {"customer": "customerAccountId", "provider": "providerAccountId"}
 
 

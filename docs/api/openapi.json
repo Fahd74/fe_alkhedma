@@ -4686,7 +4686,7 @@
             "$ref": "#/components/responses/DefaultError"
           }
         },
-        "description": "Participant-only. Available after acceptance (Accepted, On The Way, In Progress), read-only after Completed or Cancelled, and unavailable (409 STATE_CONFLICT) before acceptance including Rejected, which has no chat at all. Results are newest first; ties use message ID descending. No chat message push is sent.",
+        "description": "Participant-only. Available after acceptance (Accepted, On The Way, In Progress), read-only after Completed, Cancelled, or Rejected; sending is unavailable after closure. Results are newest first; ties use message ID descending. No chat message push is sent.",
         "security": [
           {
             "FirebaseBearer": []
@@ -8795,7 +8795,7 @@
     {
       "purpose": "Booking chat realtime messages",
       "path": "bookingChats/{bookingId}/messages/{messageId}",
-      "query": "Booking status is Accepted, On The Way, In Progress, Completed, or Cancelled; Rejected has no chat.",
+      "query": "Booking status is Accepted, On The Way, In Progress, Completed, Cancelled, or Rejected; participants can read history after closure.",
       "access": "Booking participants read only; Security Gate evidence required."
     },
     {

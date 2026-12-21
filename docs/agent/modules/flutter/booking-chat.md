@@ -46,7 +46,7 @@ When Booking reaches `Completed` or `Cancelled`:
 - Existing messages remain accessible to both authorized participants from Booking History.
 - No new message may be sent.
 
-After `Rejected` there is **no Chat at all** (decision 20 Dec 2026): rejection is pre-acceptance and the chat root is created on acceptance, so the UI must not offer a Chat entry for a Rejected Booking and `ChatCubit` reports it unavailable, exactly like Pending/Clarification. This conflicts with SRS v2.1 FR-CHAT-005 wording; the SRS text is not edited here — see `docs/security/SH-SEC-01-authorization-matrix.md`.
+- After `Rejected`, the existing conversation remains accessible to participants as read-only history, following SRS v2.1 FR-CHAT-005 and Architecture §9.5. `ChatCubit` continues to load messages but blocks draft edits and sends. Rejection itself does not create a Chat root; Pending and Clarification remain unavailable.
 - The UI must disable/hide the composer based on current server state, but a stale screen must still be rejected by Backend.
 
 Do not make Chat independently decide its lifecycle or invent a separate status that can disagree with Booking.

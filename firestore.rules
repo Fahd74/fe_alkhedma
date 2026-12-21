@@ -112,11 +112,9 @@ service cloud.firestore {
         );
     }
 
-    // Readable only in post-acceptance states. Rejected is excluded on
-    // purpose (decision 20 Dec 2026): rejection is pre-acceptance and the
-    // chat root is created on acceptance, so a Rejected Booking has no
-    // legitimate messages. Backend READABLE_STATUSES and Flutter ChatCubit
-    // mirror this exact set.
+    // Participants may read existing messages after the Booking is closed,
+    // including Rejected, as required by SRS FR-CHAT-005. Sending remains
+    // restricted to active post-acceptance states by the Backend writer.
     function chatIsReadable(bookingId) {
       return exists(/databases/$(database)/documents/bookingChats/$(bookingId))
         && isBookingParticipant(bookingId)
@@ -125,7 +123,8 @@ service cloud.firestore {
           'On The Way',
           'In Progress',
           'Completed',
-          'Cancelled'
+          'Cancelled',
+          'Rejected'
         ];
     }
 

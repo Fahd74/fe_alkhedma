@@ -199,23 +199,21 @@ def test_terminal_booking_is_read_only_but_history_stays_readable(status):
         fixture.cleanup()
 
 
-def test_rejected_booking_has_no_chat_at_all():
-    # Rejection is pre-acceptance and the chat root is created on acceptance,
-    # so a Rejected booking has no legitimate messages: reads and writes both
-    # conflict, even if a stray chat root/message exists.
+def test_rejected_booking_chat_history_is_read_only():
     fixture = _fixture("Rejected")
     try:
-        fixture.seed_message("message-stray")
+        fixture.seed_message("message-before-rejection")
 
         with pytest.raises(ChatConflict) as blocked_send:
             fixture.send()
         assert blocked_send.value.code == "STATE_CONFLICT"
 
-        with pytest.raises(ChatConflict) as blocked_read:
-            fixture.repository.list_messages(
-                account_id=fixture.customer_id, booking_id=fixture.booking_id, limit=20, cursor=None
-            )
-        assert blocked_read.value.code == "STATE_CONFLICT"
+        data, pagination = fixture.repository.list_messages(
+            account_id=fixture.customer_id, booking_id=fixture.booking_id, limit=20, cursor=None
+        )
+        assert [message["messageId"] for message in data] == ["message-before-rejection"]
+        assert pagination == {"nextCursor": None, "hasMore": False}
+        assert len(fixture.messages()) == 1
     finally:
         fixture.cleanup()
 

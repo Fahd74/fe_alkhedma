@@ -236,7 +236,7 @@ SRS page behavior:
 - Provider request list includes Pending and Clarification only.
 - Accepted active Provider Bookings appear in the Provider schedule view, not the request inbox.
 - Both roles' history lists terminal statuses only: Completed, Cancelled, Rejected; most recent service appointment first; optional status filter.
-- Closed-booking Chat remains read-only from history for Completed/Cancelled; a Rejected Booking has no Chat at all (decision 20 Dec 2026).
+- Closed-booking Chat remains read-only from history for Completed/Cancelled/Rejected, following SRS FR-CHAT-005. Rejection itself does not create a Chat root.
 
 Flutter direct Booking reads require the approved Security Rules path and participant constraints. For counterpart display data, Architecture Section 18.4 specifies a Flask Batch API: Flutter submits Booking IDs, not arbitrary Account IDs; Backend authenticates the caller, verifies participation in each Booking, and returns only the counterpart's current display-safe name and profile-picture MediaAsset reference/appropriate short-lived access URL. Do not return counterpart private email or phone.
 
