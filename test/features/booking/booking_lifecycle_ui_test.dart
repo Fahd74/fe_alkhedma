@@ -711,6 +711,18 @@ void main() {
     expect(find.text('فتح المحادثة'), findsNothing);
   });
 
+  testWidgets('completed bookings expose review only to the customer', (
+    tester,
+  ) async {
+    final completed = sampleBooking(status: BookingStatus.completed);
+
+    await pumpDetails(tester, completed, isCustomer: true);
+    expect(find.text('تقييم مقدم الخدمة'), findsOneWidget);
+
+    await pumpDetails(tester, completed);
+    expect(find.text('تقييم مقدم الخدمة'), findsNothing);
+  });
+
   test('cubit guards reject mutations the backend would reject', () async {
     final accepted = sampleBooking(
       status: BookingStatus.accepted,

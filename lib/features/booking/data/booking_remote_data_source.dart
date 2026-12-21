@@ -429,6 +429,9 @@ class BookingRemoteDataSource implements BookingRepository {
       confirmedAppointment: parseNullableDate(json['confirmedAppointmentAt']),
       updatedAt: parseDate(json['updatedAt'], now),
       serviceAddress: _addressSummary(json['serviceAddress']),
+      // Strict boolean: a missing/legacy field means "not rated yet" and
+      // the 409 path covers a Review that landed after this load.
+      hasReview: json['hasReview'] == true,
     );
   }
 

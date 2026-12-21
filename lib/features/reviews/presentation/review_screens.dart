@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -10,6 +11,7 @@ import '../../../core/widgets/app_state_view.dart';
 import '../../../core/widgets/app_text_field.dart';
 import '../../booking/domain/booking_models.dart';
 import '../application/review_cubit.dart';
+import '../data/review_draft_persistence.dart';
 import '../domain/review_models.dart';
 import '../domain/review_repository.dart';
 
@@ -19,12 +21,16 @@ class CustomerReviewRouteArgs {
     required this.bookingStatus,
     required this.providerName,
     this.existingReview,
+    this.draftPersistence,
+    this.ownerUid,
   });
 
   final String bookingId;
   final BookingStatus bookingStatus;
   final String providerName;
   final Review? existingReview;
+  final ReviewDraftPersistence? draftPersistence;
+  final String? ownerUid;
 }
 
 class ProviderReplyRouteArgs {
@@ -32,11 +38,15 @@ class ProviderReplyRouteArgs {
     required this.reviewId,
     required this.customerName,
     this.existingReview,
+    this.draftPersistence,
+    this.ownerUid,
   });
 
   final String reviewId;
   final String customerName;
   final Review? existingReview;
+  final ReviewDraftPersistence? draftPersistence;
+  final String? ownerUid;
 }
 
 class CustomerReviewScreen extends StatelessWidget {
@@ -46,6 +56,8 @@ class CustomerReviewScreen extends StatelessWidget {
     required this.bookingStatus,
     required this.providerName,
     this.existingReview,
+    this.draftPersistence,
+    this.ownerUid,
     super.key,
   });
 
@@ -54,6 +66,8 @@ class CustomerReviewScreen extends StatelessWidget {
   final BookingStatus bookingStatus;
   final String providerName;
   final Review? existingReview;
+  final ReviewDraftPersistence? draftPersistence;
+  final String? ownerUid;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +77,9 @@ class CustomerReviewScreen extends StatelessWidget {
         bookingId: bookingId,
         bookingStatus: bookingStatus,
         existingReview: existingReview,
-      ),
+        draftPersistence: draftPersistence,
+        ownerUid: ownerUid,
+      )..loadDraft(),
       child: ReviewFormScreen(
         title: 'تقييم الخدمة',
         partyName: providerName,
@@ -79,6 +95,8 @@ class ProviderReplyScreen extends StatelessWidget {
     required this.reviewId,
     required this.customerName,
     this.existingReview,
+    this.draftPersistence,
+    this.ownerUid,
     super.key,
   });
 
@@ -86,6 +104,8 @@ class ProviderReplyScreen extends StatelessWidget {
   final String reviewId;
   final String customerName;
   final Review? existingReview;
+  final ReviewDraftPersistence? draftPersistence;
+  final String? ownerUid;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +114,9 @@ class ProviderReplyScreen extends StatelessWidget {
         repository: repository,
         reviewId: reviewId,
         existingReview: existingReview,
-      ),
+        draftPersistence: draftPersistence,
+        ownerUid: ownerUid,
+      )..loadDraft(),
       child: ReviewFormScreen(
         title: 'الرد على التقييم',
         partyName: customerName,
@@ -123,11 +145,13 @@ class ReviewFormScreen extends StatefulWidget {
 class _ReviewFormScreenState extends State<ReviewFormScreen> {
   late final TextEditingController _commentController;
   late final TextEditingController _replyController;
+  int _lastDraftRevision = 0;
 
   @override
   void initState() {
     super.initState();
     final state = context.read<ReviewCubit>().state;
+    _lastDraftRevision = state.draftRevision;
     _commentController = TextEditingController(text: state.comment);
     _replyController = TextEditingController(text: state.replyText);
   }
@@ -139,11 +163,29 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
     super.dispose();
   }
 
+  void _syncControllersIfDraftLoaded(ReviewState state) {
+    if (state.draftRevision == _lastDraftRevision) return;
+    _lastDraftRevision = state.draftRevision;
+    if (_commentController.text != state.comment) {
+      _commentController.value = TextEditingValue(
+        text: state.comment,
+        selection: TextSelection.collapsed(offset: state.comment.length),
+      );
+    }
+    if (_replyController.text != state.replyText) {
+      _replyController.value = TextEditingValue(
+        text: state.replyText,
+        selection: TextSelection.collapsed(offset: state.replyText.length),
+      );
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(widget.title), centerTitle: true),
-      body: BlocBuilder<ReviewCubit, ReviewState>(
+      body: BlocConsumer<ReviewCubit, ReviewState>(
+        listener: (context, state) => _syncControllersIfDraftLoaded(state),
         builder: (context, state) {
           if (state.mode == ReviewMode.customer &&
               state.bookingStatus != BookingStatus.completed &&
@@ -153,6 +195,7 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
             );
           }
           if (state.isPublished) return _publishedContent(state);
+          if (state.alreadyPublished) return _alreadyPublishedContent(state);
           return _formContent(context, state);
         },
       ),
@@ -280,6 +323,48 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
                   color: AppColors.textSecondary,
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'عودة',
+                variant: AppButtonVariant.secondary,
+                onPressed: widget.onDismiss,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _alreadyPublishedContent(ReviewState state) {
+    final isCustomer = state.mode == ReviewMode.customer;
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isCustomer ? 'تم التقييم' : 'تم الرد على التقييم',
+                textAlign: TextAlign.center,
+                style: AppTypography.headingSection,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                state.errorMessage ?? 'تم إرسال هذه المراجعة أو الرد من قبل.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'عودة',
+                variant: AppButtonVariant.secondary,
+                onPressed: widget.onDismiss,
+              ),
             ],
           ),
         ),
@@ -307,7 +392,9 @@ class _StarRating extends StatelessWidget {
       children: [
         Semantics(
           container: true,
-          label: value == null ? 'لم يتم اختيار تقييم' : 'التقييم $value من 5',
+          label: value == null
+              ? 'لم يتم اختيار تقييم'
+              : 'التقييم $value من 5',
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(

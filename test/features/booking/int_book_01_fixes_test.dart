@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:fe_alkhedma/core/network/api_models.dart';
+import 'package:fe_alkhedma/features/authentication/application/auth_cubit.dart';
+import 'package:fe_alkhedma/features/authentication/data/auth_repository.dart';
 import 'package:fe_alkhedma/features/booking/application/booking_cubit.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_request_repository.dart';
@@ -18,6 +20,11 @@ import 'package:fe_alkhedma/features/booking/presentation/booking_request_screen
 import 'package:fe_alkhedma/features/booking/presentation/customer_active_bookings_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/provider_booking_inbox_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/provider_schedule_screen.dart';
+
+class _UnusedAuthOperations implements AuthOperations {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 class _FakeRepo implements BookingRepository {
   _FakeRepo(this.booking);
@@ -257,9 +264,12 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: BlocProvider.value(
-          value: cubit,
-          child: const BookingHistoryScreen(),
+        home: BlocProvider(
+          create: (_) => AuthCubit(_UnusedAuthOperations()),
+          child: BlocProvider.value(
+            value: cubit,
+            child: const BookingHistoryScreen(),
+          ),
         ),
       ),
     );
@@ -269,7 +279,7 @@ void main() {
     await tester.tap(find.text('تحميل المزيد'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('59000'), findsOneWidget);
+    expect(find.textContaining(formatPiastresAsEgp(59000)), findsOneWidget);
     expect(find.text('تحميل المزيد'), findsNothing);
     expect(repo.historyCursors, [null, 'history-page-2']);
     await cubit.close();
@@ -295,9 +305,12 @@ void main() {
 
     await tester.pumpWidget(
       MaterialApp(
-        home: BlocProvider.value(
-          value: cubit,
-          child: const BookingHistoryScreen(),
+        home: BlocProvider(
+          create: (_) => AuthCubit(_UnusedAuthOperations()),
+          child: BlocProvider.value(
+            value: cubit,
+            child: const BookingHistoryScreen(),
+          ),
         ),
       ),
     );
@@ -309,7 +322,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('لا توجد حجوزات في الصفحة الحالية'), findsNothing);
-    expect(find.textContaining('52000'), findsOneWidget);
+    expect(find.textContaining(formatPiastresAsEgp(52000)), findsOneWidget);
     expect(repo.historyCursors, [null, 'history-page-2']);
     await cubit.close();
   });

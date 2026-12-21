@@ -160,6 +160,8 @@ final GoRouter appRouter = GoRouter(
             bookingStatus: args.bookingStatus,
             providerName: args.providerName,
             existingReview: args.existingReview,
+            draftPersistence: args.draftPersistence,
+            ownerUid: args.ownerUid,
           ),
         );
       },
@@ -184,6 +186,8 @@ final GoRouter appRouter = GoRouter(
             reviewId: args.reviewId,
             customerName: args.customerName,
             existingReview: args.existingReview,
+            draftPersistence: args.draftPersistence,
+            ownerUid: args.ownerUid,
           ),
         );
       },
