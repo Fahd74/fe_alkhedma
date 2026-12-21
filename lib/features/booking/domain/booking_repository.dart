@@ -5,13 +5,13 @@ abstract interface class BookingRepository {
 
   Future<BookingPage> getProviderBookingRequests({String? cursor});
 
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
   });
 
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
   });

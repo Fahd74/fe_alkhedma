@@ -20,6 +20,11 @@ class BookingCubit extends Cubit<BookingState> {
 
   final BookingRepository _repository;
   final Map<String, Future<void>> _bookingRefreshes = {};
+  int _scheduleLoadGeneration = 0;
+  final Set<String> _scheduleVisitedCursors = {};
+  DateTime? _scheduleMonthAnchor;
+  int _historyLoadGeneration = 0;
+  final Set<String> _historyVisitedCursors = {};
   // One retained key per unchanged mutation signature. A key is dropped
   // only when its own operation succeeds, so an unknown-result failure
   // keeps its key even if a different operation runs before the retry.
@@ -179,10 +184,18 @@ class BookingCubit extends Cubit<BookingState> {
     return byId.values.toList();
   }
 
-  Future<void> loadScheduleMonth(DateTime monthAnchor, {String? cursor}) async {
+  Future<void> loadScheduleMonth(DateTime monthAnchor) async {
+    final loadGeneration = ++_scheduleLoadGeneration;
+    final requestedMonth = DateTime(monthAnchor.year, monthAnchor.month);
+    _scheduleMonthAnchor = requestedMonth;
+    _scheduleVisitedCursors.clear();
     emit(
       state.copyWith(
         isLoading: true,
+        scheduleBookings: const [],
+        scheduleHasMore: false,
+        isLoadingMoreSchedule: false,
+        clearScheduleNextCursor: true,
         clearError: true,
         clearValidation: true,
         conflictKind: BookingConflictKind.none,
@@ -190,27 +203,29 @@ class BookingCubit extends Cubit<BookingState> {
       ),
     );
     try {
-      final all = await _repository.getProviderScheduleForMonth(
-        year: monthAnchor.year,
-        month: monthAnchor.month,
-        cursor: cursor,
+      final page = await _repository.getProviderScheduleForMonth(
+        year: requestedMonth.year,
+        month: requestedMonth.month,
       );
-      final filtered =
-          all
-              .where(
-                (b) =>
-                    (b.status == BookingStatus.accepted ||
-                    b.status == BookingStatus.onTheWay ||
-                    b.status == BookingStatus.inProgress),
-              )
-              .toList()
-            ..sort((a, b) {
-              final aDate = a.confirmedAppointment ?? a.requestedAppointment;
-              final bDate = b.confirmedAppointment ?? b.requestedAppointment;
-              return aDate.compareTo(bDate);
-            });
-      emit(state.copyWith(isLoading: false, scheduleBookings: filtered));
+      if (isClosed || loadGeneration != _scheduleLoadGeneration) return;
+      final nextCursor = page.nextCursor;
+      final hasNextCursor = nextCursor != null && nextCursor.isNotEmpty;
+      if (page.hasMore) {
+        if (!hasNextCursor || !_scheduleVisitedCursors.add(nextCursor)) {
+          throw const FormatException('مؤشر صفحات الجدول غير صالح.');
+        }
+      }
+      emit(
+        state.copyWith(
+          isLoading: false,
+          scheduleBookings: _orderedSchedule(page.items),
+          scheduleNextCursor: page.hasMore ? nextCursor : null,
+          clearScheduleNextCursor: !page.hasMore || !hasNextCursor,
+          scheduleHasMore: page.hasMore && hasNextCursor,
+        ),
+      );
     } catch (e) {
+      if (isClosed || loadGeneration != _scheduleLoadGeneration) return;
       emit(
         state.copyWith(
           isLoading: false,
@@ -218,6 +233,88 @@ class BookingCubit extends Cubit<BookingState> {
         ),
       );
     }
+  }
+
+  Future<void> loadMoreSchedule() async {
+    final monthAnchor = _scheduleMonthAnchor;
+    final requestedCursor = state.scheduleNextCursor;
+    if (!state.scheduleHasMore ||
+        state.isLoadingMoreSchedule ||
+        requestedCursor == null ||
+        monthAnchor == null) {
+      return;
+    }
+    final loadGeneration = _scheduleLoadGeneration;
+    emit(state.copyWith(isLoadingMoreSchedule: true, clearError: true));
+    try {
+      final page = await _repository.getProviderScheduleForMonth(
+        year: monthAnchor.year,
+        month: monthAnchor.month,
+        cursor: requestedCursor,
+      );
+      if (isClosed ||
+          loadGeneration != _scheduleLoadGeneration ||
+          state.scheduleNextCursor != requestedCursor) {
+        return;
+      }
+      final nextCursor = page.nextCursor;
+      final hasNextCursor = nextCursor != null && nextCursor.isNotEmpty;
+      if (page.hasMore) {
+        if (!hasNextCursor || !_scheduleVisitedCursors.add(nextCursor)) {
+          emit(
+            state.copyWith(
+              isLoadingMoreSchedule: false,
+              scheduleBookings: _orderedSchedule(
+                _mergePage(state.scheduleBookings, page.items),
+              ),
+              clearScheduleNextCursor: true,
+              scheduleHasMore: false,
+              errorMessage:
+                  'تعذر تحميل بقية جدول المواعيد. حدّث الجدول وحاول مرة أخرى.',
+            ),
+          );
+          return;
+        }
+      }
+      emit(
+        state.copyWith(
+          isLoadingMoreSchedule: false,
+          scheduleBookings: _orderedSchedule(
+            _mergePage(state.scheduleBookings, page.items),
+          ),
+          scheduleNextCursor: page.hasMore ? nextCursor : null,
+          clearScheduleNextCursor: !page.hasMore || !hasNextCursor,
+          scheduleHasMore: page.hasMore && hasNextCursor,
+        ),
+      );
+    } catch (error) {
+      if (isClosed || loadGeneration != _scheduleLoadGeneration) return;
+      emit(
+        state.copyWith(
+          isLoadingMoreSchedule: false,
+          errorMessage: _friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  List<Booking> _orderedSchedule(Iterable<Booking> bookings) {
+    final result =
+        _mergePage(
+          const [],
+          bookings.where(
+            (booking) =>
+                booking.status == BookingStatus.accepted ||
+                booking.status == BookingStatus.onTheWay ||
+                booking.status == BookingStatus.inProgress,
+          ),
+        )..sort((a, b) {
+          final aDate = a.confirmedAppointment ?? a.requestedAppointment;
+          final bDate = b.confirmedAppointment ?? b.requestedAppointment;
+          final byAppointment = aDate.compareTo(bDate);
+          return byAppointment != 0 ? byAppointment : a.id.compareTo(b.id);
+        });
+    return result;
   }
 
   void selectScheduleDay(DateTime day) {
@@ -229,13 +326,17 @@ class BookingCubit extends Cubit<BookingState> {
     );
   }
 
-  Future<void> loadHistory({
-    BookingStatus? statusFilter,
-    String? cursor,
-  }) async {
+  Future<void> loadHistory({BookingStatus? statusFilter}) async {
+    final loadGeneration = ++_historyLoadGeneration;
+    final filterChanged = state.historyStatusFilter != statusFilter;
+    _historyVisitedCursors.clear();
     emit(
       state.copyWith(
         isLoading: true,
+        historyBookings: filterChanged ? const [] : state.historyBookings,
+        isLoadingMoreHistory: false,
+        clearHistoryNextCursor: true,
+        historyHasMore: false,
         clearError: true,
         clearValidation: true,
         historyStatusFilter: statusFilter,
@@ -244,21 +345,35 @@ class BookingCubit extends Cubit<BookingState> {
       ),
     );
     try {
-      final all = await _repository.getBookingHistory(
+      final page = await _repository.getBookingHistory(
         statusFilter: statusFilter,
-        cursor: cursor,
       );
-      final filtered =
-          all
-              .where(
-                (b) =>
-                    b.status.isTerminal &&
-                    (statusFilter == null || b.status == statusFilter),
-              )
-              .toList()
-            ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-      emit(state.copyWith(isLoading: false, historyBookings: filtered));
+      if (isClosed || loadGeneration != _historyLoadGeneration) return;
+      final nextCursor = page.nextCursor;
+      final hasNextCursor = nextCursor != null && nextCursor.isNotEmpty;
+      if (page.hasMore) {
+        if (!hasNextCursor || !_historyVisitedCursors.add(nextCursor)) {
+          throw const FormatException('مؤشر صفحات سجل الحجوزات غير صالح.');
+        }
+      }
+      final filtered = _orderedHistory(
+        page.items.where(
+          (booking) =>
+              booking.status.isTerminal &&
+              (statusFilter == null || booking.status == statusFilter),
+        ),
+      );
+      emit(
+        state.copyWith(
+          isLoading: false,
+          historyBookings: filtered,
+          historyNextCursor: page.hasMore ? nextCursor : null,
+          clearHistoryNextCursor: !page.hasMore || !hasNextCursor,
+          historyHasMore: page.hasMore && hasNextCursor,
+        ),
+      );
     } catch (e) {
+      if (isClosed || loadGeneration != _historyLoadGeneration) return;
       emit(
         state.copyWith(
           isLoading: false,
@@ -266,6 +381,84 @@ class BookingCubit extends Cubit<BookingState> {
         ),
       );
     }
+  }
+
+  Future<void> loadMoreHistory() async {
+    if (!state.historyHasMore ||
+        state.isLoadingMoreHistory ||
+        state.historyNextCursor == null) {
+      return;
+    }
+    final loadGeneration = _historyLoadGeneration;
+    final requestedCursor = state.historyNextCursor!;
+    final requestedFilter = state.historyStatusFilter;
+    emit(state.copyWith(isLoadingMoreHistory: true, clearError: true));
+    try {
+      final page = await _repository.getBookingHistory(
+        statusFilter: requestedFilter,
+        cursor: requestedCursor,
+      );
+      if (isClosed ||
+          loadGeneration != _historyLoadGeneration ||
+          state.historyNextCursor != requestedCursor ||
+          state.historyStatusFilter != requestedFilter) {
+        return;
+      }
+      final nextCursor = page.nextCursor;
+      final hasNextCursor = nextCursor != null && nextCursor.isNotEmpty;
+      final terminalItems = page.items.where(
+        (booking) =>
+            booking.status.isTerminal &&
+            (requestedFilter == null || booking.status == requestedFilter),
+      );
+      if (page.hasMore) {
+        if (!hasNextCursor || !_historyVisitedCursors.add(nextCursor)) {
+          emit(
+            state.copyWith(
+              isLoadingMoreHistory: false,
+              historyBookings: _orderedHistory(
+                _mergePage(state.historyBookings, terminalItems),
+              ),
+              clearHistoryNextCursor: true,
+              historyHasMore: false,
+              errorMessage:
+                  'تعذر تحميل بقية سجل الحجوزات. حدّث الصفحة وحاول مرة أخرى.',
+            ),
+          );
+          return;
+        }
+      }
+      emit(
+        state.copyWith(
+          isLoadingMoreHistory: false,
+          historyBookings: _orderedHistory(
+            _mergePage(state.historyBookings, terminalItems),
+          ),
+          historyNextCursor: page.hasMore ? nextCursor : null,
+          clearHistoryNextCursor: !page.hasMore || !hasNextCursor,
+          historyHasMore: page.hasMore && hasNextCursor,
+        ),
+      );
+    } catch (error) {
+      if (isClosed || loadGeneration != _historyLoadGeneration) return;
+      emit(
+        state.copyWith(
+          isLoadingMoreHistory: false,
+          errorMessage: _friendlyErrorMessage(error),
+        ),
+      );
+    }
+  }
+
+  List<Booking> _orderedHistory(Iterable<Booking> bookings) {
+    final result = bookings.toList()
+      ..sort((a, b) {
+        final aAppointment = a.confirmedAppointment ?? a.requestedAppointment;
+        final bAppointment = b.confirmedAppointment ?? b.requestedAppointment;
+        final byAppointment = bAppointment.compareTo(aAppointment);
+        return byAppointment != 0 ? byAppointment : a.id.compareTo(b.id);
+      });
+    return result;
   }
 
   Future<void> openBookingDetails(Booking initial) {
@@ -321,11 +514,13 @@ class BookingCubit extends Cubit<BookingState> {
             fresh,
             include: fresh.status.isScheduled,
           ),
-          historyBookings: _updateList(
-            state.historyBookings,
-            fresh,
-            include: fresh.status.isTerminal,
-            addIfMissing: true,
+          historyBookings: _orderedHistory(
+            _updateList(
+              state.historyBookings,
+              fresh,
+              include: fresh.status.isTerminal,
+              addIfMissing: true,
+            ),
           ),
         ),
       );
@@ -731,10 +926,12 @@ class BookingCubit extends Cubit<BookingState> {
             updated,
             include: updated.status.isScheduled,
           ),
-          historyBookings: _updateList(
-            state.historyBookings,
-            updated,
-            include: updated.status.isTerminal,
+          historyBookings: _orderedHistory(
+            _updateList(
+              state.historyBookings,
+              updated,
+              include: updated.status.isTerminal,
+            ),
           ),
         ),
       );
