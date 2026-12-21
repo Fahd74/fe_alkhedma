@@ -220,7 +220,6 @@ class Booking {
   final DateTime? confirmedAppointment;
   final DateTime updatedAt;
   final String? serviceAddress;
-  final bool hasProviderResponded;
   final String? cancellationReasonCode;
   final String? cancellationDetails;
   final String? rejectionReasonCode;
@@ -246,7 +245,6 @@ class Booking {
     required this.updatedAt,
     this.confirmedAppointment,
     this.serviceAddress,
-    this.hasProviderResponded = false,
     this.cancellationReasonCode,
     this.cancellationDetails,
     this.rejectionReasonCode,
@@ -292,7 +290,6 @@ class Booking {
     DateTime? confirmedAppointment,
     DateTime? updatedAt,
     String? serviceAddress,
-    bool? hasProviderResponded,
     String? cancellationReasonCode,
     String? cancellationDetails,
     String? rejectionReasonCode,
@@ -320,7 +317,6 @@ class Booking {
       confirmedAppointment: confirmedAppointment ?? this.confirmedAppointment,
       updatedAt: updatedAt ?? this.updatedAt,
       serviceAddress: serviceAddress ?? this.serviceAddress,
-      hasProviderResponded: hasProviderResponded ?? this.hasProviderResponded,
       cancellationReasonCode:
           cancellationReasonCode ?? this.cancellationReasonCode,
       cancellationDetails: cancellationDetails ?? this.cancellationDetails,

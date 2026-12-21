@@ -440,9 +440,6 @@ class BookingRemoteDataSource implements BookingRepository {
       confirmedAppointment: parseNullableDate(json['confirmedAppointmentAt']),
       updatedAt: parseDate(json['updatedAt'], now),
       serviceAddress: _addressSummary(json['serviceAddress']),
-      hasProviderResponded:
-          json['firstProviderResponseAt'] != null ||
-          json['hasProviderResponded'] == true,
     );
   }
 
