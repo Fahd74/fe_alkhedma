@@ -76,7 +76,7 @@ class FirestoreChatRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise ChatConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise ChatConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise ChatConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Chat idempotency record has no response")
         return response

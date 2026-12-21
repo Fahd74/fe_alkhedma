@@ -16,6 +16,7 @@ from alkhedma_backend.application.booking import (
     BookingValidationError,
     validate_booking_create,
     validate_booking_lifecycle_command,
+    validate_booking_request_patch,
     validate_negotiation_command,
     validate_party_display_batch,
 )
@@ -71,6 +72,8 @@ def _invoke(callback):
     except BookingNotFound:
         return None, _error(404, "NOT_FOUND", "The Booking was not found.")
     except BookingValidationError as error:
+        if set(error.field_errors) == {"cursor"}:
+            return None, _error(400, "INVALID_REQUEST", "The pagination cursor is invalid.", {"fieldErrors": error.field_errors})
         return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
     except BookingConflict as error:
         return None, _error(409, error.code, "The Booking request conflicts with current server state.")
@@ -92,7 +95,7 @@ def _list_options(*, require_month=False):
     limit = min(limit, 50)
     cursor = request.args.get("cursor")
     if cursor is not None and not cursor:
-        return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"cursor": ["invalid_cursor"]}})
+        return None, _error(400, "INVALID_REQUEST", "The pagination cursor is invalid.", {"fieldErrors": {"cursor": ["invalid_cursor"]}})
     month = request.args.get("month") if require_month else None
     if require_month and (not isinstance(month, str) or not _MONTH.fullmatch(month)):
         return None, _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": {"month": ["invalid_month"]}})
@@ -145,6 +148,32 @@ def get_booking_party_display_batch():
         return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
     result, error = _invoke(
         lambda service, token: service.get_party_display_batch(token=token, booking_ids=booking_ids)
+    )
+    if error:
+        return error
+    return jsonify({"data": result, "meta": {"requestId": g.request_id}}), 200
+
+
+@booking_blueprint.patch("/<booking_id>/request")
+def edit_booking_request(booking_id: str):
+    if not booking_id or len(booking_id) > 128:
+        return _error(400, "INVALID_REQUEST", "The Booking ID is invalid.")
+    if not request.is_json:
+        return _error(400, "INVALID_REQUEST", "A JSON request body is required.")
+    body = request.get_json(silent=True)
+    if body is None:
+        return _error(400, "INVALID_REQUEST", "The JSON request body is invalid.")
+    try:
+        command = validate_booking_request_patch(body)
+    except BookingValidationError as error:
+        return _error(422, "VALIDATION_ERROR", "The request fields are invalid.", {"fieldErrors": error.field_errors})
+    key = _key()
+    if key is None:
+        return _error(400, "INVALID_REQUEST", "A valid Idempotency-Key UUID is required.")
+    result, error = _invoke(
+        lambda service, token: service.edit_request(
+            token=token, booking_id=booking_id, key=key, payload=command
+        )
     )
     if error:
         return error

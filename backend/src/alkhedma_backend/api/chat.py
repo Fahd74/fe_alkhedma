@@ -55,7 +55,7 @@ def _list_options():
     cursor = request.args.get("cursor")
     if cursor is not None and not cursor:
         return None, error_response(
-            422, "VALIDATION_ERROR", "The request fields are invalid.",
+            400, "INVALID_REQUEST", "The pagination cursor is invalid.",
             {"fieldErrors": {"cursor": ["invalid_cursor"]}},
         )
     return {"limit": min(limit, _MAXIMUM_LIMIT), "cursor": cursor}, None
@@ -74,6 +74,11 @@ def _invoke(callback):
             403, "FORBIDDEN", "The account is not permitted to access this Booking Chat."
         )
     except ChatValidationError as exc:
+        if set(exc.field_errors) == {"cursor"}:
+            return None, error_response(
+                400, "INVALID_REQUEST", "The pagination cursor is invalid.",
+                {"fieldErrors": exc.field_errors},
+            )
         return None, error_response(
             422, "VALIDATION_ERROR", "The request fields are invalid.",
             {"fieldErrors": exc.field_errors},
