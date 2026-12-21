@@ -78,6 +78,28 @@ void main() {
     await tester.pump();
     await repository.close();
   });
+
+  testWidgets('rejected booking displays history without a composer', (
+    tester,
+  ) async {
+    final repository = _FakeChatRepository();
+    final cubit = _createCubit(repository, status: BookingStatus.rejected);
+    await cubit.start();
+    repository.events.add(
+      const ChatMessageBatch(messages: [], isFromCache: false),
+    );
+    await tester.pumpWidget(_app(cubit));
+    await tester.pump();
+
+    expect(find.text('هذه المحادثة للقراءة فقط.'), findsOneWidget);
+    expect(find.text('لا توجد رسائل بعد'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('إرسال الرسالة'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    await repository.close();
+  });
   testWidgets('load-older button fetches and shows older messages', (
     tester,
   ) async {

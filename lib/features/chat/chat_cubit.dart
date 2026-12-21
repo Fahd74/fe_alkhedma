@@ -126,7 +126,8 @@ class ChatCubit extends Cubit<ChatState> {
   static bool _isReadableStatus(BookingStatus status) =>
       status.isScheduled ||
       status == BookingStatus.completed ||
-      status == BookingStatus.cancelled;
+      status == BookingStatus.cancelled ||
+      status == BookingStatus.rejected;
 
   Future<void> start() async {
     if (_started || isClosed) return;

@@ -91,18 +91,55 @@ void main() {
       },
     );
 
-    test('treats rejected booking as unavailable for chat', () async {
+    test('keeps rejected chat history readable and read-only', () async {
       final rejectedRepository = _FakeChatRepository();
       final rejectedCubit = _createCubit(
         rejectedRepository,
         status: BookingStatus.rejected,
       );
       await rejectedCubit.start();
-      expect(rejectedCubit.state.isAvailable, isFalse);
-      expect(rejectedRepository.watchCalls, 0);
+      rejectedRepository.messageEvents.add(
+        ChatMessageBatch(messages: [_message], isFromCache: false),
+      );
+      await _flushEvents();
+      await rejectedCubit.updateDraft('رسالة لن يتم إرسالها');
+      await rejectedCubit.sendDraft();
+
+      expect(rejectedCubit.state.isAvailable, isTrue);
+      expect(rejectedCubit.state.isReadOnly, isTrue);
+      expect(rejectedCubit.state.messages.single.messageId, 'message-1');
+      expect(rejectedCubit.state.draftText, isEmpty);
+      expect(rejectedRepository.watchCalls, 1);
+      expect(rejectedRepository.sendKeys, isEmpty);
       await rejectedCubit.close();
       await rejectedRepository.close();
     });
+
+    test(
+      'keeps loaded messages when booking status changes to rejected',
+      () async {
+        final repository = _FakeChatRepository();
+        final cubit = _createCubit(repository);
+        await cubit.start();
+        repository.messageEvents.add(
+          ChatMessageBatch(messages: [_message], isFromCache: false),
+        );
+        await _flushEvents();
+
+        await cubit.updateBookingStatus(BookingStatus.rejected);
+        await cubit.updateDraft('رسالة لن يتم إرسالها');
+        await cubit.sendDraft();
+
+        expect(cubit.state.isAvailable, isTrue);
+        expect(cubit.state.isReadOnly, isTrue);
+        expect(cubit.state.messages.single.messageId, 'message-1');
+        expect(cubit.state.draftText, isEmpty);
+        expect(repository.watchCalls, 1);
+        expect(repository.sendKeys, isEmpty);
+        await cubit.close();
+        await repository.close();
+      },
+    );
 
     test('rejects text above the 1000 character limit', () async {
       final repository = _FakeChatRepository();
@@ -507,24 +544,24 @@ void main() {
       });
 
       test(
-        'pending and rejected never fetch, completed and cancelled can',
+        'pending cannot fetch; terminal histories remain readable',
         () async {
-          for (final status in [
-            BookingStatus.pending,
-            BookingStatus.rejected,
-          ]) {
-            final repository = _seededRepository();
-            final cubit = _createCubit(repository, status: status);
-            await cubit.start();
-            await cubit.loadOlderMessages();
-            expect(cubit.state.isAvailable, isFalse, reason: '$status');
-            expect(repository.fetchCalls, isEmpty, reason: '$status');
-            await cubit.close();
-            await repository.close();
-          }
+          final pendingRepository = _seededRepository();
+          final pendingCubit = _createCubit(
+            pendingRepository,
+            status: BookingStatus.pending,
+          );
+          await pendingCubit.start();
+          await pendingCubit.loadOlderMessages();
+          expect(pendingCubit.state.isAvailable, isFalse);
+          expect(pendingRepository.fetchCalls, isEmpty);
+          await pendingCubit.close();
+          await pendingRepository.close();
+
           for (final status in [
             BookingStatus.completed,
             BookingStatus.cancelled,
+            BookingStatus.rejected,
           ]) {
             final repository = _seededRepository();
             final cubit = await _startedWithLatest20(
@@ -540,38 +577,45 @@ void main() {
         },
       );
 
-      test('transition to rejected during fetch discards the result', () async {
-        final repository = _FakeChatRepository();
-        final seed = Completer<ChatMessagePage>();
-        repository.pageHandler = (limit, cursor) => cursor == null
-            ? seed.future
-            : Future.value(
-                ChatMessagePage(
-                  messages: _desc(5, 1),
-                  nextCursor: null,
-                  hasMore: false,
-                ),
-              );
-        final cubit = await _startedWithLatest20(repository);
+      test(
+        'transition to rejected during fetch keeps readable history',
+        () async {
+          final repository = _FakeChatRepository();
+          final seed = Completer<ChatMessagePage>();
+          repository.pageHandler = (limit, cursor) => cursor == null
+              ? seed.future
+              : Future.value(
+                  ChatMessagePage(
+                    messages: _desc(5, 1),
+                    nextCursor: null,
+                    hasMore: false,
+                  ),
+                );
+          final cubit = await _startedWithLatest20(repository);
 
-        final loading = cubit.loadOlderMessages();
-        await cubit.updateBookingStatus(BookingStatus.rejected);
-        seed.complete(
-          ChatMessagePage(
-            messages: _desc(25, 6),
-            nextCursor: 'c1',
-            hasMore: true,
-          ),
-        );
-        await loading;
-        expect(repository.fetchCalls, hasLength(1));
-        expect(cubit.state.isAvailable, isFalse);
-        expect(cubit.state.messages, isEmpty);
-        expect(cubit.state.hasMoreOlder, isFalse);
-        expect(cubit.state.isLoadingOlder, isFalse);
-        await cubit.close();
-        await repository.close();
-      });
+          final loading = cubit.loadOlderMessages();
+          await cubit.updateBookingStatus(BookingStatus.rejected);
+          seed.complete(
+            ChatMessagePage(
+              messages: _desc(25, 6),
+              nextCursor: 'c1',
+              hasMore: true,
+            ),
+          );
+          await loading;
+          expect(repository.fetchCalls.map((call) => call.cursor), [
+            null,
+            'c1',
+          ]);
+          expect(cubit.state.isAvailable, isTrue);
+          expect(cubit.state.isReadOnly, isTrue);
+          expect(cubit.state.messages, hasLength(25));
+          expect(cubit.state.hasMoreOlder, isFalse);
+          expect(cubit.state.isLoadingOlder, isFalse);
+          await cubit.close();
+          await repository.close();
+        },
+      );
 
       test('transition to completed during fetch still completes', () async {
         final repository = _FakeChatRepository();
