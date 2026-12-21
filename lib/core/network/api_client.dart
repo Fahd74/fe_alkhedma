@@ -253,10 +253,14 @@ class ApiClient {
     Object? body,
   ) async {
     final response = await _executeRequest(method, uri, headers, body);
+    final statusCode = response.statusCode;
+    final responseBody = await utf8.decodeStream(response);
     return (
-      statusCode: response.statusCode,
-      body: await utf8.decodeStream(response),
-      retryAfter: response.headers.value(HttpHeaders.retryAfterHeader),
+      statusCode: statusCode,
+      body: responseBody,
+      retryAfter: statusCode == HttpStatus.tooManyRequests
+          ? response.headers.value(HttpHeaders.retryAfterHeader)
+          : null,
     );
   }
 
