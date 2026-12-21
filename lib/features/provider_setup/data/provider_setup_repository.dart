@@ -128,10 +128,12 @@ class ApiProviderSetupRepository implements ProviderSetupRepository {
         } on ApiException catch (error) {
           throw ApiException(
             message:
-                'تم حفظ الاسم فقط، وتعذر حفظ النبذة وسنوات الخبرة. حاول إعادة الحفظ.',
+                'تم حفظ الاسم، لكن تعذر تأكيد حفظ بقية بيانات الملف. راجع النبذة وسنوات الخبرة قبل إعادة المحاولة.',
             statusCode: error.statusCode,
             code: error.code,
             fieldErrors: error.fieldErrors,
+            isTimeout: error.isTimeout,
+            isNetworkError: error.isNetworkError,
           );
         }
       case ProviderSetupSection.service:
