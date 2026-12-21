@@ -139,6 +139,8 @@ class ReviewCubit extends Cubit<ReviewState> {
   String? _draftId;
   String? _idempotencyKey;
   String? _idempotencyPayload;
+  Future<void> _draftWrites = Future<void>.value();
+  int _editRevision = 0;
 
   String? get _targetId => _mode == ReviewMode.customer ? _bookingId : _reviewId;
 
@@ -155,15 +157,25 @@ class ReviewCubit extends Cubit<ReviewState> {
       return;
     }
 
+    final revision = _editRevision;
     final draft = await persistence.load(
       ownerUid: ownerUid,
       targetId: targetId,
       isReply: _mode == ReviewMode.providerReply,
     );
-    if (draft == null || isClosed || state.isPublished) return;
+    if (draft == null ||
+        isClosed ||
+        state.isPublished ||
+        state.isSubmitting ||
+        revision != _editRevision) {
+      return;
+    }
 
     _draftId = draft.draftId;
     _idempotencyKey = draft.idempotencyKey;
+    _idempotencyPayload = _mode == ReviewMode.customer
+        ? _reviewPayload(draft.rating, draft.comment)
+        : _replyPayload(draft.replyText);
 
     if (_mode == ReviewMode.customer) {
       emit(
@@ -186,10 +198,12 @@ class ReviewCubit extends Cubit<ReviewState> {
   void selectRating(int value) {
     if (_mode != ReviewMode.customer ||
         state.isPublished ||
+        state.isSubmitting ||
         value < 1 ||
         value > 5) {
       return;
     }
+    _editRevision++;
     emit(
       state.copyWith(
         rating: value,
@@ -201,7 +215,10 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateComment(String value) {
-    if (_mode != ReviewMode.customer || state.isPublished) return;
+    if (_mode != ReviewMode.customer || state.isPublished || state.isSubmitting) {
+      return;
+    }
+    _editRevision++;
     emit(
       state.copyWith(
         comment: value,
@@ -213,7 +230,12 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateReplyText(String value) {
-    if (_mode != ReviewMode.providerReply || state.isPublished) return;
+    if (_mode != ReviewMode.providerReply ||
+        state.isPublished ||
+        state.isSubmitting) {
+      return;
+    }
+    _editRevision++;
     emit(
       state.copyWith(
         replyText: value,
@@ -224,7 +246,7 @@ class ReviewCubit extends Cubit<ReviewState> {
     _persistDraft();
   }
 
-  Future<void> _persistDraft() async {
+  Future<bool> _persistDraft() async {
     final persistence = _draftPersistence;
     final ownerUid = _ownerUid;
     final targetId = _targetId;
@@ -234,7 +256,7 @@ class ReviewCubit extends Cubit<ReviewState> {
         targetId == null ||
         targetId.isEmpty ||
         state.isPublished) {
-      return;
+      return true;
     }
 
     final isReply = _mode == ReviewMode.providerReply;
@@ -244,28 +266,62 @@ class ReviewCubit extends Cubit<ReviewState> {
 
     if (!hasContent) {
       if (_draftId != null) {
-        await persistence.delete(ownerUid: ownerUid, draftId: _draftId!);
+        final draftId = _draftId!;
         _draftId = null;
+        _clearIdempotencyState();
+        return _queueDraftWrite(
+          () => persistence.delete(ownerUid: ownerUid, draftId: draftId),
+        );
       }
-      return;
+      return true;
     }
 
     _draftId ??= 'review_${isReply ? 'reply' : 'submit'}_$targetId';
-    _idempotencyKey = RequestOptions.generateIdempotencyKey();
-
-    await persistence.save(
-      ownerUid: ownerUid,
-      targetId: targetId,
-      isReply: isReply,
-      draft: ReviewDraft(
-        draftId: _draftId!,
-        rating: state.rating,
-        comment: state.comment,
-        replyText: state.replyText,
-        idempotencyKey: _idempotencyKey!,
+    final payload = isReply
+        ? _replyPayload(state.replyText)
+        : _reviewPayload(state.rating, state.comment);
+    final key = _keyForPayload(payload);
+    final draft = ReviewDraft(
+      draftId: _draftId!,
+      rating: state.rating,
+      comment: state.comment,
+      replyText: state.replyText,
+      idempotencyKey: key,
+    );
+    return _queueDraftWrite(
+      () => persistence.save(
+        ownerUid: ownerUid,
+        targetId: targetId,
+        isReply: isReply,
+        draft: draft,
       ),
     );
   }
+
+  Future<bool> _queueDraftWrite(Future<void> Function() write) async {
+    final next = _draftWrites.then((_) => write());
+    _draftWrites = next.catchError((Object _) {});
+    try {
+      await next;
+      return true;
+    } catch (_) {
+      if (!isClosed) {
+        emit(state.copyWith(errorMessage: 'تعذر حفظ المسودة محليًا.'));
+      }
+      return false;
+    }
+  }
+
+  String _reviewPayload(int? rating, String comment) => jsonEncode({
+    'bookingId': _bookingId,
+    'rating': rating,
+    'comment': comment.trim().isEmpty ? null : comment.trim(),
+  });
+
+  String _replyPayload(String text) => jsonEncode({
+    'reviewId': _reviewId,
+    'text': text.trim(),
+  });
 
   Future<void> submit() async {
     if (state.isSubmitting || state.isPublished) return;
@@ -306,11 +362,7 @@ class ReviewCubit extends Cubit<ReviewState> {
     }
 
     final comment = state.comment.trim();
-    final idempotencyPayload = jsonEncode({
-      'bookingId': _bookingId,
-      'rating': state.rating,
-      'comment': comment.isEmpty ? null : comment,
-    });
+    final idempotencyPayload = _reviewPayload(state.rating, comment);
     final idempotencyKey = _keyForPayload(idempotencyPayload);
 
     emit(
@@ -320,6 +372,10 @@ class ReviewCubit extends Cubit<ReviewState> {
         fieldErrors: const {},
       ),
     );
+    if (!await _persistDraft()) {
+      emit(state.copyWith(isSubmitting: false));
+      return;
+    }
     try {
       final review = await _repository.submitReview(
         bookingId: _bookingId!,
@@ -354,10 +410,7 @@ class ReviewCubit extends Cubit<ReviewState> {
     }
 
     final cleanText = text;
-    final idempotencyPayload = jsonEncode({
-      'reviewId': _reviewId,
-      'text': cleanText,
-    });
+    final idempotencyPayload = _replyPayload(cleanText);
     final idempotencyKey = _keyForPayload(idempotencyPayload);
 
     emit(
@@ -367,6 +420,10 @@ class ReviewCubit extends Cubit<ReviewState> {
         fieldErrors: const {},
       ),
     );
+    if (!await _persistDraft()) {
+      emit(state.copyWith(isSubmitting: false));
+      return;
+    }
     try {
       final review = await _repository.submitProviderReply(
         reviewId: _reviewId!,
@@ -397,8 +454,10 @@ class ReviewCubit extends Cubit<ReviewState> {
         draftId == null) {
       return;
     }
-    await persistence.delete(ownerUid: ownerUid, draftId: draftId);
-    _draftId = null;
+    final deleted = await _queueDraftWrite(
+      () => persistence.delete(ownerUid: ownerUid, draftId: draftId),
+    );
+    if (deleted) _draftId = null;
   }
 
   String _keyForPayload(String payload) {
