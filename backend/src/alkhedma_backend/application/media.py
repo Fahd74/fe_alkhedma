@@ -343,7 +343,7 @@ def _handle_idempotency_lookup(state, result):
     if state == IdempotencyState.PAYLOAD_MISMATCH:
         raise MediaConflict("IDEMPOTENCY_KEY_REUSED")
     if state == IdempotencyState.IN_PROGRESS:
-        raise MediaConflict("IDEMPOTENCY_IN_PROGRESS")
+        raise MediaConflict("STATE_CONFLICT")
     if state == IdempotencyState.REPLAY:
         if not isinstance(result, dict):
             raise MediaDependenciesUnavailable()

@@ -133,6 +133,50 @@ void main() {
   );
 
   test(
+    'profile save reports an uncertain second request and preserves transport details',
+    () async {
+      final remote = _FakeRemoteDataSource();
+      remote.patchFailures['/api/v1/accounts/me/profile'] = const ApiException(
+        message: 'انتهت مهلة الاتصال بالخادم',
+        code: 'TIMEOUT',
+        isTimeout: true,
+      );
+      final repository = ApiProviderSetupRepository(
+        remote: remote,
+        catalogue: catalogue,
+      );
+
+      ApiException? thrown;
+      try {
+        await repository.saveSection(
+          ProviderSetupSection.profile,
+          ProviderSetupData(
+            fullName: 'مقدم خدمة',
+            bio: 'نبذة تجريبية',
+            yearsOfExperience: '5',
+          ),
+        );
+      } on ApiException catch (error) {
+        thrown = error;
+      }
+
+      expect(thrown, isNotNull);
+      expect(
+        thrown!.message,
+        'تم حفظ الاسم، لكن تعذر تأكيد حفظ بقية بيانات الملف. '
+        'راجع النبذة وسنوات الخبرة قبل إعادة المحاولة.',
+      );
+      expect(thrown.code, 'TIMEOUT');
+      expect(thrown.isTimeout, isTrue);
+      expect(thrown.isNetworkError, isFalse);
+      expect(remote.patchBodies.keys, [
+        '/api/v1/accounts/me',
+        '/api/v1/accounts/me/profile',
+      ]);
+    },
+  );
+
+  test(
     'Cubit keeps input after API failure and prevents invalid partial setup',
     () async {
       final repository = _FakeRepository()
@@ -436,6 +480,7 @@ class _FakeRemoteDataSource implements ProviderSetupRemoteDataSource {
   final readBodies = <String, Map<String, dynamic>>{};
   final patchBodies = <String, Map<String, Object?>>{};
   final putBodies = <String, Map<String, Object?>>{};
+  final patchFailures = <String, ApiException>{};
 
   @override
   Future<Map<String, dynamic>> read(
@@ -449,6 +494,8 @@ class _FakeRemoteDataSource implements ProviderSetupRemoteDataSource {
     Map<String, Object?> body,
   ) async {
     patchBodies[path] = body;
+    final failure = patchFailures[path];
+    if (failure != null) throw failure;
     return body.cast<String, dynamic>();
   }
 
