@@ -1,3 +1,6 @@
+import pytest
+from firebase_admin import firestore
+
 from alkhedma_backend import create_app
 from alkhedma_backend.application.authentication import OtpRateLimitError
 from alkhedma_backend.modules.authentication.otp import OtpIssueDecision, OtpPurpose
@@ -63,6 +66,45 @@ def test_password_reset_otp_is_generic_for_unknown_email():
     assert response.status_code == 202
     assert response.get_json()["data"] == {"accepted": True}
     assert service.requests == [("person@example.com", OtpPurpose.PASSWORD_RESET, False)]
+
+
+@pytest.mark.parametrize(
+    ("path", "exists", "expected_sends"),
+    [
+        ("registration-otp", False, 1),
+        ("registration-otp", True, 0),
+        ("password-reset-otp", True, 1),
+        ("password-reset-otp", False, 0),
+    ],
+)
+def test_otp_api_with_firestore_store_does_not_disclose_account_existence(
+    monkeypatch, path, exists, expected_sends,
+):
+    from alkhedma_backend.application.authentication import AuthenticationOtpService
+    from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
+    from test_authentication_service import FakeEmailSender
+    from test_firestore_otp_store import FakeFirestore
+
+    monkeypatch.setattr(firestore, "transactional", lambda callback: callback)
+    db = FakeFirestore()
+    sender = FakeEmailSender()
+    service = AuthenticationOtpService(
+        FirestoreOtpChallengeStore(db, "test-pepper"), sender
+    )
+    client = build_app(lookup=AccountLookup(exists), service=service).test_client()
+    body = {"email": "person@example.test"}
+
+    response = client.post(f"/api/v1/auth/{path}", json=body)
+    assert response.status_code == 202
+    assert response.get_json()["data"] == {"accepted": True}
+    assert len(sender.sent) == expected_sends
+    assert sum(key[0] == "otpChallenges" for key in db.documents) == expected_sends
+    assert sum(key[0] == "otpSendLimits" for key in db.documents) == 1
+
+    limited = client.post(f"/api/v1/auth/{path}", json=body)
+    assert limited.status_code == 429
+    assert int(limited.headers["Retry-After"]) > 0
+    assert len(sender.sent) == expected_sends
 
 
 def test_registered_email_is_eligible_for_password_reset():

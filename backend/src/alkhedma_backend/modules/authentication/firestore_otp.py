@@ -80,7 +80,7 @@ class FirestoreOtpChallengeStore:
             rolling_sends.append(issued_at)
             tx.set(limit_ref, {"sentAt": rolling_sends, "updatedAt": issued_at})
             if not eligible:
-                return OtpIssueDecision.ALLOWED
+                return OtpIssueDecision.ALLOWED, None
             tx.set(challenge_ref, {
                 "challengeId": challenge_id,
                 "purpose": purpose.value,
