@@ -18,15 +18,21 @@ NOW = datetime(2026, 12, 10, 12, 0, tzinfo=timezone.utc)
 
 
 class FakeRepository:
-    def __init__(self, decision=OtpIssueDecision.ALLOWED):
+    def __init__(self, decision=OtpIssueDecision.ALLOWED, retry_after_seconds=7):
         self.decision = decision
+        self.retry_after_seconds = retry_after_seconds
         self.issues = []
         self.invalidated = []
 
     def issue(self, email, purpose, code, *, eligible=True, now=None):
         self.issues.append((email, purpose, code, eligible, now))
         challenge_id = "challenge-1" if eligible else None
-        return self.decision, challenge_id
+        retry_after = (
+            self.retry_after_seconds
+            if self.decision is not OtpIssueDecision.ALLOWED
+            else None
+        )
+        return self.decision, challenge_id, retry_after
 
     def invalidate_if_current(self, email, purpose, challenge_id):
         self.invalidated.append((email, purpose, challenge_id))
@@ -93,9 +99,10 @@ def test_rate_limit_is_returned_without_attempting_delivery():
     sender = FakeEmailSender()
     service = AuthenticationOtpService(repository, sender)
 
-    with pytest.raises(OtpRateLimitError):
+    with pytest.raises(OtpRateLimitError) as error:
         service.request_code("person@example.com", OtpPurpose.EMAIL_VERIFICATION, now=NOW)
 
+    assert error.value.retry_after_seconds == 7
     assert sender.sent == []
 
 

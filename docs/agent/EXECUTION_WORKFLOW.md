@@ -12,7 +12,7 @@
 - Every implementation task must have one exact WBS ID and exactly one human Owner.
 - The human Owner remains accountable for scope, implementation quality, Agent-executable tests, fixes, evidence and final handoff. Owner handoff is not a peer-review gate.
 - An AI Agent is an execution assistant, not a WBS Owner and not an approver.
-- The human PR reviewers are Fahd (Team Leader) and Ramez (`RamezKhaled77`); either one reviewing a PR authored by another team member is final. Fahd-authored PRs require no reviewer; Ramez-authored PRs are reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. No other team-member review or approval is required; see [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md) and the Governance Decision sections below.
+- The human PR reviewers are Fahd (Team Leader), Ramez (`RamezKhaled77`) and Amir (`unseenameer`); any one reviewing a PR authored by another team member is final. Fahd-, Ramez- and Amir-authored PRs require no reviewer. Ramez and Amir cannot change SRS, scope or architecture decisions. No other team-member review or approval is required; see [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md) and the Governance Decision sections below.
 - Do not misrepresent missing evidence. Run all relevant checks the Agent can execute; checks unavailable to the Agent are recorded as Not Run/Blocked/Skipped and do not block Agent handoff under the approved Agent Workflow Governance Decision.
 - A target date passing is not proof that a task or dependency is complete.
 - Do not mark a task Done/Accepted based only on generated code, file existence, a commit, a build, or one successful command.
@@ -100,7 +100,7 @@ Follow [GITHUB_AGENT_PERMISSIONS_CHECK.md](GITHUB_AGENT_PERMISSIONS_CHECK.md). T
 5. If checks cannot run or required evidence is missing, ask the member to connect the correct account or grant the minimum repository-scoped permission. Never request or expose a token. Mark the preflight PARTIAL/BLOCKED and do not start implementation unless a human explicitly authorizes code-only work with PR handoff blocked.
 6. Record platform/auth route, login, repository permission, default branch, result and any non-secret error in the runtime Task Execution Brief. Do not store credentials in the repository.
 
-A read-only preflight is not proof of write success. Do not create a dummy PR or test branch. The first real WBS handoff must verify branch push and PR creation, and verify the `Fahd74`/`RamezKhaled77` review request when another member authors the PR; see Section 5.2 and the guide.
+A read-only preflight is not proof of write success. Do not create a dummy PR or test branch. The first real WBS handoff must verify branch push and PR creation, and verify the `Fahd74`/`RamezKhaled77`/`unseenameer` review request when another member authors the PR; see Section 5.2 and the guide.
 
 ### 3.3 Repository synchronization and task-branch preparation
 
@@ -187,22 +187,22 @@ After implementation, verification and diff review:
 - Re-run the relevant checks after the merge, especially checks affected by changed base files.
 - Stage only files belonging to this WBS task; inspect the staged diff before creating a focused commit. Use `<type>(<WBS-ID>): <summary>` for the commit message.
 - Push the task branch to GitHub and open a PR targeting `main` — one PR for the whole task when all dependencies are complete, or one PR per finished part only when dependencies are incomplete ([TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md) Section 3). The PR title must identify the WBS ID. Its description must include the Owner, scope summary, acceptance-criteria mapping, test commands/results, manual/device evidence, and unresolved limitations.
-- Request GitHub reviewer `Fahd74` or `RamezKhaled77` on every WBS task PR authored by another team member and verify the request (either review is final; Ramez-authored PRs are reviewed by Fahd). A Fahd-authored PR requires no reviewer or separate PR approval. See [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- Request GitHub reviewer `Fahd74`, `RamezKhaled77` or `unseenameer` on every WBS task PR authored by another team member and verify the request (any one review is final; Fahd-, Ramez- or Amir-authored PRs require no reviewer). A Fahd-, Ramez- or Amir-authored PR requires no reviewer or separate PR approval. See [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
 - Open the PR when the Agent's own implementation, self-review, and executable checks are complete. External or otherwise non-Agent-executable checks are optional/unverified limitations; they do not require a Draft PR or block handoff. Never claim unrun checks passed.
 - If GitHub CLI/integration access, branch push permission, or a required reviewer-request permission is unavailable, report exactly which step could not be completed. Do not report a PR as created until its URL is confirmed.
-- The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Fahd (`Fahd74`) may approve and merge his own PRs without a second reviewer. Other contributors' PRs remain open for Fahd's or Ramez's review (either final); no other team-member approval is required.
+- The implementing Agent must not approve or merge any PR. Contributors must not close task PRs or enable auto-merge. Fahd (`Fahd74`), Ramez (`RamezKhaled77`) and Amir (`unseenameer`) may each approve and merge their own PRs, including PRs they fixed, without a second reviewer. Other contributors' PRs remain open for Fahd's, Ramez's or Amir's review (any one final); no other team-member approval is required.
 
 ### Stage 7 — Owner handoff, PR review and status recording
 
 - The Agent completes all in-scope implementation, self-review, and applicable checks it can actually execute, records their exact results, and prepares the handoff report.
 - The task Owner's final handoff and PR submission records **Accepted by Human Owner**. This is the Owner's delivery/acceptance event, not a separate review or approval request.
-- The required human PR review is Fahd's or Ramez's review (either final) of a PR authored by another team member, following [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md). A Fahd-authored PR has no reviewer request and no separate PR review; a Ramez-authored PR is reviewed by Fahd.
+- The required human PR review is Fahd's, Ramez's or Amir's review (any one final) of a PR authored by another team member, following [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md). A Fahd-, Ramez- or Amir-authored PR has no reviewer request and no separate PR review; a Fahd-, Ramez- or Amir-authored PR requires no reviewer.
 - No capability owner, dependency owner, task Owner, peer, or other teammate provides an additional technical sign-off. Escalate a genuinely unresolved project-level decision only to the Team Leader.
-- If the reviewer (Fahd or Ramez) requests changes on a member-authored PR, address the findings on that same PR, rerun affected Agent-executable checks, and update the PR.
+- If the reviewer (Fahd, Ramez or Amir) requests changes on a member-authored PR, address the findings on that same PR, rerun affected Agent-executable checks, and update the PR.
 - Checks/reviews the Agent does not execute are optional and non-blocking for Agent completion and PR handoff. Record them as Not Run / Not Available / Not Verified with the reason; never claim they passed.
 - Keep the three status dimensions separate:
   - **Task status:** Not Started, In Progress, Implemented — Not Verified, Verified — Evidence Available, Blocked, Accepted by Human Owner.
-  - **PR review status:** Not Required (Fahd-authored), Pending Review (Fahd or Ramez), Changes Requested, Accepted by Review, Merged.
+  - **PR review status:** Not Required (Fahd-, Ramez- or Amir-authored), Pending Review (Fahd, Ramez or Amir), Changes Requested, Accepted by Review, Merged.
   - **Gate status:** Not Satisfied, Partially Satisfied, Not Verified, Gate Satisfied. Gate Satisfied requires its defined technical artifacts and actual evidence; it is not a human approval.
 - A PR review does not automatically satisfy a technical gate, and an unavailable non-Agent check does not block Agent handoff. Do not claim production/release readiness without its applicable evidence.
 
@@ -223,10 +223,10 @@ After implementation, verification and diff review:
 - Use focused commit messages in the form `<type>(<WBS-ID>): <summary>`, such as `feat(SH-DS-01): implement shared Flutter theme`.
 - Push the task branch and open a Pull Request targeting `main` — one PR for the whole task when all dependencies are fully complete; multiple PRs, one per finished part, only when dependencies are incomplete ([TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md) Section 3). Use a title that starts with the WBS ID, e.g. `SH-DS-01: Implement the shared Flutter Design System`.
 - The PR description must identify the Owner, summarize the implemented scope, map acceptance criteria to the implementation, list Agent-executed checks with exact outcomes, and disclose any non-Agent-executed manual/device checks as optional limitations or follow-ups.
-- Request GitHub reviewer `Fahd74` or `RamezKhaled77` on every WBS task PR authored by another contributor and verify the reviewer is actually listed (either review is final; Ramez-authored PRs are reviewed by Fahd). No reviewer request is required for a Fahd-authored PR.
+- Request GitHub reviewer `Fahd74`, `RamezKhaled77` or `unseenameer` on every WBS task PR authored by another contributor and verify the reviewer is actually listed (any one review is final; Fahd-, Ramez- or Amir-authored PRs require no reviewer). No reviewer request is required for a Fahd-, Ramez- or Amir-authored PR.
 - Open the PR when applicable Agent-executable checks are complete and accurately reported. A check the Agent cannot execute does not require a Draft PR or block handoff; disclose it as Not Run / Not Verified.
 - If GitHub CLI/integration access or permissions are missing, report the exact incomplete action. Never claim push, PR creation, or reviewer assignment without confirmation.
-- The implementing Agent must not approve or merge an implementation PR. Contributors must not close task PRs or enable auto-merge. Only the human Fahd may approve and merge his own PRs; other contributors must leave theirs open for Fahd's or Ramez's review and approval (either final) before a human maintainer merges them.
+- The implementing Agent must not approve or merge an implementation PR. Contributors must not close task PRs or enable auto-merge. Only the humans Fahd, Ramez and Amir may approve and merge their own PRs, including PRs they fixed; other contributors must leave theirs open for Fahd's, Ramez's or Amir's review and approval (any one final) before a human maintainer merges them.
 
 ### 5.3 Agent Context Framework maintenance exception
 
@@ -245,10 +245,10 @@ Do not generalize the framework direct-commit permission to ordinary WBS impleme
 
 - One Owner per WBS task; no Buddy/shared ownership assignment.
 - Team members report blockers against the exact dependency/WBS/gate promptly.
-- Fahd is Technical Lead; the requested GitHub reviewer on a WBS task PR authored by another member is Fahd (`Fahd74`) or Ramez (`RamezKhaled77`), either review final. Cross-module and security changes require particular technical scrutiny, and any SRS/scope/architecture decision remains Fahd's. Fahd's own PRs do not require a separate PR reviewer; Ramez's PRs are reviewed by Fahd.
-- The Owner is responsible for final handoff of the assigned work. A PR not authored by Fahd remains pending Fahd's or Ramez's review; a Fahd-authored PR has no separate review requirement.
+- Fahd is Technical Lead; the requested GitHub reviewer on a WBS task PR authored by another member is Fahd (`Fahd74`), Ramez (`RamezKhaled77`) or Amir (`unseenameer`), any one review final. Cross-module and security changes require particular technical scrutiny, and any SRS/scope/architecture decision remains Fahd's. Fahd's, Ramez's and Amir's own PRs do not require a separate PR reviewer; Fahd's, Ramez's and Amir's PRs require no reviewer.
+- The Owner is responsible for final handoff of the assigned work. A PR authored by another team member remains pending Fahd's, Ramez's or Amir's review; a Fahd-, Ramez- or Amir-authored PR has no separate review requirement.
 - Ask for a Project Owner decision when product scope, an unresolved policy, or a cross-source conflict affects implementation.
-- Do not request a separate technical sign-off for architecture, module ownership, shared contracts, database/security boundaries, or shared infrastructure. Escalate a genuinely unresolved project-level decision to the Team Leader; the Fahd-or-Ramez PR review remains the only required review.
+- Do not request a separate technical sign-off for architecture, module ownership, shared contracts, database/security boundaries, or shared infrastructure. Escalate a genuinely unresolved project-level decision to the Team Leader; the Fahd-or-Ramez-or-Amir PR review remains the only required review.
 - Never silently change WBS ownership, dependencies, acceptance criteria, scope, architecture or authorization boundaries.
 
 ### 6.1 Blocker report
@@ -289,7 +289,7 @@ Follow the exact dependency graph and task criteria in `TASK_REGISTER.md`, share
 | System Test / Release Gate | Record results for tests the Agent actually executes. E2E platforms, physical-device/manual regression, external CI/CD, performance environments and provider-side checks unavailable to the Agent are optional/non-blocking for Agent handoff and must remain Not Run/Not Verified. |
 | Final Review / Handoff | Agent evidence report, APK/build ID, reachable test Backend where verified, prepared demo accounts/data, core-flow evidence where executable, known limitations and operations/redeploy information. Any separate release Go/No-Go is not a PR/task peer-review gate. |
 
-A technical gate/evidence status is based on its defined artifacts and actual results, not on an additional team-member sign-off. The Fahd-or-Ramez PR review is the only required human review. An external check unavailable to the Agent is recorded as unverified and is not an Agent-handoff blocker.
+A technical gate/evidence status is based on its defined artifacts and actual results, not on an additional team-member sign-off. The Fahd-or-Ramez-or-Amir PR review is the only required human review. An external check unavailable to the Agent is recorded as unverified and is not an Agent-handoff blocker.
 
 ## 9. Required task completion report
 
@@ -300,7 +300,7 @@ WBS ID / Task:
 Human Owner:
 Task status: Not Started / In Progress / Implemented — Not Verified /
               Verified — Evidence Available / Blocked / Accepted by Human Owner
-PR review status: Not Required (Fahd-authored) / Pending Review (Fahd or Ramez) /
+PR review status: Not Required (Fahd-, Ramez- or Amir-authored) / Pending Review (Fahd, Ramez or Amir) /
                   Changes Requested / Accepted by Review / Merged
 Gate status: Not Satisfied / Partially Satisfied / Not Verified / Gate Satisfied
 
@@ -325,11 +325,11 @@ Open decisions / blockers:
 Dependency and gate impact:
 Security / privacy / no-billing review:
 GitHub Agent Permissions Check (platform / route / login / repo permission / result):
-First-task write verification (push / PR creation / applicable Fahd74/RamezKhaled77 review request):
+First-task write verification (push / PR creation / applicable Fahd74/RamezKhaled77/unseenameer review request):
 Branch / commit SHA:
 Pull Request URL (base: main):
-Requested GitHub reviewer (Fahd74 or RamezKhaled77 for other-member PRs; Not required for Fahd-authored PRs):
-Human PR review required (Fahd or Ramez; non-Fahd PR only):
+Requested GitHub reviewer (Fahd74, RamezKhaled77 or unseenameer for other-member PRs; Not required for Fahd-, Ramez- or Amir-authored PRs):
+Human PR review required (Fahd, Ramez or Amir; PRs not authored by Fahd, Ramez or Amir only):
 Owner final handoff / PR review status (if applicable):
 ```
 
@@ -361,7 +361,7 @@ Do not claim Release Candidate or production readiness without the applicable te
 - [`GITHUB_AGENT_PERMISSIONS_CHECK.md`](GITHUB_AGENT_PERMISSIONS_CHECK.md) — tool-agnostic first-task GitHub identity, access, permission and operational verification procedure.
 - [`CODEX_PLAYBOOK.md`](CODEX_PLAYBOOK.md) — Codex capabilities, limits, reusable prompts and human verification boundaries.
 - [`TASK_REVIEW_WORKFLOW.md`](TASK_REVIEW_WORKFLOW.md) — pre-task Owner review, partial dependencies, post-part Agent review and recording rules.
-- [`PR_REVIEW_WORKFLOW.md`](PR_REVIEW_WORKFLOW.md) — human reviewers (Fahd or Ramez), Agent PR review criteria, verdicts and Owner feedback.
+- [`PR_REVIEW_WORKFLOW.md`](PR_REVIEW_WORKFLOW.md) — human reviewers (Fahd, Ramez or Amir), Agent PR review criteria, verdicts and Owner feedback.
 - [`modules/cross-cutting/offline-and-sync.md`](modules/cross-cutting/offline-and-sync.md) — Offline architecture, local persistence, cache, drafts and conflicts.
 - `Home_Services_Marketplace_Implementation_Handoff_v1.0.1` — execution sequence, owner/reviewer rules and release acceptance.
 - `Home_Services_Marketplace_System_Architecture_Design_v1.0.1_EN` — current technical design baseline.
@@ -399,11 +399,11 @@ This policy is the approved team-wide interpretation for Agent execution, human 
 
 Approved by Fahd (Team Leader) on 17 December 2026. This decision supersedes the reviewer rules in the 14 December 2026 decision above (its Sections 1 and 3) and the one-Pull-Request-per-task rule wherever stated in the Agent Workflow. Section 2 of the 14 December decision (Agent-executable verification only) remains in force.
 
-### 1. Human PR reviewers: Fahd or Ramez
+### 1. Human PR reviewers: Fahd, Ramez or Amir
 
-- The human PR reviewers are Fahd (Team Leader, GitHub `Fahd74`) and Ramez (GitHub `RamezKhaled77`). Either one reviewing and accepting a PR authored by another team member is final; both reviews are not required, and no other team-member approval is required.
-- Ramez has no authority to change SRS, scope or architecture decisions. Findings requiring such a change are escalated to Fahd.
-- A Fahd-authored PR requires no reviewer. A Ramez-authored PR is reviewed by Fahd.
+- The human PR reviewers are Fahd (Team Leader, GitHub `Fahd74`), Ramez (GitHub `RamezKhaled77`) and Amir (GitHub `unseenameer`). Any one reviewing and accepting a PR authored by another team member is final; only one review is required, and no other team-member approval is required.
+- Ramez and Amir have no authority to change SRS, scope or architecture decisions. Findings requiring such a change are escalated to Fahd.
+- A Fahd-, Ramez- or Amir-authored PR requires no reviewer.
 - Review procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
 
 ### 2. Task review stages and multiple PRs per task

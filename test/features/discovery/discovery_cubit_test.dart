@@ -4,6 +4,8 @@ import 'package:fe_alkhedma/features/discovery/application/provider_details_cubi
 import 'package:fe_alkhedma/features/discovery/domain/discovery_models.dart';
 import 'package:fe_alkhedma/features/discovery/domain/discovery_repository.dart';
 import 'package:fe_alkhedma/features/discovery/presentation/provider_card.dart';
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 
 import 'discovery_test_fakes.dart';
@@ -248,6 +250,85 @@ void main() {
       expect(formatYearsOfExperience(15), contains('15 سنة'));
     });
   });
+
+  test('manual governorate during initialize is not overwritten', () async {
+    final addressCompleter = Completer<CustomerDefaultAddress?>();
+    final repository = FakeDiscoveryRepository(
+      onLoadDefaultAddress: () => addressCompleter.future,
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    final cubit = DiscoveryCubit(repository);
+    final initializeFuture = cubit.initialize();
+    await cubit.selectGovernorate('gov-alexandria');
+    addressCompleter.complete(
+      const CustomerDefaultAddress(
+        governorateId: 'gov-cairo',
+        cityArea: 'Nasr City',
+        street: 'Example',
+        buildingNumber: '12',
+      ),
+    );
+    await initializeFuture;
+    expect(cubit.state.governorateId, 'gov-alexandria');
+    expect(repository.searchCalls.map((call) => call.governorateId), [
+      'gov-alexandria',
+    ]);
+    await cubit.close();
+  });
+
+  test(
+    'new search clears isLoadingMore stuck by superseded loadMore',
+    () async {
+      final loadMoreCompleter = Completer<DiscoverySearchPage>();
+      var calls = 0;
+      final repository = FakeDiscoveryRepository(
+        defaultAddress: const CustomerDefaultAddress(
+          governorateId: 'gov-cairo',
+          cityArea: 'Nasr City',
+          street: 'Example',
+          buildingNumber: '12',
+        ),
+        onSearch:
+            ({
+              required governorateId,
+              serviceCategoryId,
+              name,
+              required sortBy,
+              cursor,
+              required limit,
+              required forceRefresh,
+            }) {
+              calls++;
+              if (cursor != null) return loadMoreCompleter.future;
+              return Future.value(
+                DiscoverySearchPage(
+                  items: [testCard(id: 'p$calls')],
+                  nextCursor: 'cursor-2',
+                  hasMore: true,
+                ),
+              );
+            },
+      );
+      final cubit = DiscoveryCubit(repository);
+      await cubit.initialize();
+      final loadMoreFuture = cubit.loadMore();
+      expect(cubit.state.isLoadingMore, isTrue);
+
+      await cubit.refresh();
+      expect(cubit.state.isLoadingMore, isFalse);
+      expect(cubit.state.status, DiscoveryStatus.populated);
+
+      loadMoreCompleter.complete(
+        const DiscoverySearchPage(items: [], hasMore: false),
+      );
+      await loadMoreFuture;
+      expect(cubit.state.isLoadingMore, isFalse);
+      await cubit.close();
+    },
+  );
 
   group('ProviderDetailsCubit', () {
     test('loads details and reviews with replies', () async {

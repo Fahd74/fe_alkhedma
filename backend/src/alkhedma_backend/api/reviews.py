@@ -49,7 +49,7 @@ def _list_options():
     cursor = request.args.get("cursor")
     if cursor is not None and not cursor:
         return None, error_response(
-            422, "VALIDATION_ERROR", "The request fields are invalid.",
+            400, "INVALID_REQUEST", "The pagination cursor is invalid.",
             {"fieldErrors": {"cursor": ["invalid_cursor"]}},
         )
     return {"limit": min(limit, 50), "cursor": cursor}, None
@@ -79,7 +79,7 @@ def _run(callback, *, caller=None, role=None):
         return error_response(409, exc.code, "The Review operation conflicts with current server state.")
     except ReviewQueryError:
         return error_response(
-            422, "VALIDATION_ERROR", "The request fields are invalid.",
+            400, "INVALID_REQUEST", "The pagination cursor is invalid.",
             {"fieldErrors": {"cursor": ["invalid_cursor"]}},
         )
     except Exception:
@@ -111,7 +111,7 @@ def list_provider_reviews(provider_id: str):
         return error_response(404, "NOT_FOUND", "The Provider was not found.")
     except ReviewQueryError:
         return error_response(
-            422, "VALIDATION_ERROR", "The request fields are invalid.",
+            400, "INVALID_REQUEST", "The pagination cursor is invalid.",
             {"fieldErrors": {"cursor": ["invalid_cursor"]}},
         )
     except Exception:

@@ -268,8 +268,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('سباكة'), findsOneWidget);
-    expect(find.textContaining('52000'), findsOneWidget);
-    expect(find.textContaining('30000'), findsNothing);
+    expect(find.textContaining('520'), findsOneWidget);
+    expect(find.textContaining('300'), findsNothing);
   });
 
   test(

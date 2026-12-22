@@ -156,12 +156,38 @@ class AppointmentProposal {
   });
 }
 
+String formatPiastresAsEgp(int piastres) {
+  final whole = piastres ~/ 100;
+  final fraction = (piastres.abs() % 100).toString().padLeft(2, '0');
+  return fraction == '00' ? '$whole ج.م' : '$whole.$fraction ج.م';
+}
+
+String bookingRoleLabelAr(String? role) => switch (role?.trim().toLowerCase()) {
+  'customer' => 'العميل',
+  'provider' => 'مقدم الخدمة',
+  _ => 'غير محدد',
+};
+
+String bookingSubStatusLabelAr(String? status) =>
+    switch (status?.trim().toLowerCase()) {
+      'pending' || 'proposed' => 'قيد الانتظار',
+      'accepted' => 'مقبول',
+      'rejected' => 'مرفوض',
+      'declined' => 'مرفوض',
+      'superseded' => 'مُستبدل',
+      'cancelled' || 'canceled' => 'ملغي',
+      'open' => 'مفتوح',
+      'answered' => 'تم الرد',
+      _ => status ?? '',
+    };
+
 class ClarificationEntry {
   final String id;
   final String? senderRole;
   final String? text;
   final String? responseText;
   final List<String> mediaAssetIds;
+  final List<String> responseMediaAssetIds;
   final DateTime createdAt;
   final bool isOpen;
 
@@ -172,6 +198,7 @@ class ClarificationEntry {
     this.text,
     this.responseText,
     this.mediaAssetIds = const [],
+    this.responseMediaAssetIds = const [],
     this.isOpen = false,
   });
 }
@@ -193,7 +220,6 @@ class Booking {
   final DateTime? confirmedAppointment;
   final DateTime updatedAt;
   final String? serviceAddress;
-  final bool hasProviderResponded;
   final String? cancellationReasonCode;
   final String? cancellationDetails;
   final String? rejectionReasonCode;
@@ -219,7 +245,6 @@ class Booking {
     required this.updatedAt,
     this.confirmedAppointment,
     this.serviceAddress,
-    this.hasProviderResponded = false,
     this.cancellationReasonCode,
     this.cancellationDetails,
     this.rejectionReasonCode,
@@ -265,7 +290,6 @@ class Booking {
     DateTime? confirmedAppointment,
     DateTime? updatedAt,
     String? serviceAddress,
-    bool? hasProviderResponded,
     String? cancellationReasonCode,
     String? cancellationDetails,
     String? rejectionReasonCode,
@@ -293,7 +317,6 @@ class Booking {
       confirmedAppointment: confirmedAppointment ?? this.confirmedAppointment,
       updatedAt: updatedAt ?? this.updatedAt,
       serviceAddress: serviceAddress ?? this.serviceAddress,
-      hasProviderResponded: hasProviderResponded ?? this.hasProviderResponded,
       cancellationReasonCode:
           cancellationReasonCode ?? this.cancellationReasonCode,
       cancellationDetails: cancellationDetails ?? this.cancellationDetails,

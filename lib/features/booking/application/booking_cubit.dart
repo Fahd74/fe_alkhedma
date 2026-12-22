@@ -387,10 +387,15 @@ class BookingCubit extends Cubit<BookingState> {
       );
       return;
     }
-    if (amountPiastres <= 0) {
+    final minPrice = booking.startingPricePiastres > 0
+        ? booking.startingPricePiastres
+        : 1;
+    if (amountPiastres < minPrice) {
       emit(
         state.copyWith(
-          validationMessage: 'يجب إدخال قيمة عرض صحيحة أكبر من صفر بالقروش.',
+          validationMessage: booking.startingPricePiastres > 0
+              ? 'يجب أن يكون العرض ${formatPiastresAsEgp(booking.startingPricePiastres)} على الأقل.'
+              : 'يجب إدخال قيمة عرض صحيحة أكبر من صفر.',
         ),
       );
       return;
