@@ -946,6 +946,8 @@ class _FakeDraftPersistence implements BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   }) async {}
 
   @override

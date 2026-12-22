@@ -76,6 +76,8 @@ class _FakePersistence implements BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   }) async {
     records['$ownerUid:$draftId'] = StoredBookingDraft(
       draftId: draftId,

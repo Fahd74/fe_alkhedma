@@ -3,6 +3,8 @@ import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:fe_alkhedma/core/storage/storage.dart';
+import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
+import 'package:fe_alkhedma/features/booking/domain/booking_request.dart';
 import 'package:fe_alkhedma/features/chat/data/chat_draft_persistence.dart';
 import 'package:fe_alkhedma/features/chat/domain/chat_draft.dart';
 import 'package:fe_alkhedma/features/reviews/data/review_draft_persistence.dart';
@@ -74,6 +76,55 @@ void main() {
         await supportDirectory.delete(recursive: true);
       }
     });
+
+    test(
+      'booking retry metadata round trips and stays owner isolated',
+      () async {
+        final drafts = EncryptedBookingDraftPersistence(storage);
+        final first = DateTime.utc(2026, 12, 22, 10);
+        const draft = BookingRequestDraft(
+          providerId: 'p1',
+          providerServiceId: 's1',
+        );
+        await drafts.save(
+          ownerUid: 'u1',
+          draftId: 'd1',
+          draft: draft,
+          createdAt: first,
+          updatedAt: first,
+          idempotencyKey: 'key-1',
+          firstAttemptAt: first,
+        );
+        final restored = await drafts.loadLatest(
+          ownerUid: 'u1',
+          providerId: 'p1',
+        );
+        expect(restored?.idempotencyKey, 'key-1');
+        expect(restored?.firstAttemptAt, first);
+        expect(restored?.retryStateKnown, isTrue);
+        expect(
+          await drafts.loadLatest(ownerUid: 'u2', providerId: 'p1'),
+          isNull,
+        );
+        await storage.upsertDraft(
+          ownerUid: 'u2',
+          draftId: 'legacy',
+          featureType: 'booking',
+          operationType: 'create',
+          targetId: 'p1',
+          payload: draft.toJson(),
+          createdAt: first,
+          updatedAt: first,
+        );
+        expect(
+          (await drafts.loadLatest(
+            ownerUid: 'u2',
+            providerId: 'p1',
+          ))?.retryStateKnown,
+          isFalse,
+        );
+      },
+    );
 
     test('review draft attempt time and key are isolated by owner', () async {
       final drafts = EncryptedReviewDraftPersistence(storage);

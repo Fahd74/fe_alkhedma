@@ -68,21 +68,42 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   String _draftId;
   String? _idempotencyKey;
   String? _idempotencyPayloadSignature;
+  DateTime? _firstAttemptAt;
+  bool _retryStateKnown = true;
+  bool _draftLoadFailed = false;
+
+  static const _reconcileMessage =
+      'تعذر التحقق من نتيجة الإرسال. راجع سجل الحجوزات قبل إرسال طلب جديد.';
+
+  bool get _needsReconciliation {
+    if (!_retryStateKnown || _draftLoadFailed) return true;
+    final attempted = _firstAttemptAt;
+    if (attempted == null) return false;
+    final age = _now().toUtc().difference(attempted);
+    return age.isNegative || age >= const Duration(hours: 24);
+  }
+
+  Future<void> _persistDraft(DateTime timestamp) => _draftPersistence.save(
+    ownerUid: _ownerUid,
+    draftId: _draftId,
+    draft: state.draft,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+    idempotencyKey: _idempotencyKey,
+    firstAttemptAt: _firstAttemptAt,
+  );
 
   String get draftId => _draftId;
 
-  String _draftSignature(BookingRequestDraft draft) => jsonEncode({
-    'providerId': draft.providerId,
-    'providerServiceId': draft.providerServiceId,
-    'problemDescription': draft.problemDescription.trim(),
-    'initialOfferEgp': draft.initialOfferEgp.trim(),
-    'initialOfferNote': draft.initialOfferNote.trim(),
-    'requestedAppointmentAt': draft.requestedAppointmentAt?.toUtc().toIso8601String(),
-    'mediaAssetIds': draft.mediaAssetIds,
-    'serviceAddress': draft.serviceAddress?.toJson(),
-  });
+  String _draftSignature(BookingRequestDraft draft) =>
+      jsonEncode(draft.toBookingCommandJson());
 
   void updateDraft(BookingRequestDraft draft) {
+    if (isClosed || state.isBusy) return;
+    if (_needsReconciliation) {
+      emit(state.copyWith(errorMessage: _reconcileMessage));
+      return;
+    }
     final nextSignature = _draftSignature(draft);
     if (_idempotencyPayloadSignature != null &&
         _idempotencyPayloadSignature != nextSignature) {
@@ -90,6 +111,7 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
       // idempotency key from a failed attempt.
       _idempotencyKey = null;
       _idempotencyPayloadSignature = null;
+      _firstAttemptAt = null;
     }
     emit(
       state.copyWith(
@@ -102,42 +124,66 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   }
 
   Future<StoredBookingDraft?> restoreDraft() async {
+    if (isClosed || state.isBusy) return null;
+    emit(state.copyWith(isSavingDraft: true));
     try {
       final stored = await _draftPersistence.loadLatest(
         ownerUid: _ownerUid,
         providerId: state.draft.providerId,
       );
-      if (stored == null) return null;
+      if (isClosed) return null;
+      _draftLoadFailed = false;
+      if (stored == null) {
+        emit(state.copyWith(isSavingDraft: false));
+        return null;
+      }
       _draftId = stored.draftId;
+      _idempotencyKey = stored.idempotencyKey;
+      _firstAttemptAt = stored.firstAttemptAt;
+      _retryStateKnown = stored.retryStateKnown;
+      _idempotencyPayloadSignature = _idempotencyKey == null
+          ? null
+          : _draftSignature(stored.draft);
       emit(
         state.copyWith(
           draft: stored.draft,
+          isSavingDraft: false,
+          errorMessage: _needsReconciliation ? _reconcileMessage : null,
           validationErrors: const {},
-          clearError: true,
+          clearError: !_needsReconciliation,
           clearResult: true,
         ),
       );
       return stored;
     } catch (error) {
-      emit(state.copyWith(errorMessage: _messageFor(error)));
+      _draftLoadFailed = true;
+      if (!isClosed) {
+        emit(
+          state.copyWith(
+            isSavingDraft: false,
+            errorMessage: _messageFor(error),
+          ),
+        );
+      }
       return null;
     }
   }
 
   Future<bool> saveDraft() async {
+    if (isClosed || state.isBusy) return false;
+    if (_needsReconciliation) {
+      emit(state.copyWith(errorMessage: _reconcileMessage));
+      return false;
+    }
     emit(state.copyWith(isSavingDraft: true, clearError: true));
     try {
       final timestamp = _now();
-      await _draftPersistence.save(
-        ownerUid: _ownerUid,
-        draftId: _draftId,
-        draft: state.draft,
-        createdAt: timestamp,
-        updatedAt: timestamp,
-      );
+      await _persistDraft(timestamp);
+      if (isClosed) return false;
       emit(state.copyWith(isSavingDraft: false));
       return true;
     } catch (error) {
+      if (isClosed) return false;
       emit(
         state.copyWith(isSavingDraft: false, errorMessage: _messageFor(error)),
       );
@@ -146,6 +192,11 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   }
 
   Future<bool> submit() async {
+    if (isClosed || state.isBusy) return false;
+    if (_needsReconciliation) {
+      emit(state.copyWith(errorMessage: _reconcileMessage));
+      return false;
+    }
     final errors = _validator.validate(state.draft, now: _now);
     if (errors.isNotEmpty) {
       emit(state.copyWith(validationErrors: errors, clearError: true));
@@ -156,6 +207,7 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
     if (_idempotencyPayloadSignature != payloadSignature) {
       _idempotencyKey = RequestOptions.generateIdempotencyKey();
       _idempotencyPayloadSignature = payloadSignature;
+      _firstAttemptAt = null;
     } else {
       _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
     }
@@ -167,6 +219,15 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
       ),
     );
     try {
+      _firstAttemptAt ??= _now().toUtc();
+      await _persistDraft(_now().toUtc());
+      if (isClosed) return false;
+      if (_needsReconciliation) {
+        emit(
+          state.copyWith(isSubmitting: false, errorMessage: _reconcileMessage),
+        );
+        return false;
+      }
       final result = await _repository.create(
         draft: state.draft,
         idempotencyKey: _idempotencyKey!,
@@ -181,9 +242,12 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
       // after an error keep the old key, but the next new submit gets a key.
       _idempotencyKey = null;
       _idempotencyPayloadSignature = null;
+      _firstAttemptAt = null;
+      if (isClosed) return true;
       emit(state.copyWith(isSubmitting: false, result: result));
       return true;
     } catch (error) {
+      if (isClosed) return false;
       final fieldErrors = error is ApiException && error.fieldErrors != null
           ? _fieldErrors(error.fieldErrors!)
           : const <String, String>{};
