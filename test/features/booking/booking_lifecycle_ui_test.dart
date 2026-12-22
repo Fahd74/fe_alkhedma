@@ -546,7 +546,7 @@ void main() {
   );
 
   testWidgets(
-    'rejected and pre-accept cancelled bookings hide chat button and superseded offers hide accept',
+    'rejected booking exposes read-only chat and superseded offers hide accept',
     (tester) async {
       final rejected = sampleBooking(status: BookingStatus.rejected);
       final repo = _FakeBookingRepository(initialBooking: rejected);
@@ -561,7 +561,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('فتح المحادثة'), findsNothing);
+      expect(find.text('فتح المحادثة'), findsOneWidget);
 
       final now = DateTime.now().add(const Duration(days: 2));
       final withSuperseded = sampleBooking().copyWith(
@@ -680,7 +680,9 @@ void main() {
     expect(find.text('إرسال عرض مضاد'), findsOneWidget);
   });
 
-  testWidgets('chat only when a chat root can exist', (tester) async {
+  testWidgets('completed, cancelled, and rejected bookings show chat history', (
+    tester,
+  ) async {
     await pumpDetails(
       tester,
       sampleBooking(
@@ -701,7 +703,7 @@ void main() {
       ),
       isCustomer: true,
     );
-    expect(find.text('فتح المحادثة'), findsNothing);
+    expect(find.text('فتح المحادثة'), findsOneWidget);
 
     await pumpDetails(
       tester,

@@ -255,6 +255,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                 const SizedBox(height: AppSpacing.md),
                 if (booking.status.isScheduled ||
                     booking.status == BookingStatus.completed ||
+                    booking.status == BookingStatus.rejected ||
                     (booking.status == BookingStatus.cancelled &&
                         booking.isPriceAgreed &&
                         booking.isAppointmentAgreed)) ...[
