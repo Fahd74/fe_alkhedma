@@ -429,7 +429,6 @@ class BookingRemoteDataSource implements BookingRepository {
       confirmedAppointment: parseNullableDate(json['confirmedAppointmentAt']),
       updatedAt: parseDate(json['updatedAt'], now),
       serviceAddress: _addressSummary(json['serviceAddress']),
-      hasProviderResponded: false,
     );
   }
 
@@ -484,6 +483,10 @@ class BookingRemoteDataSource implements BookingRepository {
       mediaAssetIds: (json['mediaAssetIds'] as List<dynamic>? ?? const [])
           .map((id) => id.toString())
           .toList(),
+      responseMediaAssetIds:
+          (json['responseMediaAssetIds'] as List<dynamic>? ?? const [])
+              .map((id) => id.toString())
+              .toList(),
       createdAt: _requiredDate(json['createdAt'], 'createdAt'),
       isOpen: json['status'] == 'open',
     );

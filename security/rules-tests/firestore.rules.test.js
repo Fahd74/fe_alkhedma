@@ -191,6 +191,14 @@ before(async () => {
         participantAccountIds: ['customer-a', 'provider-a'],
         status: 'Cancelled',
       }],
+      ['bookings/booking-rejected-a', {
+        bookingId: 'booking-rejected-a',
+        customerAccountId: 'customer-a',
+        providerAccountId: 'provider-a',
+        participantAccountIds: ['customer-a', 'provider-a'],
+        status: 'Rejected',
+      }],
+      ['bookingChats/booking-rejected-a', { bookingId: 'booking-rejected-a' }],
       ['bookingChats/booking-accepted-a/messages/message-readable', {
         messageId: 'message-readable', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
@@ -217,6 +225,9 @@ before(async () => {
         messageId: 'message-1', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
       ['bookingChats/booking-cancelled-before-chat/messages/message-1', {
+        messageId: 'message-1', senderRole: 'customer', text: 'hello', createdAt: new Date(),
+      }],
+      ['bookingChats/booking-rejected-a/messages/message-1', {
         messageId: 'message-1', senderRole: 'customer', text: 'hello', createdAt: new Date(),
       }],
     ];
@@ -333,6 +344,7 @@ test('Customer Booking lists require the caller ownership and approved status co
   assert.deepEqual(historyResult.docs.map((snapshot) => snapshot.id).sort(), [
     'booking-cancelled-before-chat',
     'booking-completed-a',
+    'booking-rejected-a',
     'booking-terminal-a',
   ]);
 
@@ -361,6 +373,7 @@ test('Provider Booking list requires the caller ownership and approved status co
     'booking-completed-a',
     'booking-pending-a',
     'booking-preaccepted-a',
+    'booking-rejected-a',
     'booking-terminal-a',
   ]);
   const wrongOwner = query(
@@ -381,7 +394,7 @@ test('Customer cannot read other accounts, profiles, or unlisted resources', asy
   await assertFails(getDoc(doc(customerDb, 'reviews/booking-pending-a')));
 });
 
-test('Chat reads require a participant, Accepted-or-terminal state, and a safe message projection', async () => {
+test('Chat reads require a participant, an SRS-readable Booking state and a safe message projection', async () => {
   const customerDb = client('customer-uid');
   const providerDb = client('provider-uid');
   const otherProviderDb = client('other-provider-uid');
@@ -389,8 +402,11 @@ test('Chat reads require a participant, Accepted-or-terminal state, and a safe m
   await assertSucceeds(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a/messages/message-readable')));
   await assertSucceeds(getDoc(doc(providerDb, 'bookingChats/booking-accepted-a/messages/message-readable')));
   await assertSucceeds(getDoc(doc(customerDb, 'bookingChats/booking-terminal-a/messages/message-terminal')));
+  await assertSucceeds(getDoc(doc(customerDb, 'bookingChats/booking-rejected-a/messages/message-1')));
+  await assertSucceeds(getDoc(doc(providerDb, 'bookingChats/booking-rejected-a/messages/message-1')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-preaccepted-a/messages/message-too-early')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-cancelled-before-chat/messages/message-1')));
+  await assertFails(getDoc(doc(otherProviderDb, 'bookingChats/booking-rejected-a/messages/message-1')));
   await assertFails(getDoc(doc(otherProviderDb, 'bookingChats/booking-accepted-a/messages/message-readable')));
   await assertFails(
     getDoc(
@@ -412,6 +428,14 @@ test('Chat reads require a participant, Accepted-or-terminal state, and a safe m
   await assertFails(getDoc(doc(providerDb, 'bookingChats/booking-accepted-a/messages/message-private-field')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a/messages/message-too-long')));
   await assertFails(getDoc(doc(customerDb, 'bookingChats/booking-accepted-a')));
+  await assertFails(
+    setDoc(doc(customerDb, 'bookingChats/booking-rejected-a/messages/message-new'), {
+      messageId: 'message-new',
+      senderRole: 'customer',
+      text: 'لا يمكن الإرسال بعد الرفض',
+      createdAt: new Date(),
+    }),
+  );
 });
 
 // The approved Flutter read path is a participant listener, which is a `list`
@@ -421,11 +445,20 @@ test('Chat reads require a participant, Accepted-or-terminal state, and a safe m
 // Backend writer.
 test('Chat list reads stay participant-scoped and unavailable before acceptance', async () => {
   const customerDb = client('customer-uid');
+  const providerDb = client('provider-uid');
   const otherProviderDb = client('other-provider-uid');
 
   await assertFails(getDocs(query(collection(otherProviderDb, 'bookingChats/booking-accepted-a/messages'), limit(10))));
   await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-preaccepted-a/messages'), limit(10))));
   await assertFails(getDocs(query(collection(customerDb, 'bookingChats/booking-cancelled-before-chat/messages'), limit(10))));
+  const rejected = await assertSucceeds(
+    getDocs(query(collection(customerDb, 'bookingChats/booking-rejected-a/messages'), limit(10))),
+  );
+  assert.deepEqual(rejected.docs.map((snapshot) => snapshot.id), ['message-1']);
+  const providerRejected = await assertSucceeds(
+    getDocs(query(collection(providerDb, 'bookingChats/booking-rejected-a/messages'), limit(10))),
+  );
+  assert.deepEqual(providerRejected.docs.map((snapshot) => snapshot.id), ['message-1']);
 
   const terminal = await assertSucceeds(
     getDocs(query(collection(customerDb, 'bookingChats/booking-terminal-a/messages'), limit(10))),

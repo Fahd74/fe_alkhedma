@@ -518,7 +518,10 @@ class BookingCubit extends Cubit<BookingState> {
             _updateList(
               state.historyBookings,
               fresh,
-              include: fresh.status.isTerminal,
+              include:
+                  fresh.status.isTerminal &&
+                  (state.historyStatusFilter == null ||
+                      fresh.status == state.historyStatusFilter),
               addIfMissing: true,
             ),
           ),
@@ -530,8 +533,7 @@ class BookingCubit extends Cubit<BookingState> {
       // instead of failing silently.
       emit(
         state.copyWith(
-          errorMessage:
-              'تعذر تحديث تفاصيل الحجز، قد تكون البيانات المعروضة قديمة. حاول مرة أخرى.',
+          errorMessage: 'تعذر تحديث تفاصيل الحجز، قد تكون البيانات المعروضة قديمة. حاول مرة أخرى.',
         ),
       );
     }
@@ -582,10 +584,15 @@ class BookingCubit extends Cubit<BookingState> {
       );
       return;
     }
-    if (amountPiastres <= 0) {
+    final minPrice = booking.startingPricePiastres > 0
+        ? booking.startingPricePiastres
+        : 1;
+    if (amountPiastres < minPrice) {
       emit(
         state.copyWith(
-          validationMessage: 'يجب إدخال قيمة عرض صحيحة أكبر من صفر بالقروش.',
+          validationMessage: booking.startingPricePiastres > 0
+              ? 'يجب أن يكون العرض ${formatPiastresAsEgp(booking.startingPricePiastres)} على الأقل.'
+              : 'يجب إدخال قيمة عرض صحيحة أكبر من صفر.',
         ),
       );
       return;
@@ -925,7 +932,10 @@ class BookingCubit extends Cubit<BookingState> {
             _updateList(
               state.historyBookings,
               updated,
-              include: updated.status.isTerminal,
+              include:
+                  updated.status.isTerminal &&
+                  (state.historyStatusFilter == null ||
+                      updated.status == state.historyStatusFilter),
             ),
           ),
         ),

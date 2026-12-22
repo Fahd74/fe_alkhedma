@@ -54,7 +54,7 @@ Supporting planning context:
 - **Coding/testing practices:** [ENGINEERING_STANDARDS.md](ENGINEERING_STANDARDS.md).
 - **Task execution protocol:** [EXECUTION_WORKFLOW.md](EXECUTION_WORKFLOW.md).
 - **Task review stages (pre-task Owner review, post-part Agent review):** [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md).
-- **Pull Request review (Fahd or Ramez, Agent review criteria):** [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- **Pull Request review (Fahd, Ramez or Amir, Agent review criteria):** [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
 - **Quality gates and evidence:** [QUALITY_GATES.md](QUALITY_GATES.md).
 - **Open decisions / validation:** [OPEN_DECISIONS.md](OPEN_DECISIONS.md).
 - **Module context map:** [modules/README.md](modules/README.md).
@@ -160,7 +160,7 @@ The shared framework is organized as follows. All ten Backend and all six cross-
 - [`docs/agent/ENGINEERING_STANDARDS.md`](ENGINEERING_STANDARDS.md) — language/framework/code/test/security conventions.
 - [`docs/agent/EXECUTION_WORKFLOW.md`](EXECUTION_WORKFLOW.md) — task workflow, branch/PR, and handoff protocol.
 - [`docs/agent/TASK_REVIEW_WORKFLOW.md`](TASK_REVIEW_WORKFLOW.md) — pre-task Owner review, partial dependencies, post-part Agent review and recording rules.
-- [`docs/agent/PR_REVIEW_WORKFLOW.md`](PR_REVIEW_WORKFLOW.md) — human reviewers (Fahd or Ramez), Agent PR review criteria, verdicts and Owner feedback.
+- [`docs/agent/PR_REVIEW_WORKFLOW.md`](PR_REVIEW_WORKFLOW.md) — human reviewers (Fahd, Ramez or Amir), Agent PR review criteria, verdicts and Owner feedback.
 - [`docs/agent/GITHUB_AGENT_PERMISSIONS_CHECK.md`](GITHUB_AGENT_PERMISSIONS_CHECK.md) — tool-agnostic GitHub authentication, permission preflight, and first real task write verification.
 - [`docs/agent/QUALITY_GATES.md`](QUALITY_GATES.md) — acceptance and evidence requirements by gate.
 - [`docs/agent/OPEN_DECISIONS.md`](OPEN_DECISIONS.md) — decision register with owner, status, and decision evidence.

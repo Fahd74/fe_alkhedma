@@ -244,7 +244,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
                       .map(
                         (item) => DropdownMenuItem(
                           value: item.id,
-                          child: Text(_arabicGovernorateName(item)),
+                          child: Text(item.localizedName),
                         ),
                       )
                       .toList(),
@@ -331,9 +331,6 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
     if (text.isEmpty) return '$label مطلوب.';
     return null;
   };
-
-  String _arabicGovernorateName(ReferenceItem item) =>
-      _governorateTranslations[item.id] ?? item.name;
 }
 
 class _RoleCard extends StatelessWidget {
@@ -389,33 +386,3 @@ class _RoleCard extends StatelessWidget {
     ),
   );
 }
-
-const _governorateTranslations = <String, String>{
-  'gov-cairo': 'القاهرة',
-  'gov-alexandria': 'الإسكندرية',
-  'gov-port-said': 'بورسعيد',
-  'gov-suez': 'السويس',
-  'gov-damietta': 'دمياط',
-  'gov-dakahlia': 'الدقهلية',
-  'gov-sharqia': 'الشرقية',
-  'gov-qalyubia': 'القليوبية',
-  'gov-kafr-el-sheikh': 'كفر الشيخ',
-  'gov-gharbia': 'الغربية',
-  'gov-menoufia': 'المنوفية',
-  'gov-beheira': 'البحيرة',
-  'gov-ismailia': 'الإسماعيلية',
-  'gov-giza': 'الجيزة',
-  'gov-beni-suef': 'بني سويف',
-  'gov-fayoum': 'الفيوم',
-  'gov-minya': 'المنيا',
-  'gov-assiut': 'أسيوط',
-  'gov-sohag': 'سوهاج',
-  'gov-qena': 'قنا',
-  'gov-luxor': 'الأقصر',
-  'gov-aswan': 'أسوان',
-  'gov-red-sea': 'البحر الأحمر',
-  'gov-new-valley': 'الوادي الجديد',
-  'gov-matrouh': 'مطروح',
-  'gov-north-sinai': 'شمال سيناء',
-  'gov-south-sinai': 'جنوب سيناء',
-};

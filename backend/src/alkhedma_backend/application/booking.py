@@ -117,6 +117,18 @@ class BookingService:
             account_id=principal["accountId"], booking_ids=booking_ids
         )
 
+    def edit_request(self, *, token: str, booking_id: str, key: str, payload: dict) -> dict:
+        uid, principal = self._principal(token)
+        if principal["role"] != "customer":
+            raise BookingForbidden()
+        return self._repository.edit_booking_request(
+            firebase_uid=uid,
+            principal=principal,
+            booking_id=booking_id,
+            key=key,
+            payload=payload,
+        )
+
     def list_active(self, *, token: str, limit: int, cursor: str | None) -> tuple[list[dict], dict]:
         _, principal = self._principal(token)
         return self._repository.list_active(principal=principal, limit=limit, cursor=cursor)
@@ -365,6 +377,96 @@ def validate_negotiation_command(kind: str, body: object, *, now: datetime | Non
     if kind == "appointment_create":
         command["appointmentAt"] = appointment.astimezone(timezone.utc)
     return command
+
+
+def validate_booking_request_patch(body: object, *, now: datetime | None = None) -> dict:
+    """Validate PATCH /bookings/{bookingId}/request DTO (FR-BOOK-008 / BR-06)."""
+    if not isinstance(body, dict):
+        raise BookingValidationError({"body": ["invalid_object"]})
+
+    editable = {
+        "problemDescription",
+        "mediaAssetIds",
+        "serviceAddress",
+        "initialOffer",
+        "requestedAppointmentAt",
+    }
+    allowed = {"expectedVersion", *editable}
+    errors: dict[str, list[str]] = {}
+    if set(body) - allowed:
+        errors["body"] = ["unexpected_field"]
+    version = body.get("expectedVersion")
+    if "expectedVersion" not in body:
+        errors["expectedVersion"] = ["required"]
+    elif isinstance(version, bool) or not isinstance(version, int) or version < 1:
+        errors["expectedVersion"] = ["minimum_1"]
+
+    provided_editable = set(body) & editable
+    if not provided_editable:
+        errors["body"] = ["at_least_one_editable_field_required"]
+
+    normalized: dict = {"expectedVersion": version}
+
+    if "problemDescription" in body:
+        description = body.get("problemDescription")
+        if not isinstance(description, str) or not 1 <= len(description.strip()) <= 1000:
+            errors["problemDescription"] = ["invalid_length"]
+        else:
+            normalized["problemDescription"] = description.strip()
+
+    if "mediaAssetIds" in body:
+        media_ids = body.get("mediaAssetIds")
+        if not isinstance(media_ids, list):
+            errors["mediaAssetIds"] = ["invalid_array"]
+        elif len(media_ids) > 1:
+            errors["mediaAssetIds"] = ["too_many_items"]
+        elif any(not isinstance(value, str) or not 1 <= len(value) <= 128 for value in media_ids):
+            errors["mediaAssetIds"] = ["invalid_item"]
+        elif len(set(media_ids)) != len(media_ids):
+            errors["mediaAssetIds"] = ["duplicate_item"]
+        else:
+            normalized["mediaAssetIds"] = list(media_ids)
+
+    if "serviceAddress" in body:
+        address = body.get("serviceAddress")
+        address_errors = _validate_address(address)
+        errors.update(address_errors)
+        if not address_errors:
+            normalized["serviceAddress"] = dict(address)
+
+    if "initialOffer" in body:
+        offer = body.get("initialOffer")
+        if not isinstance(offer, dict):
+            errors["initialOffer"] = ["invalid_object"]
+        else:
+            if set(offer) - {"amountPiastres", "note"}:
+                errors["initialOffer"] = ["unexpected_field"]
+            amount = offer.get("amountPiastres")
+            if isinstance(amount, bool) or not isinstance(amount, int) or amount < 30000:
+                errors["initialOffer.amountPiastres"] = ["minimum_30000"]
+            if "note" in offer and (
+                not isinstance(offer["note"], str) or len(offer["note"]) > 500
+            ):
+                errors["initialOffer.note"] = ["invalid_length"]
+            if not any(k.startswith("initialOffer") for k in errors):
+                normalized["initialOffer"] = dict(offer)
+
+    if "requestedAppointmentAt" in body:
+        parsed = _parse_rfc3339(body.get("requestedAppointmentAt"))
+        if parsed is None:
+            errors["requestedAppointmentAt"] = ["invalid_date_time"]
+        else:
+            current = _utc(now)
+            if parsed <= current:
+                errors["requestedAppointmentAt"] = ["must_be_future"]
+            elif parsed.second or parsed.microsecond:
+                errors["requestedAppointmentAt"] = ["minute_precision_required"]
+            else:
+                normalized["requestedAppointmentAt"] = parsed.astimezone(timezone.utc)
+
+    if errors:
+        raise BookingValidationError(errors)
+    return normalized
 
 
 def validate_booking_create(body: object, *, now: datetime | None = None) -> dict:

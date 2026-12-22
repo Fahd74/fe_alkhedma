@@ -179,7 +179,7 @@ def test_preacceptance_booking_rejects_chat_writes_and_reads(status):
         fixture.cleanup()
 
 
-@pytest.mark.parametrize("status", ["Completed", "Cancelled", "Rejected"])
+@pytest.mark.parametrize("status", ["Completed", "Cancelled"])
 def test_terminal_booking_is_read_only_but_history_stays_readable(status):
     fixture = _fixture(status)
     try:
@@ -193,6 +193,25 @@ def test_terminal_booking_is_read_only_but_history_stays_readable(status):
             account_id=fixture.provider_id, booking_id=fixture.booking_id, limit=20, cursor=None
         )
         assert [message["messageId"] for message in data] == ["message-terminal"]
+        assert pagination == {"nextCursor": None, "hasMore": False}
+        assert len(fixture.messages()) == 1
+    finally:
+        fixture.cleanup()
+
+
+def test_rejected_booking_chat_history_is_read_only():
+    fixture = _fixture("Rejected")
+    try:
+        fixture.seed_message("message-before-rejection")
+
+        with pytest.raises(ChatConflict) as blocked_send:
+            fixture.send()
+        assert blocked_send.value.code == "STATE_CONFLICT"
+
+        data, pagination = fixture.repository.list_messages(
+            account_id=fixture.customer_id, booking_id=fixture.booking_id, limit=20, cursor=None
+        )
+        assert [message["messageId"] for message in data] == ["message-before-rejection"]
         assert pagination == {"nextCursor": None, "hasMore": False}
         assert len(fixture.messages()) == 1
     finally:

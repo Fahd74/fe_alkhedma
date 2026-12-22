@@ -150,7 +150,7 @@ class _BookingHistoryScreenState extends State<BookingHistoryScreen> {
                           ),
                           const SizedBox(height: AppSpacing.xs),
                           Text(
-                            '${booking.otherPartyDisplayName} • ${booking.currentPricePiastres} قرش',
+                            '${booking.otherPartyDisplayName} • ${formatPiastresAsEgp(booking.currentPricePiastres)}',
                             style: AppTypography.bodySmall.copyWith(
                               color: AppColors.textSecondary,
                             ),

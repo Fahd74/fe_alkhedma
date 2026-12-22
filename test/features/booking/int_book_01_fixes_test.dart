@@ -234,6 +234,37 @@ Booking _booking({
 }
 
 void main() {
+  test('detail refresh preserves the selected history status filter', () async {
+    final rejected = _booking(id: 'rejected', status: BookingStatus.rejected);
+    final completed = _booking(
+      id: 'completed',
+      status: BookingStatus.completed,
+    );
+    final repo = _FakeRepo(completed)..detailsResult = completed;
+    repo.historyPages[null] = BookingPage(
+      items: [rejected],
+      nextCursor: null,
+      hasMore: false,
+    );
+    final cubit = BookingCubit(repo);
+    await cubit.loadHistory(statusFilter: BookingStatus.rejected);
+    await cubit.openBookingDetails(completed);
+    await cubit.refreshBookingDetails(completed.id);
+    expect(cubit.state.historyStatusFilter, BookingStatus.rejected);
+    expect(cubit.state.historyBookings.map((b) => b.id), ['rejected']);
+
+    repo.detailsResult = _booking(
+      id: 'another-rejected',
+      status: BookingStatus.rejected,
+    );
+    await cubit.refreshBookingDetails('another-rejected');
+    expect(
+      cubit.state.historyBookings.map((b) => b.id),
+      containsAll(['rejected', 'another-rejected']),
+    );
+    await cubit.close();
+  });
+
   testWidgets('booking history exposes and loads the next API page', (
     tester,
   ) async {
@@ -269,7 +300,7 @@ void main() {
     await tester.tap(find.text('تحميل المزيد'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('59000'), findsOneWidget);
+    expect(find.textContaining('590 ج.م'), findsOneWidget);
     expect(find.text('تحميل المزيد'), findsNothing);
     expect(repo.historyCursors, [null, 'history-page-2']);
     await cubit.close();
@@ -309,7 +340,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('لا توجد حجوزات في الصفحة الحالية'), findsNothing);
-    expect(find.textContaining('52000'), findsOneWidget);
+    expect(find.textContaining('520 ج.م'), findsOneWidget);
     expect(repo.historyCursors, [null, 'history-page-2']);
     await cubit.close();
   });
@@ -691,8 +722,8 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('سباكة'), findsOneWidget);
-    expect(find.textContaining('52000'), findsOneWidget);
-    expect(find.textContaining('30000'), findsNothing);
+    expect(find.textContaining('520'), findsOneWidget);
+    expect(find.textContaining('300'), findsNothing);
   });
 
   test(

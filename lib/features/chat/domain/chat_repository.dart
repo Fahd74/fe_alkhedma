@@ -8,8 +8,26 @@ class ChatMessageBatch {
   final bool isFromCache;
 }
 
+class ChatMessagePage {
+  const ChatMessagePage({
+    required this.messages,
+    required this.nextCursor,
+    required this.hasMore,
+  });
+
+  final List<ChatMessage> messages;
+  final String? nextCursor;
+  final bool hasMore;
+}
+
 abstract interface class ChatRepository {
   Stream<ChatMessageBatch> watchMessages(String bookingId);
+
+  Future<ChatMessagePage> fetchMessagesPage({
+    required String bookingId,
+    int limit = 20,
+    String? cursor,
+  });
 
   Future<ChatDraft?> loadDraft({
     required String ownerUid,
