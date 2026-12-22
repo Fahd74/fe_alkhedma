@@ -63,7 +63,7 @@
 | `INT-BOOK-01` | Integration | Booking, negotiation and clarification integration | Fares | L | 2026-12-18 | BE-BOOK-01, BE-BOOK-02, BE-BOOK-03, FL-BOOK-01, FL-BOOK-02 | Not Started | 5 |
 | `INT-CHAT-01` | Integration | Chat and notification integration | Ramez | M | 2026-12-18 | BE-CHAT-01, BE-NOTIF-01, FL-CHAT-01, FL-NOTIF-01, SH-SEC-01 | Not Started | 3 |
 | `INT-MEDIA-01` | Integration | Booking and Clarification media integration | Alaa | M | 2026-12-19 | BE-MEDIA-01, FL-MEDIA-01, POC-MEDIA-01 | Not Started | 3 |
-| `INT-REV-01` | Integration | Reviews and Provider reply integration | Fares | S | 2026-12-19 | BE-REV-01, FL-REV-01, INT-BOOK-01 | Not Started | 2 |
+| `INT-REV-01` | Integration | Reviews and Provider reply integration | Fares | S | 2026-12-19 | BE-REV-01, FL-REV-01, INT-BOOK-01 | Implemented — Not Verified | 2 |
 | `INT-OFF-01` | Integration | Offline, cache and draft integration across features | Omnia | L | 2026-12-19 | FL-OFF-02, INT-BOOK-01, INT-CHAT-01, FL-REV-01 | Not Started | 5 |
 | `TEST-UNIT-01` | Quality & Testing | Backend domain, transaction and API test suite | Fares | L | 2026-12-19 | BE-BOOK-01, BE-BOOK-02, BE-BOOK-03, BE-REV-01 | Not Started | 5 |
 | `TEST-SEC-01` | Quality & Testing | Security Rules and authorization negative/positive suite | Ramez | L | 2026-12-18 | SH-SEC-01, BE-AUTH-01, BE-ACCOUNT-01, BE-CHAT-01 | Not Started | 5 |
@@ -1165,6 +1165,7 @@ High: Codex can run integration tests with authorized provider test credentials;
 **Planning target date:** 2026-12-19  
 **Dependencies:** BE-REV-01, FL-REV-01, INT-BOOK-01  
 **Status in 07 Dec 2026 snapshot:** `Not Started`  
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — PR [#127](https://github.com/Fahd74/fe_alkhedma/pull/127) connects the Customer review entry (completed Booking details + History) and the Provider reply entry (own Provider Details from the dashboard). The `hasReview` Booking contract (Team Leader decision 20 Dec 2026) hides the entry once rated: Backend batch-resolves it per list page, Flutter reloads after the form returns, and a racing 409 `DUPLICATE_REVIEW` is terminal in the form. Full Flutter suite 266/266 and Backend suite 399 passed / 47 emulator-skipped on the PR branch; live Firestore/device proof remains Not Verified. Evidence: [INT-REV-01 verification, 20 Dec 2026](../evidence/reviews/INT-REV-01-verification-2026-12-20.md).  
 **Start gate:** After completed Booking flow and Reviews UI
 
 **Deliverable**

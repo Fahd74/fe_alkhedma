@@ -23,7 +23,8 @@ void main() {
     'customerId': 'customer-1',
     'providerId': 'provider-1',
     'providerServiceId': 'service-1',
-    'status': 'pending',
+    'status': 'completed',
+    'hasReview': true,
     'version': 3,
     'problemDescription': 'تسريب في المطبخ',
     'serviceAddress': {
@@ -166,6 +167,7 @@ void main() {
     expect(result.items.single.counterpartDisplayName, 'أحمد علي');
     expect(result.items.single.serviceCategory, 'سباكة');
     expect(result.items.single.currentPricePiastres, 42000);
+    expect(result.items.single.hasReview, isTrue);
     expect(result.hasMore, isTrue);
     expect(result.nextCursor, 'cursor-2');
     expect(requests, contains('GET /api/v1/bookings/me/active'));
@@ -183,6 +185,7 @@ void main() {
       expect(result.currentPricePiastres, 42000);
       expect(result.requestedAppointment, DateTime.utc(2026, 12, 22, 10, 30));
       expect(result.counterpartDisplayName, 'أحمد علي');
+      expect(result.hasReview, isTrue);
       expect(result.offers.last.note, 'شامل قطع الغيار');
       expect(result.offers.last.amountPiastres, 42000);
       expect(result.appointmentProposals.single.id, 'proposal-1');

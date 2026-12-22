@@ -19,6 +19,7 @@ class ReviewState {
     this.replyText = '',
     this.isSubmitting = false,
     this.publishedReview,
+    this.alreadyPublished = false,
     this.errorMessage,
     this.fieldErrors = const {},
   });
@@ -30,6 +31,11 @@ class ReviewState {
   final String replyText;
   final bool isSubmitting;
   final Review? publishedReview;
+
+  /// The Backend explicitly reported an existing Review (409
+  /// DUPLICATE_REVIEW). The caller
+  /// reloads after returning, which hides the entry.
+  final bool alreadyPublished;
   final String? errorMessage;
   final Map<String, String> fieldErrors;
 
@@ -41,6 +47,7 @@ class ReviewState {
     String? replyText,
     bool? isSubmitting,
     Review? publishedReview,
+    bool? alreadyPublished,
     String? errorMessage,
     bool clearError = false,
     Map<String, String>? fieldErrors,
@@ -53,6 +60,7 @@ class ReviewState {
       replyText: replyText ?? this.replyText,
       isSubmitting: isSubmitting ?? this.isSubmitting,
       publishedReview: publishedReview ?? this.publishedReview,
+      alreadyPublished: alreadyPublished ?? this.alreadyPublished,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       fieldErrors: fieldErrors ?? this.fieldErrors,
     );
@@ -105,8 +113,11 @@ class ReviewCubit extends Cubit<ReviewState> {
   String? _idempotencyPayload;
 
   void selectRating(int value) {
-    if (_mode != ReviewMode.customer ||
+    if (isClosed ||
+        state.isSubmitting ||
+        _mode != ReviewMode.customer ||
         state.isPublished ||
+        state.alreadyPublished ||
         value < 1 ||
         value > 5) {
       return;
@@ -121,7 +132,13 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateComment(String value) {
-    if (_mode != ReviewMode.customer || state.isPublished) return;
+    if (isClosed ||
+        state.isSubmitting ||
+        _mode != ReviewMode.customer ||
+        state.isPublished ||
+        state.alreadyPublished) {
+      return;
+    }
     emit(
       state.copyWith(
         comment: value,
@@ -132,7 +149,13 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateReplyText(String value) {
-    if (_mode != ReviewMode.providerReply || state.isPublished) return;
+    if (isClosed ||
+        state.isSubmitting ||
+        _mode != ReviewMode.providerReply ||
+        state.isPublished ||
+        state.alreadyPublished) {
+      return;
+    }
     emit(
       state.copyWith(
         replyText: value,
@@ -143,7 +166,12 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   Future<void> submit() async {
-    if (state.isSubmitting || state.isPublished) return;
+    if (isClosed ||
+        state.isSubmitting ||
+        state.isPublished ||
+        state.alreadyPublished) {
+      return;
+    }
     if (_mode == ReviewMode.customer) {
       await _submitReview();
     } else {
@@ -202,12 +230,15 @@ class ReviewCubit extends Cubit<ReviewState> {
         comment: comment.isEmpty ? null : comment,
         idempotencyKey: idempotencyKey,
       );
+      if (isClosed) return;
       _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
+      if (isClosed) return;
       emit(
         state.copyWith(
           isSubmitting: false,
+          alreadyPublished: _isAlreadyPublished(error),
           errorMessage: _friendlyMessage(error),
           fieldErrors: _fieldErrors(error),
         ),
@@ -247,17 +278,32 @@ class ReviewCubit extends Cubit<ReviewState> {
         text: cleanText,
         idempotencyKey: idempotencyKey,
       );
+      if (isClosed) return;
       _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
+      if (isClosed) return;
       emit(
         state.copyWith(
           isSubmitting: false,
+          alreadyPublished: _isAlreadyPublished(error),
           errorMessage: _friendlyMessage(error),
           fieldErrors: _fieldErrors(error),
         ),
       );
     }
+  }
+
+  bool _isAlreadyPublished(Object error) {
+    if (error is! ApiException || !error.isConflict) return false;
+    if (_mode == ReviewMode.customer) {
+      // STATE_CONFLICT here can also mean "not Completed yet" or an
+      // in-flight duplicate, so only the explicit code is terminal.
+      return error.code == 'DUPLICATE_REVIEW';
+    }
+    // STATE_CONFLICT can also mean the command is still in progress.
+    // Keep the reply draft until the server confirms publication.
+    return false;
   }
 
   String _keyForPayload(String payload) {
@@ -285,7 +331,12 @@ class ReviewCubit extends Cubit<ReviewState> {
     if (error is ApiException) {
       if (error.isUnauthorized) return 'انتهت الجلسة. سجّلي الدخول مرة أخرى.';
       if (error.isForbidden) return 'هذا الحساب غير مسموح له بهذا الإجراء.';
-      if (error.isConflict) return 'تم إرسال هذه المراجعة أو الرد من قبل.';
+      if (error.isConflict) {
+        if (_isAlreadyPublished(error)) {
+          return 'تم إرسال هذه المراجعة أو الرد من قبل.';
+        }
+        return 'تعذر تأكيد الإرسال بسبب تعارض. راجع الحالة الحالية قبل المحاولة مجددًا.';
+      }
       return error.message.isNotEmpty ? error.message : 'تعذر إتمام الطلب.';
     }
     return 'تعذر إتمام الطلب. حاولي مرة أخرى.';

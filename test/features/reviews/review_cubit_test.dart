@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/booking/domain/booking_models.dart';
@@ -7,6 +9,52 @@ import 'package:fe_alkhedma/features/reviews/domain/review_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  for (final isReply in [false, true]) {
+    for (final succeeds in [false, true]) {
+      test(
+        'closing during ${isReply ? 'reply' : 'review'} submission (success=$succeeds) is safe',
+        () async {
+          final repository = _DelayedReviewRepository();
+          final cubit = isReply
+              ? ReviewCubit.providerReply(
+                  repository: repository,
+                  reviewId: 'review-1',
+                )
+              : ReviewCubit.customer(
+                  repository: repository,
+                  bookingId: 'booking-1',
+                  bookingStatus: BookingStatus.completed,
+                );
+          if (isReply) {
+            cubit.updateReplyText('شكرًا');
+          } else {
+            cubit.selectRating(5);
+          }
+          final pending = cubit.submit();
+          if (isReply) {
+            cubit.updateReplyText('changed during submit');
+            expect(cubit.state.replyText, 'شكرًا');
+          } else {
+            cubit.selectRating(1);
+            expect(cubit.state.rating, 5);
+          }
+          await cubit.close();
+          if (succeeds) {
+            repository.result.complete(_review(withReply: isReply));
+          } else {
+            repository.result.completeError(
+              const ApiException(
+                message: 'Network failure',
+                isNetworkError: true,
+              ),
+            );
+          }
+          await expectLater(pending, completes);
+        },
+      );
+    }
+  }
+
   group('ReviewCubit customer flow', () {
     test('blocks publication before Completed', () async {
       final repository = _FakeReviewRepository();
@@ -133,10 +181,17 @@ void main() {
         await cubit.submit();
 
         expect(cubit.state.isPublished, isFalse);
+        expect(cubit.state.alreadyPublished, isTrue);
         expect(
           cubit.state.errorMessage,
           'تم إرسال هذه المراجعة أو الرد من قبل.',
         );
+        expect(repository.reviewCalls, 1);
+
+        // A duplicate is terminal: resubmitting must not hit the API again.
+        cubit.selectRating(5);
+        await cubit.submit();
+        expect(cubit.state.rating, 3);
         expect(repository.reviewCalls, 1);
         await cubit.close();
       },
@@ -201,6 +256,34 @@ void main() {
     });
 
     test(
+      'ambiguous reply conflict retains the draft and key for review',
+      () async {
+        final repository = _FakeReviewRepository()..duplicateReply = true;
+        final cubit = ReviewCubit.providerReply(
+          repository: repository,
+          reviewId: 'review-1',
+        );
+        cubit.updateReplyText('شكرًا لتقييمك');
+
+        await cubit.submit();
+
+        expect(cubit.state.isPublished, isFalse);
+        expect(cubit.state.alreadyPublished, isFalse);
+        expect(cubit.state.errorMessage, contains('تعذر تأكيد الإرسال'));
+        expect(repository.replyCalls, 1);
+
+        expect(cubit.state.replyText, 'شكرًا لتقييمك');
+        repository.duplicateReply = false;
+        await cubit.submit();
+        expect(cubit.state.replyText, 'شكرًا لتقييمك');
+        expect(cubit.state.isPublished, isTrue);
+        expect(repository.replyCalls, 2);
+        expect(repository.replyKeys[1], repository.replyKeys[0]);
+        await cubit.close();
+      },
+    );
+
+    test(
       'generates a new key when the reply payload changes after failure',
       () async {
         final repository = _FakeReviewRepository()..failFirstReply = true;
@@ -245,6 +328,7 @@ class _FakeReviewRepository implements ReviewRepository {
   bool failFirstReview = false;
   bool failFirstReply = false;
   bool duplicateReview = false;
+  bool duplicateReply = false;
   final reviewKeys = <String>[];
   final replyKeys = <String>[];
   int? lastRating;
@@ -287,6 +371,13 @@ class _FakeReviewRepository implements ReviewRepository {
     replyCalls++;
     replyKeys.add(idempotencyKey);
     lastReply = text;
+    if (duplicateReply) {
+      throw const ApiException(
+        message: 'Reply already exists',
+        statusCode: 409,
+        code: 'STATE_CONFLICT',
+      );
+    }
     if (failFirstReply && replyCalls == 1) {
       throw const ApiException(
         message: 'Network failure',
@@ -302,4 +393,21 @@ class _FakeReviewRepository implements ReviewRepository {
     String? cursor,
     int limit = 20,
   }) async => PaginatedResponse<Review>(items: [_review()], hasMore: false);
+}
+
+class _DelayedReviewRepository extends _FakeReviewRepository {
+  final result = Completer<Review>();
+  @override
+  Future<Review> submitReview({
+    required String bookingId,
+    required int rating,
+    required String? comment,
+    required String idempotencyKey,
+  }) => result.future;
+  @override
+  Future<Review> submitProviderReply({
+    required String reviewId,
+    required String text,
+    required String idempotencyKey,
+  }) => result.future;
 }

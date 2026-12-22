@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:fe_alkhedma/core/di/injection_container.dart';
 import 'package:fe_alkhedma/core/network/api_models.dart';
+import 'package:fe_alkhedma/features/authentication/application/auth_cubit.dart';
+import 'package:fe_alkhedma/features/authentication/data/auth_repository.dart';
 import 'package:fe_alkhedma/features/authentication/domain/auth_models.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_request_repository.dart';
@@ -15,6 +17,7 @@ import 'package:fe_alkhedma/features/discovery/presentation/customer_shell_scree
 import 'package:fe_alkhedma/features/discovery/presentation/discovery_screen.dart';
 import 'package:fe_alkhedma/features/discovery/presentation/provider_card.dart';
 import 'package:fe_alkhedma/features/discovery/presentation/provider_details_screen.dart';
+import 'package:fe_alkhedma/features/reviews/presentation/review_screens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -24,6 +27,23 @@ import 'discovery_test_fakes.dart';
 Widget _wrap(Widget child) => MaterialApp(
   home: Directionality(textDirection: TextDirection.rtl, child: child),
 );
+
+/// ProviderDetailsRouteScreen watches AuthCubit (provided at the app root
+/// in production) to decide owner-only reply access.
+Future<AuthCubit> _customerAuthCubit() async {
+  final cubit = AuthCubit(
+    _FakeAuthOperations(
+      const AuthAccount(
+        accountId: 'customer-1',
+        fullName: 'عميل',
+        email: 'customer@example.test',
+        role: 'customer',
+      ),
+    ),
+  );
+  await cubit.restoreSession();
+  return cubit;
+}
 
 const _defaultAddress = CustomerDefaultAddress(
   governorateId: 'gov-cairo',
@@ -171,6 +191,172 @@ void main() {
     expect(find.text('لا توجد تقييمات بعد'), findsOneWidget);
   });
 
+  testWidgets('provider owner can reply to an unreplied review', (
+    tester,
+  ) async {
+    final repository = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(
+          items: [testReview(withReply: false)],
+          hasMore: false,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) =>
+              ProviderDetailsCubit(repository, providerId: 'provider-1'),
+          child: ProviderDetailsScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            isProviderOwner: true,
+            onRequestService: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('الرد على التقييم'), 200);
+
+    expect(find.text('الرد على التقييم'), findsOneWidget);
+    expect(find.text('طلب خدمة'), findsNothing);
+  });
+
+  testWidgets('provider owner cannot reply a second time', (tester) async {
+    final repository = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) =>
+              ProviderDetailsCubit(repository, providerId: 'provider-1'),
+          child: ProviderDetailsScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            isProviderOwner: true,
+            onRequestService: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('رد مقدم الخدمة'), 200);
+
+    expect(find.text('رد مقدم الخدمة'), findsOneWidget);
+    expect(find.text('الرد على التقييم'), findsNothing);
+  });
+
+  testWidgets('non-owner cannot reply to an unreplied review', (tester) async {
+    final repository = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(
+          items: [testReview(withReply: false)],
+          hasMore: false,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      _wrap(
+        BlocProvider(
+          create: (_) =>
+              ProviderDetailsCubit(repository, providerId: 'provider-1'),
+          child: ProviderDetailsScreen(
+            catalogue: testCatalogue(),
+            repository: repository,
+            isProviderOwner: false,
+            onRequestService: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('عمل شغل نظيف وسريع.'), 200);
+
+    expect(find.text('الرد على التقييم'), findsNothing);
+    expect(find.text('طلب خدمة'), findsOneWidget);
+  });
+
+  testWidgets(
+    'owner taps reply, navigates with review args, returning refreshes '
+    'and the published reply replaces the entry',
+    (tester) async {
+      final repository = FakeDiscoveryRepository(
+        reviewsPages: [
+          DiscoveryReviewsPage(
+            items: [testReview(withReply: false)],
+            hasMore: false,
+          ),
+          DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+        ],
+      );
+      final replyArgs = <ProviderReplyRouteArgs>[];
+      final router = GoRouter(
+        initialLocation: '/providers/provider-1',
+        routes: [
+          GoRoute(
+            path: '/providers/:providerId',
+            builder: (context, state) => BlocProvider(
+              create: (_) =>
+                  ProviderDetailsCubit(repository, providerId: 'provider-1'),
+              child: ProviderDetailsScreen(
+                catalogue: testCatalogue(),
+                repository: repository,
+                isProviderOwner: true,
+                onRequestService: (_) {},
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/reviews/:reviewId/reply',
+            builder: (context, state) {
+              replyArgs.add(state.extra! as ProviderReplyRouteArgs);
+              return Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () => context.pop(),
+                    child: const Text('رجوع من الرد'),
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+      await tester.pumpWidget(
+        MaterialApp.router(
+          routerConfig: router,
+          builder: (context, child) =>
+              Directionality(textDirection: TextDirection.rtl, child: child!),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(find.text('الرد على التقييم'), 200);
+      final reviewsCallsBeforeTap = repository.reviewsCallCount;
+
+      await tester.tap(find.text('الرد على التقييم'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('رجوع من الرد'), findsOneWidget);
+      expect(replyArgs, hasLength(1));
+      expect(replyArgs.single.reviewId, 'review-1');
+      expect(replyArgs.single.customerName, 'منى حسن');
+      expect(replyArgs.single.existingReview?.hasReply, isFalse);
+
+      await tester.tap(find.text('رجوع من الرد'));
+      await tester.pumpAndSettle();
+
+      expect(repository.reviewsCallCount, greaterThan(reviewsCallsBeforeTap));
+      await tester.scrollUntilVisible(find.text('رد مقدم الخدمة'), 200);
+      expect(find.text('شكرًا لثقتك.'), findsOneWidget);
+      expect(find.text('الرد على التقييم'), findsNothing);
+    },
+  );
+
   testWidgets('customer shell has four tabs with placeholders', (tester) async {
     final repository = FakeDiscoveryRepository(
       defaultAddress: _defaultAddress,
@@ -248,11 +434,18 @@ void main() {
       ],
     );
     addTearDown(router.dispose);
+    final authCubit = await _customerAuthCubit();
+    addTearDown(authCubit.close);
     await tester.pumpWidget(
       MaterialApp.router(
         routerConfig: router,
-        builder: (context, child) =>
-            Directionality(textDirection: TextDirection.rtl, child: child!),
+        builder: (context, child) => BlocProvider.value(
+          value: authCubit,
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child!,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -521,6 +714,18 @@ void main() {
   ) async {
     final addressCompleter = Completer<CustomerDefaultAddress?>();
     var pushCount = 0;
+    final authCubit = AuthCubit(
+      _FakeAuthOperations(
+        const AuthAccount(
+          accountId: 'customer-1',
+          fullName: 'عميل',
+          email: 'customer@example.test',
+          role: 'customer',
+        ),
+      ),
+    );
+    await authCubit.restoreSession();
+    addTearDown(authCubit.close);
     final repository = FakeDiscoveryRepository(
       onLoadDefaultAddress: () => addressCompleter.future,
     );
@@ -561,8 +766,13 @@ void main() {
     await tester.pumpWidget(
       MaterialApp.router(
         routerConfig: router,
-        builder: (context, child) =>
-            Directionality(textDirection: TextDirection.rtl, child: child!),
+        builder: (context, child) => BlocProvider.value(
+          value: authCubit,
+          child: Directionality(
+            textDirection: TextDirection.rtl,
+            child: child!,
+          ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -585,13 +795,18 @@ void main() {
         DiscoveryReviewsPage(items: [testReview()], hasMore: false),
       ],
     );
+    final authCubit = await _customerAuthCubit();
+    addTearDown(authCubit.close);
     await tester.pumpWidget(
       _wrap(
-        ProviderDetailsDeepLinkScreen(
-          providerId: 'provider-1',
-          ownerUid: 'firebase-uid-1',
-          repository: repository,
-          catalogueLoader: () async => testCatalogue(),
+        BlocProvider.value(
+          value: authCubit,
+          child: ProviderDetailsDeepLinkScreen(
+            providerId: 'provider-1',
+            ownerUid: 'firebase-uid-1',
+            repository: repository,
+            catalogueLoader: () async => testCatalogue(),
+          ),
         ),
       ),
     );
@@ -607,4 +822,46 @@ class _FakeBookingRemote implements BookingRequestRemoteDataSource {
     Map<String, dynamic> body, {
     required RequestOptions options,
   }) async => {'bookingId': 'b1', 'status': 'pending', 'version': 1};
+}
+
+class _FakeAuthOperations implements AuthOperations {
+  const _FakeAuthOperations(this.account);
+
+  final AuthAccount account;
+
+  @override
+  Future<AuthAccount?> restoreSession() async => account;
+
+  @override
+  Future<AuthAccount?> signIn(String email, String password) async => account;
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
+  Future<void> startRegistration(RegistrationDraft draft) async {}
+
+  @override
+  Future<void> resendRegistrationOtp(String email) async {}
+
+  @override
+  Future<AuthAccount> verifyRegistration(
+    RegistrationDraft draft,
+    String code,
+    String idempotencyKey,
+  ) async => account;
+
+  @override
+  Future<void> requestPasswordResetOtp(String email) async {}
+
+  @override
+  Future<void> resendPasswordResetOtp(String email) async {}
+
+  @override
+  Future<void> resetPassword({
+    required String email,
+    required String code,
+    required String newPassword,
+    required String idempotencyKey,
+  }) async {}
 }

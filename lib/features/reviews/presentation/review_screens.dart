@@ -153,6 +153,7 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
             );
           }
           if (state.isPublished) return _publishedContent(state);
+          if (state.alreadyPublished) return _alreadyPublishedContent(state);
           return _formContent(context, state);
         },
       ),
@@ -189,12 +190,14 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
           const SizedBox(height: AppSpacing.sm),
           _StarRating(
             value: state.rating,
+            readOnly: state.isSubmitting,
             errorText: state.fieldErrors['rating'],
             onChanged: context.read<ReviewCubit>().selectRating,
           ),
           const SizedBox(height: AppSpacing.lg),
           AppTextField(
             controller: _commentController,
+            enabled: !state.isSubmitting,
             label: 'التعليق (اختياري)',
             hint: 'اكتبي تعليقًا عن تجربتك',
             minLines: 4,
@@ -206,6 +209,7 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
         ] else
           AppTextField(
             controller: _replyController,
+            enabled: !state.isSubmitting,
             label: 'الرد على التقييم',
             hint: 'اكتب ردك هنا',
             minLines: 4,
@@ -279,6 +283,48 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
                 style: AppTypography.captionRegular.copyWith(
                   color: AppColors.textSecondary,
                 ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'عودة',
+                variant: AppButtonVariant.secondary,
+                onPressed: widget.onDismiss,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _alreadyPublishedContent(ReviewState state) {
+    final isCustomer = state.mode == ReviewMode.customer;
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isCustomer ? 'تم التقييم' : 'تم الرد على التقييم',
+                textAlign: TextAlign.center,
+                style: AppTypography.headingSection,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                state.errorMessage ?? 'تم إرسال هذه المراجعة أو الرد من قبل.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'عودة',
+                variant: AppButtonVariant.secondary,
+                onPressed: widget.onDismiss,
               ),
             ],
           ),
