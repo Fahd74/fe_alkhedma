@@ -61,7 +61,7 @@ Superpowers is useful as a set of optional engineering methods. Apply methods pr
 | `test-driven-development` | Prefer test-first for behavior that can be reliably tested. Do not force the ritual for generated code, config, visual-only work, or cases where a pre-code test is impractical; follow the task DoD and Quality Gates. |
 | `systematic-debugging` | Strongly recommended for bugs, failing tests, build failures, and integration issues. Find and verify the root cause before changing code. |
 | `verification-before-completion` | Strongly recommended before any completion claim. Fresh command output and direct evidence are required. |
-| `requesting-code-review` / `receiving-code-review` | Use only for the required Fahd-or-Ramez review (either one final) of PRs authored by other members. Do not request reviews from other team members or for Fahd-authored PRs; a Ramez-authored PR is reviewed by Fahd. |
+| `requesting-code-review` / `receiving-code-review` | Use only for the required Fahd-or-Ramez review (either one final) of PRs authored by other members. Do not request reviews from other team members or for Fahd- or Ramez-authored PRs; a Ramez-authored PR requires no reviewer. |
 | `subagent-driven-development` | Optional only when Antigravity supports the required subagent tools and the work is genuinely separable. Preserve one accountable WBS Owner and do not delegate scope/security decisions. |
 | `using-git-worktrees` / branch-finishing skills | Follow only the repository's approved branch/PR conventions. Do not invent a convention, commit to the default branch, or push/merge without authorization. |
 
@@ -95,6 +95,6 @@ Do not add a large catalogue of overlapping Skills. Consider further Skills only
 All Skills and upstream Superpowers methods are subordinate to the Agent Workflow Governance Decisions dated 14 and 17 December 2026 (see [GOVERNANCE.md](GOVERNANCE.md)):
 
 - Do not request review or approval from any team member other than the Fahd-or-Ramez PR review (either one final) for PRs authored by other members.
-- Do not request a reviewer for a Fahd-authored PR; a Ramez-authored PR is reviewed by Fahd.
+- Do not request a reviewer for a Fahd- or Ramez-authored PR; a Ramez-authored PR requires no reviewer.
 - Run relevant checks that the Agent can execute. Checks unavailable to the Agent (including external CI/CD, E2E platforms, physical/manual verification, or third-party reviews) must be reported honestly but are not Agent-handoff blockers.
 - Skills may recommend additional checks, but must not turn an unavailable or non-Agent-executable check into a mandatory human approval gate.

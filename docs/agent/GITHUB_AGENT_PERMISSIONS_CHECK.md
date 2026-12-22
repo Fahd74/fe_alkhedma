@@ -118,7 +118,7 @@ git push -u origin "$TASK_BRANCH"
 gh pr create --repo Fahd74/Fe-Alkhedma --base main --head "$TASK_BRANCH" --title "$PR_TITLE" --body-file "$PR_BODY_FILE"
 ```
 
-3. If the PR author is not `Fahd74`, request review from `Fahd74` or `RamezKhaled77` (either review is final; never request review from the PR author themself, so a Ramez-authored PR is reviewed by Fahd). If the PR author is `Fahd74`, skip this step because no reviewer request is required:
+3. If the PR author is not `Fahd74`, request review from `Fahd74` or `RamezKhaled77` (either review is final; never request review from the PR author themself, so a Ramez-authored PR requires no reviewer). If the PR author is `Fahd74` or `RamezKhaled77`, skip this step because no reviewer request is required:
 
 ```bash
 gh pr edit "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --add-reviewer Fahd74
@@ -132,11 +132,11 @@ gh pr edit "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --add-reviewer RamezKhaled77
 gh pr view "$PR_NUMBER" --repo Fahd74/Fe-Alkhedma --json url,baseRefName,headRefName,author,reviewRequests
 ```
 
-Expected: a real PR URL, base branch `main`, and head branch equal to the task branch. If the PR author is not `Fahd74`, `Fahd74` or `RamezKhaled77` (whichever was requested, never the author themself) must appear in `reviewRequests`. If Fahd authored the PR, no reviewer request is required; the human Fahd alone may approve and merge it. An implementing Agent must never approve or merge a PR, including one authored by Fahd.
+Expected: a real PR URL, base branch `main`, and head branch equal to the task branch. If the PR author is not `Fahd74`, `Fahd74` or `RamezKhaled77` (whichever was requested, never the author themself) must appear in `reviewRequests`. If Fahd or Ramez authored the PR, no reviewer request is required; the human Fahd or Ramez may approve and merge their own PR. An implementing Agent must never approve or merge a PR, including one authored by Fahd.
 
 These are the actual WBS delivery actions, not a separate permission test. If the Agent uses a native integration, it must perform equivalent create-PR, request-review, and get-PR operations through that same integration and verify the returned PR / reviewer data.
 
-When the PR author is not Fahd, the author must have write access to request a review and the requested reviewer (Fahd or Ramez) must have access to the repository. If GitHub rejects a required request, preserve the open PR, report the exact non-secret API/CLI error, and ask the Project Owner to resolve the account/repository access issue. No alternate reviewer is required for a Fahd-authored PR. This exception applies only to PR review; separately required task acceptance and quality/security gates still apply.
+When the PR author is neither Fahd nor Ramez, the author must have write access to request a review and the requested reviewer (Fahd or Ramez) must have access to the repository. If GitHub rejects a required request, preserve the open PR, report the exact non-secret API/CLI error, and ask the Project Owner to resolve the account/repository access issue. No alternate reviewer is required for a Fahd- or Ramez-authored PR. This exception applies only to PR review; separately required task acceptance and quality/security gates still apply.
 
 ## 6. Security and command-safety rules
 
@@ -169,7 +169,7 @@ GitHub Agent Permissions Check:
 
 Interpretation:
 - **Preflight PASS:** authenticated identity and repository access are verified, and the required permission configuration is confirmed or adequately exposed by the integration.
-- **Operationally Verified:** the first real task branch push and PR creation have succeeded; when the PR author is not `Fahd74`, the reviewer request also succeeded and PR data confirms it. For a Fahd-authored PR, the reviewer-request result is recorded as Not required.
+- **Operationally Verified:** the first real task branch push and PR creation have succeeded; when the PR author is neither `Fahd74` nor `RamezKhaled77`, the reviewer request also succeeded and PR data confirms it. For a Fahd- or Ramez-authored PR, the reviewer-request result is recorded as Not required.
 - **PARTIAL / BLOCKED:** do not claim the GitHub delivery workflow is ready. Report the exact unresolved permission or tool gap and request the member's action.
 
 A permission check is required once per team member and distinct Agent/GitHub authentication route. Reuse a previous PASS only when the same member, GitHub account, Agent integration, and credential context are demonstrably unchanged. Repeat after any account, token, app installation, repository access, or platform change.
