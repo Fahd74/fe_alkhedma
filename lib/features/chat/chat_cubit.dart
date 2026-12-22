@@ -90,8 +90,19 @@ class ChatCubit extends Cubit<ChatState> {
   ChatDraft? _draft;
   bool _started = false;
 
-  static bool _isReadableStatus(BookingStatus status) =>
-      status.isScheduled || status.isTerminal;
+  // Writable while the accepted Booking is active. SRS FR-CHAT-005 keeps
+  // existing history readable after Completed, Cancelled, and Rejected.
+  // Firestore Rules and Backend READABLE_STATUSES mirror this set.
+  static bool _isReadableStatus(BookingStatus status) => switch (status) {
+    BookingStatus.accepted ||
+    BookingStatus.onTheWay ||
+    BookingStatus.inProgress ||
+    BookingStatus.completed ||
+    BookingStatus.cancelled ||
+    BookingStatus.rejected => true,
+    BookingStatus.pending ||
+    BookingStatus.clarification => false,
+  };
 
   Future<void> start() async {
     if (_started || isClosed) return;

@@ -76,6 +76,29 @@ void main() {
         await pendingCubit.close();
         await pendingRepository.close();
 
+        final rejectedRepository = _FakeChatRepository();
+        final rejectedCubit = _createCubit(
+          rejectedRepository,
+          status: BookingStatus.rejected,
+        );
+        expect(rejectedCubit.state.isAvailable, isTrue);
+        expect(rejectedCubit.state.isReadOnly, isTrue);
+        await rejectedCubit.start();
+        rejectedRepository.messageEvents.add(
+          ChatMessageBatch(messages: [_message], isFromCache: false),
+        );
+        await _flushEvents();
+        await rejectedCubit.updateDraft('لا يمكن تعديل المسودة بعد الرفض');
+        await rejectedCubit.sendDraft();
+        expect(rejectedCubit.state.isAvailable, isTrue);
+        expect(rejectedCubit.state.isReadOnly, isTrue);
+        expect(rejectedCubit.state.messages.single.messageId, 'message-1');
+        expect(rejectedCubit.state.draftText, isEmpty);
+        expect(rejectedRepository.watchCalls, 1);
+        expect(rejectedRepository.sendKeys, isEmpty);
+        await rejectedCubit.close();
+        await rejectedRepository.close();
+
         final closedRepository = _FakeChatRepository();
         final closedCubit = _createCubit(
           closedRepository,

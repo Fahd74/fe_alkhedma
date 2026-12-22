@@ -144,7 +144,7 @@ Booking is the Aggregate Root and the only authority allowed to change Booking l
 - Chat becomes available only after the Booking is Accepted.
 - Booking acceptance and BookingChat creation must succeed or fail together in one transaction.
 - Chat is text-only; message max length is 1,000 characters; sent messages are immutable.
-- Chat becomes read-only after Completed, Cancelled, or Rejected.
+- Chat becomes read-only after Completed, Cancelled, or Rejected; authorized participants retain access to existing messages from Booking History.
 - Chat does not own Booking state transitions and does not handle price negotiation or clarification.
 - No image/file attachments and no push for regular chat messages.
 
