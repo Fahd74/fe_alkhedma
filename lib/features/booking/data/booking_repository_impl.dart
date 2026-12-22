@@ -18,7 +18,7 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
@@ -31,7 +31,7 @@ class BookingRepositoryImpl implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
   }) {

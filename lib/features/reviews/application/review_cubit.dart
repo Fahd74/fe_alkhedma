@@ -113,7 +113,9 @@ class ReviewCubit extends Cubit<ReviewState> {
   String? _idempotencyPayload;
 
   void selectRating(int value) {
-    if (_mode != ReviewMode.customer ||
+    if (isClosed ||
+        state.isSubmitting ||
+        _mode != ReviewMode.customer ||
         state.isPublished ||
         state.alreadyPublished ||
         value < 1 ||
@@ -130,7 +132,9 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateComment(String value) {
-    if (_mode != ReviewMode.customer ||
+    if (isClosed ||
+        state.isSubmitting ||
+        _mode != ReviewMode.customer ||
         state.isPublished ||
         state.alreadyPublished) {
       return;
@@ -145,7 +149,9 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   void updateReplyText(String value) {
-    if (_mode != ReviewMode.providerReply ||
+    if (isClosed ||
+        state.isSubmitting ||
+        _mode != ReviewMode.providerReply ||
         state.isPublished ||
         state.alreadyPublished) {
       return;
@@ -160,7 +166,10 @@ class ReviewCubit extends Cubit<ReviewState> {
   }
 
   Future<void> submit() async {
-    if (state.isSubmitting || state.isPublished || state.alreadyPublished) {
+    if (isClosed ||
+        state.isSubmitting ||
+        state.isPublished ||
+        state.alreadyPublished) {
       return;
     }
     if (_mode == ReviewMode.customer) {
@@ -221,9 +230,11 @@ class ReviewCubit extends Cubit<ReviewState> {
         comment: comment.isEmpty ? null : comment,
         idempotencyKey: idempotencyKey,
       );
+      if (isClosed) return;
       _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
+      if (isClosed) return;
       emit(
         state.copyWith(
           isSubmitting: false,
@@ -267,9 +278,11 @@ class ReviewCubit extends Cubit<ReviewState> {
         text: cleanText,
         idempotencyKey: idempotencyKey,
       );
+      if (isClosed) return;
       _clearIdempotencyState();
       emit(state.copyWith(isSubmitting: false, publishedReview: review));
     } on Object catch (error) {
+      if (isClosed) return;
       emit(
         state.copyWith(
           isSubmitting: false,

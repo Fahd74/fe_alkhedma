@@ -14,6 +14,7 @@ from alkhedma_backend.modules.authentication.otp import (
     create_otp,
     can_issue_otp,
     digest_otp,
+    otp_retry_after_seconds,
 )
 
 
@@ -105,3 +106,24 @@ def test_resend_cooldown_and_hourly_limit_are_applied():
         can_issue_otp(recent_sends, now=NOW + timedelta(hours=1))
         is OtpIssueDecision.ALLOWED
     )
+
+
+def test_retry_after_is_remaining_cooldown_or_oldest_hourly_send_expiry():
+    assert otp_retry_after_seconds(
+        [NOW], OtpIssueDecision.RESEND_TOO_SOON, now=NOW + timedelta(seconds=59)
+    ) == 1
+
+    recent_sends = [NOW - timedelta(minutes=10 * index) for index in range(5)]
+    assert otp_retry_after_seconds(
+        recent_sends,
+        OtpIssueDecision.HOURLY_LIMIT_REACHED,
+        now=NOW + timedelta(minutes=1),
+    ) == 19 * 60
+
+
+def test_retry_after_rounds_up_partial_second():
+    assert otp_retry_after_seconds(
+        [NOW],
+        OtpIssueDecision.RESEND_TOO_SOON,
+        now=NOW + timedelta(seconds=59, milliseconds=500),
+    ) == 1

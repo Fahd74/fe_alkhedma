@@ -31,10 +31,17 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
   }
 
   void _shiftMonth(int delta) {
+    final nextMonth = DateTime(
+      _monthAnchor.year,
+      _monthAnchor.month + delta,
+      1,
+    );
     setState(() {
-      _monthAnchor = DateTime(_monthAnchor.year, _monthAnchor.month + delta, 1);
+      _monthAnchor = nextMonth;
     });
-    context.read<BookingCubit>().loadScheduleMonth(_monthAnchor);
+    final cubit = context.read<BookingCubit>();
+    cubit.selectScheduleDay(nextMonth);
+    cubit.loadScheduleMonth(nextMonth);
   }
 
   @override
@@ -137,19 +144,34 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
             context.read<BookingCubit>().loadScheduleMonth(_monthAnchor),
       );
     }
-    if (dayBookings.isEmpty) {
-      return const AppEmptyState(
-        title: 'لا توجد حجوزات مجدولة في هذا اليوم',
-        description:
-            'تظهر هنا الحجوزات المقبولة أو قيد التنقل أو جارية التنفيذ.',
-      );
-    }
-
+    final hasFooter =
+        state.scheduleHasMore ||
+        state.isLoadingMoreSchedule ||
+        state.errorMessage != null;
+    final bookingCount = dayBookings.isEmpty ? 1 : dayBookings.length;
     return ListView.separated(
       padding: const EdgeInsets.all(AppSpacing.md),
-      itemCount: dayBookings.length,
+      itemCount: bookingCount + (hasFooter ? 1 : 0),
       separatorBuilder: (_, _) => const SizedBox(height: AppSpacing.sm),
       itemBuilder: (context, index) {
+        if (dayBookings.isEmpty && index == 0) {
+          return AppEmptyState(
+            title: 'لا توجد حجوزات مجدولة في هذا اليوم',
+            description: state.scheduleHasMore
+                ? 'قد توجد حجوزات أخرى في صفحات الجدول التالية.'
+                : 'تظهر هنا الحجوزات المقبولة أو قيد التنقل أو جارية التنفيذ.',
+          );
+        }
+        if (hasFooter && index == bookingCount) {
+          return _ScheduleLoadMoreFooter(
+            isLoading: state.isLoadingMoreSchedule,
+            hasMore: state.scheduleHasMore,
+            errorMessage: state.errorMessage,
+            onLoadMore: () => context.read<BookingCubit>().loadMoreSchedule(),
+            onRetry: () =>
+                context.read<BookingCubit>().loadScheduleMonth(_monthAnchor),
+          );
+        }
         final booking = dayBookings[index];
         return AppCard(
           child: InkWell(
@@ -197,6 +219,46 @@ class _ProviderScheduleScreenState extends State<ProviderScheduleScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _ScheduleLoadMoreFooter extends StatelessWidget {
+  const _ScheduleLoadMoreFooter({
+    required this.isLoading,
+    required this.hasMore,
+    required this.errorMessage,
+    required this.onLoadMore,
+    required this.onRetry,
+  });
+
+  final bool isLoading;
+  final bool hasMore;
+  final String? errorMessage;
+  final VoidCallback onLoadMore;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isLoading) {
+      return const Padding(
+        padding: EdgeInsets.all(AppSpacing.md),
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (!hasMore && errorMessage == null) return const SizedBox.shrink();
+    return Column(
+      children: [
+        if (errorMessage != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+            child: Text(errorMessage!, style: AppTypography.bodySmall),
+          ),
+        TextButton(
+          onPressed: hasMore ? onLoadMore : onRetry,
+          child: Text(hasMore ? 'تحميل المزيد' : 'إعادة تحميل الجدول'),
+        ),
+      ],
     );
   }
 }

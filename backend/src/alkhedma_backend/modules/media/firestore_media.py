@@ -337,7 +337,7 @@ class FirestoreMediaRepository:
         if state == IdempotencyState.PAYLOAD_MISMATCH:
             raise MediaConflict("IDEMPOTENCY_KEY_REUSED")
         if state == IdempotencyState.IN_PROGRESS:
-            raise MediaConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise MediaConflict("STATE_CONFLICT")
         if not isinstance(result, dict):
             raise RuntimeError("Media idempotency record has no response")
         return result

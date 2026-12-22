@@ -19,6 +19,7 @@ from alkhedma_backend.modules.authentication.otp import (
     can_issue_otp,
     digest_otp,
     normalize_email,
+    otp_retry_after_seconds,
 )
 
 
@@ -53,7 +54,7 @@ class FirestoreOtpChallengeStore:
         *,
         eligible: bool = True,
         now: datetime | None = None,
-    ) -> tuple[OtpIssueDecision, str | None]:
+    ) -> tuple[OtpIssueDecision, str | None, int | None]:
         issued_at = _utc(now)
         key = self._key(email, purpose)
         challenge_id = str(uuid.uuid4())
@@ -68,7 +69,9 @@ class FirestoreOtpChallengeStore:
             sent_at = [_from_firestore_time(value) for value in limit_data.get("sentAt", [])]
             decision = can_issue_otp(sent_at, now=issued_at)
             if decision is not OtpIssueDecision.ALLOWED:
-                return decision
+                return decision, otp_retry_after_seconds(
+                    sent_at, decision, now=issued_at
+                )
 
             rolling_sends = [
                 value for value in sent_at
@@ -77,7 +80,7 @@ class FirestoreOtpChallengeStore:
             rolling_sends.append(issued_at)
             tx.set(limit_ref, {"sentAt": rolling_sends, "updatedAt": issued_at})
             if not eligible:
-                return OtpIssueDecision.ALLOWED
+                return OtpIssueDecision.ALLOWED, None
             tx.set(challenge_ref, {
                 "challengeId": challenge_id,
                 "purpose": purpose.value,
@@ -87,10 +90,14 @@ class FirestoreOtpChallengeStore:
                 "attempts": 0,
                 "state": "active",
             })
-            return OtpIssueDecision.ALLOWED
+            return OtpIssueDecision.ALLOWED, None
 
-        decision = reserve(transaction)
-        return decision, challenge_id if decision is OtpIssueDecision.ALLOWED else None
+        decision, retry_after_seconds = reserve(transaction)
+        return (
+            decision,
+            challenge_id if decision is OtpIssueDecision.ALLOWED else None,
+            retry_after_seconds,
+        )
 
     def invalidate_if_current(
         self, email: str, purpose: OtpPurpose, challenge_id: str

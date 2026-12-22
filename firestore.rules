@@ -112,6 +112,9 @@ service cloud.firestore {
         );
     }
 
+    // Participants may read existing messages after the Booking is closed,
+    // including Rejected, as required by SRS FR-CHAT-005. Sending remains
+    // restricted to active post-acceptance states by the Backend writer.
     function chatIsReadable(bookingId) {
       return exists(/databases/$(database)/documents/bookingChats/$(bookingId))
         && isBookingParticipant(bookingId)

@@ -24,10 +24,7 @@
 - History and Details reload after returning from the review form (History
   also after returning from Details), so a just-published review hides the
   entry without an app restart.
-- 409 handling: `DUPLICATE_REVIEW` (Customer) and a reply `STATE_CONFLICT`
-  are terminal in `ReviewCubit` (`alreadyPublished`) — the form shows the
-  already-rated/replied state with a back action and never resubmits. Other
-  conflicts stay retryable. The Backend remains the eligibility authority.
+- 409 handling (updated by #138): only Customer `DUPLICATE_REVIEW` is terminal in `ReviewCubit` (`alreadyPublished`). Reply `STATE_CONFLICT` is ambiguous, retains the text and original key, and permits explicit retry after review. Other conflicts stay retryable. The Backend remains the eligibility authority.
 - Compile fix: missing `AppButton` import in Booking History (the original
   branch did not compile; the author's Dart 3.11.1 could not resolve the
   project's `^3.12.0` SDK constraint, so the Flutter tests had never run).
@@ -54,8 +51,7 @@ otherwise), OpenAPI schema requirement; Flutter History/Details role ×
 status × already-rated matrix with tap → route-args → return → reload
 assertions, Provider reply tap → args → return → refresh (owner) and
 non-owner/owner-already-replied absence, dashboard tap to the Provider's own
-profile, `hasReview` wire parsing, and terminal 409 handling for review and
-reply. The two-role API integration test from the original branch
+profile, `hasReview` wire parsing, and terminal duplicate-review 409 handling plus ambiguous reply conflict retry. The two-role API integration test from the original branch
 (Customer submits → Provider reads → replies → reply visible) now runs as
 part of the full Flutter suite.
 

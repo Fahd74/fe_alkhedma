@@ -190,12 +190,14 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
           const SizedBox(height: AppSpacing.sm),
           _StarRating(
             value: state.rating,
+            readOnly: state.isSubmitting,
             errorText: state.fieldErrors['rating'],
             onChanged: context.read<ReviewCubit>().selectRating,
           ),
           const SizedBox(height: AppSpacing.lg),
           AppTextField(
             controller: _commentController,
+            enabled: !state.isSubmitting,
             label: 'التعليق (اختياري)',
             hint: 'اكتبي تعليقًا عن تجربتك',
             minLines: 4,
@@ -207,6 +209,7 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
         ] else
           AppTextField(
             controller: _replyController,
+            enabled: !state.isSubmitting,
             label: 'الرد على التقييم',
             hint: 'اكتب ردك هنا',
             minLines: 4,

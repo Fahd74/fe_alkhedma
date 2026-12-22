@@ -47,12 +47,12 @@ class _FakeBookingRepository implements BookingRepository {
   int detailsCalls = 0;
 
   @override
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
   }) async {
     historyCalls++;
-    return bookings;
+    return BookingPage(items: bookings, nextCursor: null, hasMore: false);
   }
 
   @override
@@ -70,11 +70,11 @@ class _FakeBookingRepository implements BookingRepository {
       const BookingPage(items: [], nextCursor: null, hasMore: false);
 
   @override
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
-  }) async => const [];
+  }) async => const BookingPage(items: [], nextCursor: null, hasMore: false);
 
   @override
   Future<Booking> acceptPriceOffer({
