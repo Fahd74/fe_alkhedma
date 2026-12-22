@@ -136,3 +136,25 @@ def test_same_idempotency_key_with_changed_registration_payload_conflicts():
         service.register(**common, full_name="Different")
 
     assert error.value.code == "IDEMPOTENCY_KEY_REUSED"
+
+
+def test_account_already_exists_does_not_mark_email_verified():
+    from alkhedma_backend.modules.authentication.errors import AccountAlreadyExists
+
+    service, _, identity, accounts = setup()
+
+    def fail_existing(**kwargs):
+        raise AccountAlreadyExists("already exists")
+
+    accounts.create_account = fail_existing
+
+    with pytest.raises(RegistrationConflict):
+        service.register(
+            token="valid-firebase-id-token",
+            code="123456",
+            full_name="Person",
+            role="provider",
+            key="key-existing",
+        )
+
+    assert identity.marked == []
