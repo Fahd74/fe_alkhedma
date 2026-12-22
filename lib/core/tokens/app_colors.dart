@@ -119,7 +119,7 @@ class AppColors {
   /// RGBA: rgba(229,72,77,0.14)
   static const Color tintDanger = Color(0x24E5484D);
 
-  /// Neutral tint - For Cancelled and Expired statuses
+  /// Neutral tint - For Cancelled status
   /// RGBA: rgba(28,28,28,0.14)
   static const Color tintNeutral = Color(0x241C1C1C);
 
@@ -175,7 +175,7 @@ class AppColors {
   /// Hex: #E5484D
   static const Color dotRejected = statusDanger;
 
-  /// Cancelled/Expired dot color - Gray (text primary)
+  /// Cancelled dot color - Gray (text primary)
   /// Hex: #1C1C1C
-  static const Color dotCancelledExpired = textPrimary;
+  static const Color dotCancelled = textPrimary;
 }

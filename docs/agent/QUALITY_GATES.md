@@ -11,7 +11,7 @@
 
 A gate defines technical evidence and readiness boundaries; it is not a human approval step. In the Agent workflow, only applicable checks the Agent can actually execute are mandatory for Agent completion and PR handoff. Checks not executed by the Agent are optional/non-blocking and remain Not Run/Not Verified. This does not authorize bypassing a technical security/architecture guardrail or claiming a gate is satisfied without its evidence.
 
-- Agent workflow completion depends on the Agent-executable checks and evidence. External CI/CD, E2E, physical-device/manual checks, provider-side checks, and third-party reviews that the Agent cannot execute are not mandatory and do not block task handoff. The only required human review is the Fahd-or-Ramez PR review (either one final; see [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md)) for PRs authored by other team members.
+- Agent workflow completion depends on the Agent-executable checks and evidence. External CI/CD, E2E, physical-device/manual checks, provider-side checks, and third-party reviews that the Agent cannot execute are not mandatory and do not block task handoff. The only required human review is the Fahd-or-Ramez-or-Amir PR review (any one final; see [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md)) for PRs authored by other team members.
 - A planned task, configuration file, generated test, mock, local build, Git commit, or target date is not proof that a gate passed.
 - If an evidenced technical prerequisite is genuinely required for safe dependent implementation/integration, stop only that dependent work. Checks unavailable to the Agent do not block Agent handoff; record them as unverified and do not claim the related integration/release is proven.
 - Do not misrepresent results. Run the negative/security/device checks the Agent can execute; checks that require external access, a physical device, manual action, or another person are optional and non-blocking for Agent completion. Record them as Not Run/Blocked/Skipped.
@@ -29,7 +29,7 @@ Before starting or handing off any WBS task, confirm:
 5. Relevant positive, negative, boundary, failure, and conflict tests are added/run.
 6. Any integration, device, provider, or manual verification the Agent cannot execute is listed as optional/unverified; it does not block Agent task completion or PR handoff.
 7. Diff is reviewed for secrets, privacy, ownership, scope creep, regressions, and prohibited architecture.
-8. The Owner receives the Agent's completion report and evidence for final handoff; Fahd-or-Ramez PR review (either one final) applies only to PRs authored by other team members; a Ramez-authored PR is reviewed by Fahd.
+8. The Owner receives the Agent's completion report and evidence for final handoff; Fahd-or-Ramez-or-Amir PR review (any one final) applies only to PRs authored by other team members; a Fahd-, Ramez- or Amir-authored PR requires no reviewer.
 
 A WBS task does not become Done merely because its target date passed or code was generated.
 
@@ -365,7 +365,7 @@ Use only these statuses:
 - Verified — Evidence Available
 - Blocked
 - Task acceptance: Accepted by Human Owner only after Agent-required work and handoff are complete and the Owner submits the PR.
-- PR review: Not Required (Fahd-authored), Pending Review (Fahd or Ramez), Changes Requested, Accepted by Review, or Merged.
+- PR review: Not Required (Fahd-, Ramez- or Amir-authored), Pending Review (Fahd, Ramez or Amir), Changes Requested, Accepted by Review, or Merged.
 - Gate status: Not Satisfied, Partially Satisfied, Not Verified, or Gate Satisfied based on actual technical evidence only.
 
 ## 12. Source references
@@ -384,6 +384,6 @@ Use only these statuses:
 
 The approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence is recorded canonically in [GOVERNANCE.md](GOVERNANCE.md) (14 December 2026 decision, with its reviewer rules superseded by the 17 December 2026 decision). It is not copied here, so the copies cannot drift. In summary:
 
-- The human PR reviewers are Fahd (Team Leader, `Fahd74`) or Ramez (`RamezKhaled77`); either one reviewing and accepting a PR authored by another team member is final, and no other team-member approval is required. A Fahd-authored PR requires no reviewer; a Ramez-authored PR is reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. Procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- The human PR reviewers are Fahd (Team Leader, `Fahd74`), Ramez (`RamezKhaled77`) or Amir (`unseenameer`); any one reviewing and accepting a PR authored by another team member is final, and no other team-member approval is required. A Fahd-, Ramez- or Amir-authored PR requires no reviewer. Ramez and Amir cannot change SRS, scope or architecture decisions. Procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
 - A task may have multiple PRs only because its dependencies are incomplete; if all dependencies are fully complete, the task is finished entirely and submitted as one PR. Procedure: [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md).
 - Section 2 of the 14 December decision (Agent-executable verification only) remains in force: run the checks the Agent can execute, record unavailable checks honestly as Not Run/Blocked/Skipped, and never claim an unrun check passed.

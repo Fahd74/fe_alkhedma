@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 
 import '../../../core/network/api_exceptions.dart';
@@ -65,10 +67,30 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   final DateTime Function() _now;
   String _draftId;
   String? _idempotencyKey;
+  String? _idempotencyPayloadSignature;
 
   String get draftId => _draftId;
 
+  String _draftSignature(BookingRequestDraft draft) => jsonEncode({
+    'providerId': draft.providerId,
+    'providerServiceId': draft.providerServiceId,
+    'problemDescription': draft.problemDescription.trim(),
+    'initialOfferEgp': draft.initialOfferEgp.trim(),
+    'initialOfferNote': draft.initialOfferNote.trim(),
+    'requestedAppointmentAt': draft.requestedAppointmentAt?.toUtc().toIso8601String(),
+    'mediaAssetIds': draft.mediaAssetIds,
+    'serviceAddress': draft.serviceAddress?.toJson(),
+  });
+
   void updateDraft(BookingRequestDraft draft) {
+    final nextSignature = _draftSignature(draft);
+    if (_idempotencyPayloadSignature != null &&
+        _idempotencyPayloadSignature != nextSignature) {
+      // Any draft edit creates a new request payload, so never reuse a prior
+      // idempotency key from a failed attempt.
+      _idempotencyKey = null;
+      _idempotencyPayloadSignature = null;
+    }
     emit(
       state.copyWith(
         draft: draft,
@@ -130,7 +152,13 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
       return false;
     }
 
-    _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
+    final payloadSignature = _draftSignature(state.draft);
+    if (_idempotencyPayloadSignature != payloadSignature) {
+      _idempotencyKey = RequestOptions.generateIdempotencyKey();
+      _idempotencyPayloadSignature = payloadSignature;
+    } else {
+      _idempotencyKey ??= RequestOptions.generateIdempotencyKey();
+    }
     emit(
       state.copyWith(
         isSubmitting: true,
@@ -152,6 +180,7 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
       // A successful command is a new submission boundary. Explicit retries
       // after an error keep the old key, but the next new submit gets a key.
       _idempotencyKey = null;
+      _idempotencyPayloadSignature = null;
       emit(state.copyWith(isSubmitting: false, result: result));
       return true;
     } catch (error) {
@@ -172,13 +201,13 @@ class BookingRequestCubit extends Cubit<BookingRequestState> {
   String _messageFor(Object error) {
     if (error is ApiException) return error.message;
     if (error is FormatException) return error.message;
-    return '???? ????? ????? ????. ????? ??? ????.';
+    return 'تعذر تنفيذ الطلب الآن. حاول مرة أخرى.';
   }
 
   Map<String, String> _fieldErrors(Map<String, dynamic> rawErrors) => {
     for (final entry in rawErrors.entries)
       entry.key: entry.value is List
-          ? (entry.value as List).join('? ')
+          ? (entry.value as List).join('، ')
           : '${entry.value}',
   };
 }

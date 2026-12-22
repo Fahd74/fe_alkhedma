@@ -99,6 +99,39 @@ void main() {
     expect(cubit.state.registrationChallengeSent, isFalse);
   });
 
+  testWidgets('OTP rate limit uses the server retry interval', (tester) async {
+    final repository = _FakeAuthOperations()
+      ..registrationBehavior = (_) async {
+        throw const ApiException(
+          message: 'English backend message',
+          statusCode: 429,
+          retryAfterSeconds: 3300,
+        );
+      };
+    final cubit = AuthCubit(repository);
+    final router = _router('/auth/register');
+    addTearDown(router.dispose);
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(_app(cubit, router));
+    await cubit.startRegistration(
+      const RegistrationDraft(
+        fullName: 'منى حسن',
+        email: 'mona@example.com',
+        password: 'password123',
+        role: 'provider',
+      ),
+    );
+    await tester.pump();
+
+    expect(
+      find.text('طلبت رموزًا كثيرة. انتظر 55 دقيقة قبل إعادة المحاولة.'),
+      findsOneWidget,
+    );
+    expect(find.text('انتظر دقيقة'), findsNothing);
+    expect(find.text('English backend message'), findsNothing);
+  });
+
   testWidgets(
     'protected provider route stays closed without a verified account',
     (tester) async {
