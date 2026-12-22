@@ -4,10 +4,96 @@ import 'dart:io';
 
 import 'package:fe_alkhedma/core/network/api_client.dart';
 import 'package:fe_alkhedma/core/network/auth_token_interceptor.dart';
+import 'package:fe_alkhedma/features/discovery/data/api_discovery_repository.dart';
 import 'package:fe_alkhedma/features/reviews/data/api_review_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('Customer review appears for Provider and accepts one reply', () async {
+    var activeToken = 'customer-token';
+    Map<String, dynamic>? publishedReview;
+    final client = ApiClient(
+      baseUrl: 'https://api.example.test',
+      authInterceptor: AuthTokenInterceptor(
+        tokenProvider: ({bool forceRefresh = false}) async => activeToken,
+      ),
+      executor: (method, uri, headers, body) async {
+        expect(headers['Authorization'], 'Bearer $activeToken');
+        if (method == 'POST' &&
+            uri.path == '/api/v1/bookings/booking-1/review') {
+          expect(body, {'rating': 4, 'comment': 'وصلت الخدمة كما اتفقنا'});
+          publishedReview = {
+            ..._reviewJson(),
+            'rating': 4,
+            'comment': 'وصلت الخدمة كما اتفقنا',
+          };
+          return _FakeHttpClientResponse(
+            HttpStatus.created,
+            jsonEncode({'data': publishedReview}),
+          );
+        }
+        if (method == 'GET' &&
+            uri.path == '/api/v1/providers/provider-1/reviews') {
+          return _FakeHttpClientResponse(
+            HttpStatus.ok,
+            jsonEncode({
+              'data': [if (publishedReview != null) publishedReview],
+              'pagination': {'nextCursor': null, 'hasMore': false},
+            }),
+          );
+        }
+        if (method == 'POST' && uri.path == '/api/v1/reviews/review-1/reply') {
+          expect(body, {'text': 'شكرًا لثقتك'});
+          publishedReview = {
+            ...publishedReview!,
+            'reply': {
+              'text': 'شكرًا لثقتك',
+              'createdAt': '2026-12-18T11:00:00Z',
+            },
+          };
+          return _FakeHttpClientResponse(
+            HttpStatus.ok,
+            jsonEncode({'data': publishedReview}),
+          );
+        }
+        fail('Unexpected ${method.toUpperCase()} ${uri.path}');
+      },
+    );
+    final repository = ApiReviewRepository(client);
+    final discoveryRepository = ApiDiscoveryRepository(
+      client,
+      reviewRepository: repository,
+    );
+
+    final submitted = await repository.submitReview(
+      bookingId: 'booking-1',
+      rating: 4,
+      comment: 'وصلت الخدمة كما اتفقنا',
+      idempotencyKey: 'customer-review-key',
+    );
+    expect(submitted.bookingId, 'booking-1');
+
+    activeToken = 'provider-token';
+    final providerPage = await discoveryRepository.listProviderReviews(
+      providerId: 'provider-1',
+    );
+    expect(providerPage.items, hasLength(1));
+    expect(providerPage.items.single.rating, 4);
+    expect(providerPage.items.single.comment, 'وصلت الخدمة كما اتفقنا');
+
+    final replied = await repository.submitProviderReply(
+      reviewId: providerPage.items.single.reviewId,
+      text: 'شكرًا لثقتك',
+      idempotencyKey: 'provider-reply-key',
+    );
+    expect(replied.reply?.text, 'شكرًا لثقتك');
+
+    final refreshedProviderPage = await discoveryRepository.listProviderReviews(
+      providerId: 'provider-1',
+    );
+    expect(refreshedProviderPage.items.single.reply?.text, 'شكرًا لثقتك');
+  });
+
   test('publishes a review using the frozen route and headers', () async {
     late ({
       String method,

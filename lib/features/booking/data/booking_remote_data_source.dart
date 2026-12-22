@@ -24,14 +24,14 @@ class BookingRemoteDataSource implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
   }) async {
     final formattedMonth =
         '${year.toString().padLeft(4, '0')}-${month.toString().padLeft(2, '0')}';
-    return _fetchBookingList(
+    return _fetchBookingPage(
       path: '/api/v1/bookings/me/schedule',
       queryParameters: {
         'month': formattedMonth,
@@ -41,11 +41,11 @@ class BookingRemoteDataSource implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
   }) async {
-    return _fetchBookingList(
+    return _fetchBookingPage(
       path: '/api/v1/bookings/me/history',
       queryParameters: {
         if (statusFilter != null) 'status': statusFilter.wireValue,
@@ -85,12 +85,12 @@ class BookingRemoteDataSource implements BookingRepository {
         : offers.last.amountPiastres;
     return booking.copyWith(
       offers: offers,
-      appointmentProposals: _extractList(
-        records[1],
-      ).map(_appointmentProposalFromMap).toList(),
-      clarifications: _extractList(
-        records[2],
-      ).map(_clarificationFromMap).toList(),
+      appointmentProposals: _extractList(records[1])
+          .map(_appointmentProposalFromMap)
+          .toList(),
+      clarifications: _extractList(records[2])
+          .map(_clarificationFromMap)
+          .toList(),
       counterpartDisplayName: display?['counterpartDisplayName']?.toString(),
       currentPricePiastres: booking.isPriceAgreed
           ? booking.currentPricePiastres
@@ -294,17 +294,6 @@ class BookingRemoteDataSource implements BookingRepository {
     return getBookingDetails(path.split('/')[4]);
   }
 
-  Future<List<Booking>> _fetchBookingList({
-    required String path,
-    required Map<String, dynamic> queryParameters,
-  }) async {
-    final page = await _fetchBookingPage(
-      path: path,
-      queryParameters: queryParameters,
-    );
-    return page.items;
-  }
-
   Future<BookingPage> _fetchBookingPage({
     required String path,
     required Map<String, dynamic> queryParameters,
@@ -440,7 +429,9 @@ class BookingRemoteDataSource implements BookingRepository {
       confirmedAppointment: parseNullableDate(json['confirmedAppointmentAt']),
       updatedAt: parseDate(json['updatedAt'], now),
       serviceAddress: _addressSummary(json['serviceAddress']),
-      hasProviderResponded: false,
+      // Strict boolean: a missing/legacy field means "not rated yet" and
+      // the 409 path covers a Review that landed after this load.
+      hasReview: json['hasReview'] == true,
     );
   }
 
@@ -495,6 +486,10 @@ class BookingRemoteDataSource implements BookingRepository {
       mediaAssetIds: (json['mediaAssetIds'] as List<dynamic>? ?? const [])
           .map((id) => id.toString())
           .toList(),
+      responseMediaAssetIds:
+          (json['responseMediaAssetIds'] as List<dynamic>? ?? const [])
+              .map((id) => id.toString())
+              .toList(),
       createdAt: _requiredDate(json['createdAt'], 'createdAt'),
       isOpen: json['status'] == 'open',
     );

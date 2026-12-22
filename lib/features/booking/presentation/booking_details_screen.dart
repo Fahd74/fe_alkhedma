@@ -18,12 +18,13 @@ import '../../../core/widgets/app_card.dart';
 import '../../authentication/application/auth_cubit.dart';
 import '../../chat/chat_screen.dart';
 import '../../chat/domain/chat_message.dart';
-import '../application/booking_cubit.dart';
-import '../application/booking_state.dart';
-import '../domain/booking_models.dart';
+import '../../reviews/presentation/review_screens.dart';
 import '../../media/application/media_image_service.dart';
 import '../../media/data/media_repository.dart';
 import '../../media/domain/media_models.dart';
+import '../application/booking_cubit.dart';
+import '../application/booking_state.dart';
+import '../domain/booking_models.dart';
 import 'booking_status_badge.dart';
 
 class BookingDetailsScreen extends StatefulWidget {
@@ -164,8 +165,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           }
 
           final priceLabel = booking.isPriceAgreed
-              ? 'السعر المتفق عليه: ${booking.currentPricePiastres} قرش'
-              : 'السعر المقترح الحالي: ${booking.currentPricePiastres} قرش';
+              ? 'السعر المتفق عليه: ${formatPiastresAsEgp(booking.currentPricePiastres)}'
+              : 'السعر المقترح الحالي: ${formatPiastresAsEgp(booking.currentPricePiastres)}';
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -252,9 +253,38 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                     ),
                   ),
                 ),
+                if (_isCustomer &&
+                    booking.status == BookingStatus.completed) ...[
+                  const SizedBox(height: AppSpacing.md),
+                  AppCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(AppSpacing.md),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (booking.hasReview)
+                            const Text('تم التقييم')
+                          else ...[
+                            Text(
+                              'اكتمل الحجز. شاركي تجربتك مع مقدم الخدمة.',
+                              style: AppTypography.bodySmall,
+                            ),
+                            const SizedBox(height: AppSpacing.sm),
+                            AppButton(
+                              label: 'تقييم مقدم الخدمة',
+                              onPressed: () =>
+                                  _openCustomerReview(context, booking),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(height: AppSpacing.md),
                 if (booking.status.isScheduled ||
                     booking.status == BookingStatus.completed ||
+                    booking.status == BookingStatus.rejected ||
                     (booking.status == BookingStatus.cancelled &&
                         booking.isPriceAgreed &&
                         booking.isAppointmentAgreed)) ...[
@@ -280,14 +310,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${offer.amountPiastres} قرش',
+                                      formatPiastresAsEgp(offer.amountPiastres),
                                       style: AppTypography.bodySmallStrong,
                                     ),
                                     const SizedBox(height: AppSpacing.xs),
                                     Text(
                                       offer.note == null || offer.note!.isEmpty
-                                          ? 'المرسل: ${offer.senderRole}'
-                                          : 'المرسل: ${offer.senderRole} — ${offer.note}',
+                                          ? 'المرسل: ${bookingRoleLabelAr(offer.senderRole)} (${bookingSubStatusLabelAr(offer.status)})'
+                                          : 'المرسل: ${bookingRoleLabelAr(offer.senderRole)} (${bookingSubStatusLabelAr(offer.status)}) — ${offer.note}',
                                       style: AppTypography.bodySmall.copyWith(
                                         color: AppColors.textSecondary,
                                       ),
@@ -368,6 +398,33 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
         bookingCubit: context.read<BookingCubit>(),
       ),
     );
+  }
+
+  Future<void> _openCustomerReview(
+    BuildContext context,
+    Booking booking,
+  ) async {
+    if (!_isCustomer ||
+        booking.status != BookingStatus.completed ||
+        booking.hasReview) {
+      return;
+    }
+    final bookingCubit = context.read<BookingCubit>();
+    await context.pushNamed(
+      AppRoutes.customerReviewName,
+      pathParameters: {'bookingId': booking.id},
+      extra: CustomerReviewRouteArgs(
+        bookingId: booking.id,
+        bookingStatus: booking.status,
+        providerName: booking.otherPartyDisplayName.isEmpty
+            ? 'مقدم الخدمة'
+            : booking.otherPartyDisplayName,
+      ),
+    );
+    if (!mounted) return;
+    // Reload after the form returns so a published (or racing duplicate)
+    // review replaces the entry with the rated state.
+    await bookingCubit.refreshBookingDetails(booking.id);
   }
 
   Widget _buildNegotiationSection(
@@ -467,7 +524,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             for (final proposal in booking.appointmentProposals) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'اقتراح ${proposal.proposedByRole == 'provider' ? 'المزود' : 'العميل'}: ${proposal.proposedAt.toLocal()} — ${proposal.status}',
+                'اقتراح ${bookingRoleLabelAr(proposal.proposedByRole)}: ${proposal.proposedAt.toLocal()} — ${bookingSubStatusLabelAr(proposal.status)}',
                 style: AppTypography.bodySmall,
               ),
               if ((booking.status == BookingStatus.pending ||
@@ -600,10 +657,22 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               const SizedBox(height: AppSpacing.xs),
               if (clarification.text?.isNotEmpty == true)
                 Text(clarification.text!, style: AppTypography.bodySmall),
+              if (clarification.mediaAssetIds.isNotEmpty &&
+                  _resolvedMediaRepository != null)
+                _ClarificationRemoteImages(
+                  mediaIds: clarification.mediaAssetIds,
+                  repository: _resolvedMediaRepository!,
+                ),
               if (clarification.responseText?.isNotEmpty == true)
                 Text(
                   'الرد: ${clarification.responseText}',
                   style: AppTypography.bodySmall,
+                ),
+              if (clarification.responseMediaAssetIds.isNotEmpty &&
+                  _resolvedMediaRepository != null)
+                _ClarificationRemoteImages(
+                  mediaIds: clarification.responseMediaAssetIds,
+                  repository: _resolvedMediaRepository!,
                 ),
               Text(
                 clarification.isOpen ? 'بانتظار الرد' : 'تم الرد',
@@ -732,6 +801,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               const SizedBox(height: AppSpacing.xs),
               Text(clarification.text!),
             ],
+            if (clarification.mediaAssetIds.isNotEmpty &&
+                _resolvedMediaRepository != null)
+              _ClarificationRemoteImages(
+                mediaIds: clarification.mediaAssetIds,
+                repository: _resolvedMediaRepository!,
+              ),
             const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: _clarificationResponseController,
@@ -1057,6 +1132,105 @@ class _AlertBanner extends StatelessWidget {
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+}
+
+class _ClarificationRemoteImages extends StatefulWidget {
+  const _ClarificationRemoteImages({
+    required this.mediaIds,
+    required this.repository,
+  });
+
+  final List<String> mediaIds;
+  final MediaRepository repository;
+
+  @override
+  State<_ClarificationRemoteImages> createState() =>
+      _ClarificationRemoteImagesState();
+}
+
+class _ClarificationRemoteImagesState
+    extends State<_ClarificationRemoteImages> {
+  final Map<String, Future<MediaDownload>> _downloads = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureDownloads();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ClarificationRemoteImages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _ensureDownloads();
+  }
+
+  void _ensureDownloads() {
+    for (final id in widget.mediaIds) {
+      _downloads.putIfAbsent(id, () => widget.repository.getDownloadUrl(id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
+      child: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final id in widget.mediaIds)
+            FutureBuilder<MediaDownload>(
+              future: _downloads[id],
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const SizedBox(
+                    width: 72,
+                    height: 72,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return Container(
+                    width: 72,
+                    height: 72,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.tintNeutral,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'تعذر عرض الصورة',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  );
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    snapshot.data!.downloadUrl.toString(),
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      width: 72,
+                      height: 72,
+                      alignment: Alignment.center,
+                      color: AppColors.tintNeutral,
+                      child: const Text(
+                        'تعذر التحميل',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
       ),
     );
   }

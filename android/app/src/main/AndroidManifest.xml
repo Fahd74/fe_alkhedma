@@ -1,5 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Required in release builds for the Flask API, Firebase and FCM;
+         previously only the debug manifest declared it. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <application
         android:label="fe_alkhedma"
         android:name="${applicationName}"

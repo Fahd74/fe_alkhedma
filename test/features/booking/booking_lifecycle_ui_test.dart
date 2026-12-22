@@ -47,21 +47,21 @@ class _FakeBookingRepository implements BookingRepository {
   }
 
   @override
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
-  }) async {
-    return [initialBooking];
-  }
+  }) async => BookingPage(
+    items: [initialBooking],
+    nextCursor: null,
+    hasMore: false,
+  );
 
   @override
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
-  }) async {
-    return const [];
-  }
+  }) async => const BookingPage(items: [], nextCursor: null, hasMore: false);
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
@@ -367,7 +367,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.bookingDetailsCalls, 1);
-    expect(find.textContaining('52000'), findsOneWidget);
+    expect(find.textContaining('520'), findsOneWidget);
   });
 
   test(
@@ -546,7 +546,7 @@ void main() {
   );
 
   testWidgets(
-    'rejected and pre-accept cancelled bookings hide chat button and superseded offers hide accept',
+    'rejected booking exposes read-only chat and superseded offers hide accept',
     (tester) async {
       final rejected = sampleBooking(status: BookingStatus.rejected);
       final repo = _FakeBookingRepository(initialBooking: rejected);
@@ -561,7 +561,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('فتح المحادثة'), findsNothing);
+      expect(find.text('فتح المحادثة'), findsOneWidget);
 
       final now = DateTime.now().add(const Duration(days: 2));
       final withSuperseded = sampleBooking().copyWith(
@@ -680,7 +680,9 @@ void main() {
     expect(find.text('إرسال عرض مضاد'), findsOneWidget);
   });
 
-  testWidgets('chat only when a chat root can exist', (tester) async {
+  testWidgets('completed, cancelled, and rejected bookings show chat history', (
+    tester,
+  ) async {
     await pumpDetails(
       tester,
       sampleBooking(
@@ -701,7 +703,7 @@ void main() {
       ),
       isCustomer: true,
     );
-    expect(find.text('فتح المحادثة'), findsNothing);
+    expect(find.text('فتح المحادثة'), findsOneWidget);
 
     await pumpDetails(
       tester,
@@ -709,6 +711,18 @@ void main() {
       isCustomer: true,
     );
     expect(find.text('فتح المحادثة'), findsNothing);
+  });
+
+  testWidgets('completed bookings expose review only to the customer', (
+    tester,
+  ) async {
+    final completed = sampleBooking(status: BookingStatus.completed);
+
+    await pumpDetails(tester, completed, isCustomer: true);
+    expect(find.text('تقييم مقدم الخدمة'), findsOneWidget);
+
+    await pumpDetails(tester, completed);
+    expect(find.text('تقييم مقدم الخدمة'), findsNothing);
   });
 
   test('cubit guards reject mutations the backend would reject', () async {

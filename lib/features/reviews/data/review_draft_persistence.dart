@@ -43,8 +43,12 @@ class EncryptedReviewDraftPersistence implements ReviewDraftPersistence {
         continue;
       }
       final rating = payload['rating'] is int ? payload['rating'] as int : null;
-      final comment = payload['comment'] is String ? payload['comment'] as String : '';
-      final replyText = payload['replyText'] is String ? payload['replyText'] as String : '';
+      final comment = payload['comment'] is String
+          ? payload['comment'] as String
+          : '';
+      final replyText = payload['replyText'] is String
+          ? payload['replyText'] as String
+          : '';
       if (!isReply && rating == null && comment.isEmpty) continue;
       if (isReply && replyText.isEmpty) continue;
       return ReviewDraft(
@@ -53,6 +57,13 @@ class EncryptedReviewDraftPersistence implements ReviewDraftPersistence {
         comment: comment,
         replyText: replyText,
         idempotencyKey: payload['idempotencyKey'] as String,
+        // Legacy rows have unknown attempt time: require reconciliation.
+        firstAttemptAt:
+            payload.containsKey('firstAttemptAt') &&
+                payload['firstAttemptAt'] == null
+            ? null
+            : DateTime.tryParse(payload['firstAttemptAt']?.toString() ?? '') ??
+                  DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
       );
     }
     return null;
@@ -75,6 +86,7 @@ class EncryptedReviewDraftPersistence implements ReviewDraftPersistence {
       'comment': draft.comment,
       'replyText': draft.replyText,
       'idempotencyKey': draft.idempotencyKey,
+      'firstAttemptAt': draft.firstAttemptAt?.toIso8601String(),
     },
     createdAt: DateTime.now().toUtc(),
     updatedAt: DateTime.now().toUtc(),

@@ -5,6 +5,7 @@ class ReviewDraft {
     this.comment = '',
     this.replyText = '',
     required this.idempotencyKey,
+    this.firstAttemptAt,
   });
 
   final String draftId;
@@ -12,4 +13,5 @@ class ReviewDraft {
   final String comment;
   final String replyText;
   final String idempotencyKey;
+  final DateTime? firstAttemptAt;
 }

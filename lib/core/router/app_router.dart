@@ -1,7 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import '../../features/booking/application/booking_cubit.dart';
+import '../../features/booking/domain/booking_models.dart';
+import '../../features/booking/domain/booking_repository.dart';
+import '../../features/reviews/domain/review_repository.dart';
 import '../../features/booking/presentation/booking_history_screen.dart';
 import '../../features/booking/presentation/booking_request_screen.dart';
 import '../../features/booking/presentation/customer_active_bookings_screen.dart';
@@ -96,12 +100,13 @@ final GoRouter appRouter = GoRouter(
       name: 'reset-password',
       builder: (context, state) => const PasswordResetScreen(),
     ),
-    GoRoute(
-      path: AppRoutes.fcmPoc,
-      name: 'fcm-poc',
-      builder: (context, state) =>
-          const AuthenticatedAppRoute(child: FcmPocScreen()),
-    ),
+    if (kDebugMode)
+      GoRoute(
+        path: AppRoutes.fcmPoc,
+        name: 'fcm-poc',
+        builder: (context, state) =>
+            const AuthenticatedAppRoute(child: FcmPocScreen()),
+      ),
     GoRoute(
       path: AppRoutes.providerSetup,
       name: 'provider-setup',
@@ -155,30 +160,61 @@ final GoRouter appRouter = GoRouter(
             body: AppErrorState(message: 'بيانات المراجعة غير متاحة.'),
           );
         }
-        final authState = context.watch<AuthCubit>().state;
-        final ownerUid =
-            args.ownerUid ?? authState.ownerUid ?? authState.account?.accountId;
-        final draftPersistence = args.draftPersistence;
-        Widget buildScreen(ReviewDraftPersistence? persistence) => AuthenticatedAppRoute(
-          child: CustomerReviewScreen(
-            repository: sl(),
-            bookingId: args.bookingId,
-            bookingStatus: args.bookingStatus,
-            providerName: args.providerName,
-            existingReview: args.existingReview,
-            draftPersistence: persistence,
-            ownerUid: ownerUid,
-          ),
-        );
-        if (draftPersistence != null || !sl.isRegistered<Future<EncryptedStorageService>>()) {
-          return buildScreen(draftPersistence);
-        }
-        return FutureBuilder<EncryptedStorageService>(
-          future: sl<Future<EncryptedStorageService>>(),
-          builder: (context, snapshot) => buildScreen(
-            snapshot.data == null
-                ? null
-                : EncryptedReviewDraftPersistence(snapshot.data!),
+        return AuthenticatedAppRoute(
+          customerOnly: true,
+          child: Builder(
+            builder: (context) {
+              final auth = context.watch<AuthCubit>();
+              final ownerUid = auth.state.ownerUid;
+              if (ownerUid == null ||
+                  ownerUid.isEmpty ||
+                  (args.ownerUid != null && args.ownerUid != ownerUid)) {
+                return const Scaffold(
+                  body: AppErrorState(
+                    message: 'تعذر تحديد الحساب الحالي للمسودة.',
+                  ),
+                );
+              }
+              bool sessionCurrent() =>
+                  !auth.isClosed &&
+                  auth.state.account != null &&
+                  auth.state.ownerUid == ownerUid;
+              Widget buildScreen(ReviewDraftPersistence persistence) =>
+                  CustomerReviewScreen(
+                    key: ValueKey((ownerUid, args.bookingId)),
+                    repository: sl(),
+                    bookingId: args.bookingId,
+                    bookingStatus: args.bookingStatus,
+                    providerName: args.providerName,
+                    existingReview: args.existingReview,
+                    draftPersistence: persistence,
+                    ownerUid: ownerUid,
+                    isSessionCurrent: sessionCurrent,
+                    checkPublication: () async {
+                      final booking = await sl<BookingRepository>()
+                          .getBookingDetails(args.bookingId);
+                      if (booking.id != args.bookingId) return null;
+                      if (booking.hasReview) return true;
+                      return booking.status == BookingStatus.completed
+                          ? false
+                          : null;
+                    },
+                  );
+              if (args.draftPersistence != null)
+                return buildScreen(args.draftPersistence!);
+              if (!sl.isRegistered<Future<EncryptedStorageService>>()) {
+                return const Scaffold(
+                  body: AppErrorState(
+                    message: 'التخزين المحمي للمسودات غير متاح.',
+                  ),
+                );
+              }
+              return ReviewDraftGate<EncryptedStorageService>(
+                future: sl<Future<EncryptedStorageService>>(),
+                builder: (storage) =>
+                    buildScreen(EncryptedReviewDraftPersistence(storage)),
+              );
+            },
           ),
         );
       },
@@ -196,30 +232,76 @@ final GoRouter appRouter = GoRouter(
             body: AppErrorState(message: 'بيانات الرد غير متاحة.'),
           );
         }
-        final authState = context.watch<AuthCubit>().state;
-        final ownerUid =
-            args.ownerUid ?? authState.ownerUid ?? authState.account?.accountId;
-        final draftPersistence = args.draftPersistence;
-        Widget buildScreen(ReviewDraftPersistence? persistence) => AuthenticatedAppRoute(
+        return AuthenticatedAppRoute(
           providerOnly: true,
-          child: ProviderReplyScreen(
-            repository: sl(),
-            reviewId: args.reviewId,
-            customerName: args.customerName,
-            existingReview: args.existingReview,
-            draftPersistence: persistence,
-            ownerUid: ownerUid,
-          ),
-        );
-        if (draftPersistence != null || !sl.isRegistered<Future<EncryptedStorageService>>()) {
-          return buildScreen(draftPersistence);
-        }
-        return FutureBuilder<EncryptedStorageService>(
-          future: sl<Future<EncryptedStorageService>>(),
-          builder: (context, snapshot) => buildScreen(
-            snapshot.data == null
-                ? null
-                : EncryptedReviewDraftPersistence(snapshot.data!),
+          child: Builder(
+            builder: (context) {
+              final auth = context.watch<AuthCubit>();
+              final ownerUid = auth.state.ownerUid;
+              if (ownerUid == null ||
+                  ownerUid.isEmpty ||
+                  (args.ownerUid != null && args.ownerUid != ownerUid)) {
+                return const Scaffold(
+                  body: AppErrorState(
+                    message: 'تعذر تحديد الحساب الحالي للمسودة.',
+                  ),
+                );
+              }
+              bool sessionCurrent() =>
+                  !auth.isClosed &&
+                  auth.state.account != null &&
+                  auth.state.ownerUid == ownerUid;
+              Widget buildScreen(ReviewDraftPersistence persistence) =>
+                  ProviderReplyScreen(
+                    key: ValueKey((ownerUid, args.reviewId)),
+                    repository: sl(),
+                    reviewId: args.reviewId,
+                    customerName: args.customerName,
+                    existingReview: args.existingReview,
+                    draftPersistence: persistence,
+                    ownerUid: ownerUid,
+                    isSessionCurrent: sessionCurrent,
+                    checkPublication: () async {
+                      final providerId = args.existingReview?.providerId;
+                      if (providerId == null || providerId.isEmpty) return null;
+                      String? cursor;
+                      final visited = <String>{};
+                      do {
+                        if (!sessionCurrent()) return null;
+                        final page = await sl<ReviewRepository>()
+                            .listProviderReviews(
+                              providerId: providerId,
+                              cursor: cursor,
+                            );
+                        for (final review in page.items) {
+                          if (review.reviewId == args.reviewId &&
+                              review.providerId == providerId)
+                            return review.hasReply;
+                        }
+                        if (!page.hasMore) return null;
+                        cursor = page.nextCursor;
+                        if (cursor == null ||
+                            cursor.isEmpty ||
+                            !visited.add(cursor))
+                          return null;
+                      } while (true);
+                    },
+                  );
+              if (args.draftPersistence != null)
+                return buildScreen(args.draftPersistence!);
+              if (!sl.isRegistered<Future<EncryptedStorageService>>()) {
+                return const Scaffold(
+                  body: AppErrorState(
+                    message: 'التخزين المحمي للمسودات غير متاح.',
+                  ),
+                );
+              }
+              return ReviewDraftGate<EncryptedStorageService>(
+                future: sl<Future<EncryptedStorageService>>(),
+                builder: (storage) =>
+                    buildScreen(EncryptedReviewDraftPersistence(storage)),
+              );
+            },
           ),
         );
       },
@@ -294,7 +376,6 @@ final GoRouter appRouter = GoRouter(
         final providerId = state.pathParameters['providerId'];
         if (providerId == null || providerId.trim().isEmpty) {
           return const AuthenticatedAppRoute(
-            customerOnly: true,
             child: Scaffold(
               body: AppErrorState(message: 'بيانات مقدم الخدمة غير متاحة.'),
             ),
@@ -303,12 +384,10 @@ final GoRouter appRouter = GoRouter(
         final args = state.extra;
         if (args is ProviderDetailsRouteArgs && args.providerId == providerId) {
           return AuthenticatedAppRoute(
-            customerOnly: true,
             child: ProviderDetailsRouteScreen(args: args),
           );
         }
         return AuthenticatedAppRoute(
-          customerOnly: true,
           child: Builder(
             builder: (context) {
               final authState = context.watch<AuthCubit>().state;
@@ -337,11 +416,13 @@ final GoRouter appRouter = GoRouter(
         if (bookingId == null ||
             args is! ChatRouteArgs ||
             args.bookingId != bookingId) {
-          return const Scaffold(
-            body: AppErrorState(message: 'بيانات المحادثة غير متاحة.'),
+          return const AuthenticatedAppRoute(
+            child: Scaffold(
+              body: AppErrorState(message: 'بيانات المحادثة غير متاحة.'),
+            ),
           );
         }
-        return BookingChatScreen(args: args);
+        return AuthenticatedAppRoute(child: BookingChatScreen(args: args));
       },
     ),
   ],

@@ -107,7 +107,7 @@ enum BookingCancellationReason {
   final String labelAr;
 }
 
-/// One cursor page of bookings from `GET /bookings/me/active`.
+/// One cursor page of bookings returned by a booking list endpoint.
 class BookingPage {
   const BookingPage({
     required this.items,
@@ -156,12 +156,38 @@ class AppointmentProposal {
   });
 }
 
+String formatPiastresAsEgp(int piastres) {
+  final whole = piastres ~/ 100;
+  final fraction = (piastres.abs() % 100).toString().padLeft(2, '0');
+  return fraction == '00' ? '$whole ج.م' : '$whole.$fraction ج.م';
+}
+
+String bookingRoleLabelAr(String? role) => switch (role?.trim().toLowerCase()) {
+  'customer' => 'العميل',
+  'provider' => 'مقدم الخدمة',
+  _ => 'غير محدد',
+};
+
+String bookingSubStatusLabelAr(String? status) =>
+    switch (status?.trim().toLowerCase()) {
+      'pending' || 'proposed' => 'قيد الانتظار',
+      'accepted' => 'مقبول',
+      'rejected' => 'مرفوض',
+      'declined' => 'مرفوض',
+      'superseded' => 'مُستبدل',
+      'cancelled' || 'canceled' => 'ملغي',
+      'open' => 'مفتوح',
+      'answered' => 'تم الرد',
+      _ => status ?? '',
+    };
+
 class ClarificationEntry {
   final String id;
   final String? senderRole;
   final String? text;
   final String? responseText;
   final List<String> mediaAssetIds;
+  final List<String> responseMediaAssetIds;
   final DateTime createdAt;
   final bool isOpen;
 
@@ -172,6 +198,7 @@ class ClarificationEntry {
     this.text,
     this.responseText,
     this.mediaAssetIds = const [],
+    this.responseMediaAssetIds = const [],
     this.isOpen = false,
   });
 }
@@ -193,7 +220,12 @@ class Booking {
   final DateTime? confirmedAppointment;
   final DateTime updatedAt;
   final String? serviceAddress;
-  final bool hasProviderResponded;
+
+  /// True when a Review already exists for this Booking (contract
+  /// `hasReview`, only possible after Completed). The Customer review
+  /// entry hides when this is true; the Backend stays the authority and
+  /// a racing submit still returns 409 DUPLICATE_REVIEW.
+  final bool hasReview;
   final String? cancellationReasonCode;
   final String? cancellationDetails;
   final String? rejectionReasonCode;
@@ -219,7 +251,7 @@ class Booking {
     required this.updatedAt,
     this.confirmedAppointment,
     this.serviceAddress,
-    this.hasProviderResponded = false,
+    this.hasReview = false,
     this.cancellationReasonCode,
     this.cancellationDetails,
     this.rejectionReasonCode,
@@ -265,7 +297,7 @@ class Booking {
     DateTime? confirmedAppointment,
     DateTime? updatedAt,
     String? serviceAddress,
-    bool? hasProviderResponded,
+    bool? hasReview,
     String? cancellationReasonCode,
     String? cancellationDetails,
     String? rejectionReasonCode,
@@ -293,7 +325,7 @@ class Booking {
       confirmedAppointment: confirmedAppointment ?? this.confirmedAppointment,
       updatedAt: updatedAt ?? this.updatedAt,
       serviceAddress: serviceAddress ?? this.serviceAddress,
-      hasProviderResponded: hasProviderResponded ?? this.hasProviderResponded,
+      hasReview: hasReview ?? this.hasReview,
       cancellationReasonCode:
           cancellationReasonCode ?? this.cancellationReasonCode,
       cancellationDetails: cancellationDetails ?? this.cancellationDetails,

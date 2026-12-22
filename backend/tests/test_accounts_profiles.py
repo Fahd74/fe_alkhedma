@@ -513,6 +513,78 @@ def test_protected_account_route_requires_bearer_token():
     assert response.get_json()["error"]["code"] == "UNAUTHENTICATED"
 
 
+def test_account_patch_rejects_whitespace_name_phone_and_empty_picture_id():
+    client = build_client(FakeFirestore(documents_for()))
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={
+            "fullName": "   ",
+            "phoneNumber": "   ",
+            "profilePictureMediaAssetId": "",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 422
+    fields = response.get_json()["error"]["details"]["fieldErrors"]
+    assert "fullName" in fields
+    assert "phoneNumber" in fields
+    assert "profilePictureMediaAssetId" in fields
+
+
+def test_account_patch_stores_the_trimmed_values_it_validates():
+    db = FakeFirestore(documents_for())
+    validator = ProfilePictureValidator()
+    client = build_client(db, validator=validator)
+    response = client.patch(
+        "/api/v1/accounts/me",
+        json={
+            "fullName": "  " + "a" * 96 + "  ",
+            "phoneNumber": "  01012345678  ",
+            "profilePictureMediaAssetId": "  media-1  ",
+        },
+        headers=AUTH_HEADERS,
+    )
+
+    assert response.status_code == 200
+    stored = db.documents[("userAccounts", "customer-1")]
+    assert stored["fullName"] == "a" * 96
+    assert stored["phoneNumber"] == "01012345678"
+    assert stored["profilePictureMediaAssetId"] == "media-1"
+    assert validator.calls == [("customer-1", "media-1", "customer")]
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("fullName", "  " + "a" * 100 + "  "),
+        ("phoneNumber", "  " + "1" * 32 + "  "),
+        ("profilePictureMediaAssetId", "  " + "a" * 128 + "  "),
+    ],
+)
+def test_account_patch_rejects_wire_values_over_openapi_max_length(field, value):
+    db = FakeFirestore(documents_for())
+    before = deepcopy(db.documents)
+    validator = ProfilePictureValidator()
+    client = build_client(db, validator=validator)
+    payload = {field: value}
+    contract = json.loads(
+        (Path(__file__).resolve().parents[2] / "docs/api/openapi.json").read_text()
+    )
+    assert not Draft202012Validator(
+        contract["components"]["schemas"]["AccountPatch"]
+    ).is_valid(payload)
+
+    response = client.patch("/api/v1/accounts/me", json=payload, headers=AUTH_HEADERS)
+
+    assert response.status_code == 422
+    assert response.get_json()["error"]["details"]["fieldErrors"][field] == [
+        "invalid_length"
+    ]
+    assert db.documents == before
+    assert validator.calls == []
+
+
 def test_profile_picture_transactional_validator_rejects_false_return():
     from flask import Flask
     from alkhedma_backend import _ProfilePictureMediaValidator

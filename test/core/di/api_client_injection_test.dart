@@ -9,6 +9,7 @@ import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart'
 import 'package:fe_alkhedma/core/storage/cache_refresh_coordinator.dart';
 import 'package:fe_alkhedma/features/media/application/media_image_service.dart';
 import 'package:fe_alkhedma/features/media/data/media_repository.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_auth_lifecycle_adapter.dart';
@@ -76,20 +77,32 @@ void main() {
   test(
     'booking storage failure does not block dependency initialization',
     () async {
+      final reported = <FlutterErrorDetails>[];
+      final previousOnError = FlutterError.onError;
+      FlutterError.onError = reported.add;
+      addTearDown(() => FlutterError.onError = previousOnError);
+
+      var openCalls = 0;
       await initDependencies(
         config: const AppConfig(
           apiBaseUrl: 'http://localhost',
           environment: 'test',
         ),
         includeBookingDependencies: true,
-        openStorage: () async => throw StateError('storage unavailable'),
+        openStorage: () async {
+          openCalls++;
+          throw StateError('storage unavailable');
+        },
       );
 
+      expect(openCalls, 1);
+      expect(reported, hasLength(1));
       expect(sl.isRegistered<BookingDraftPersistence>(), isTrue);
       expect(
         sl<BookingDraftPersistence>(),
         isA<UnavailableBookingDraftPersistence>(),
       );
+      expect(sl.isRegistered<CacheRefreshCoordinator>(), isTrue);
     },
   );
 

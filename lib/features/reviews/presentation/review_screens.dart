@@ -49,6 +49,34 @@ class ProviderReplyRouteArgs {
   final String? ownerUid;
 }
 
+/// Wait for encrypted persistence before creating a form/cubit. A FutureBuilder
+/// can otherwise preserve a cubit constructed with null persistence forever.
+class ReviewDraftGate<T> extends StatelessWidget {
+  const ReviewDraftGate({
+    required this.future,
+    required this.builder,
+    super.key,
+  });
+  final Future<T> future;
+  final Widget Function(T) builder;
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<T>(
+    future: future,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState != ConnectionState.done) {
+        return const Scaffold(body: AppLoadingState());
+      }
+      if (snapshot.hasError || !snapshot.hasData) {
+        return const Scaffold(
+          body: AppErrorState(message: 'تعذر فتح التخزين المحمي للمسودات.'),
+        );
+      }
+      return builder(snapshot.data as T);
+    },
+  );
+}
+
 class CustomerReviewScreen extends StatelessWidget {
   const CustomerReviewScreen({
     required this.repository,
@@ -58,6 +86,8 @@ class CustomerReviewScreen extends StatelessWidget {
     this.existingReview,
     this.draftPersistence,
     this.ownerUid,
+    this.checkPublication,
+    this.isSessionCurrent,
     super.key,
   });
 
@@ -68,6 +98,8 @@ class CustomerReviewScreen extends StatelessWidget {
   final Review? existingReview;
   final ReviewDraftPersistence? draftPersistence;
   final String? ownerUid;
+  final ReviewPublicationCheck? checkPublication;
+  final bool Function()? isSessionCurrent;
 
   @override
   Widget build(BuildContext context) {
@@ -79,6 +111,8 @@ class CustomerReviewScreen extends StatelessWidget {
         existingReview: existingReview,
         draftPersistence: draftPersistence,
         ownerUid: ownerUid,
+        checkPublication: checkPublication,
+        isSessionCurrent: isSessionCurrent,
       )..loadDraft(),
       child: ReviewFormScreen(
         title: 'تقييم الخدمة',
@@ -97,6 +131,8 @@ class ProviderReplyScreen extends StatelessWidget {
     this.existingReview,
     this.draftPersistence,
     this.ownerUid,
+    this.checkPublication,
+    this.isSessionCurrent,
     super.key,
   });
 
@@ -106,6 +142,8 @@ class ProviderReplyScreen extends StatelessWidget {
   final Review? existingReview;
   final ReviewDraftPersistence? draftPersistence;
   final String? ownerUid;
+  final ReviewPublicationCheck? checkPublication;
+  final bool Function()? isSessionCurrent;
 
   @override
   Widget build(BuildContext context) {
@@ -116,6 +154,8 @@ class ProviderReplyScreen extends StatelessWidget {
         existingReview: existingReview,
         draftPersistence: draftPersistence,
         ownerUid: ownerUid,
+        checkPublication: checkPublication,
+        isSessionCurrent: isSessionCurrent,
       )..loadDraft(),
       child: ReviewFormScreen(
         title: 'الرد على التقييم',
@@ -195,6 +235,13 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
             );
           }
           if (state.isPublished) return _publishedContent(state);
+          if (state.alreadyPublished) return _alreadyPublishedContent(state);
+          if (state.isDraftLoading) return const AppLoadingState();
+          if (state.draftLoadFailed)
+            return AppErrorState(
+              message: state.errorMessage ?? 'تعذر تحميل المسودة.',
+              onRetry: context.read<ReviewCubit>().loadDraft,
+            );
           return _formContent(context, state);
         },
       ),
@@ -231,12 +278,14 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
           const SizedBox(height: AppSpacing.sm),
           _StarRating(
             value: state.rating,
+            readOnly: state.isSubmitting || state.requiresReconciliation,
             errorText: state.fieldErrors['rating'],
             onChanged: context.read<ReviewCubit>().selectRating,
           ),
           const SizedBox(height: AppSpacing.lg),
           AppTextField(
             controller: _commentController,
+            enabled: !state.isSubmitting && !state.requiresReconciliation,
             label: 'التعليق (اختياري)',
             hint: 'اكتبي تعليقًا عن تجربتك',
             minLines: 4,
@@ -248,6 +297,7 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
         ] else
           AppTextField(
             controller: _replyController,
+            enabled: !state.isSubmitting && !state.requiresReconciliation,
             label: 'الرد على التقييم',
             hint: 'اكتب ردك هنا',
             minLines: 4,
@@ -271,7 +321,9 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
         ],
         const SizedBox(height: AppSpacing.xl),
         AppButton(
-          label: isCustomer ? 'إرسال التقييم' : 'إرسال الرد',
+          label: state.requiresReconciliation
+              ? 'تحقق من حالة الإرسال'
+              : (isCustomer ? 'إرسال التقييم' : 'إرسال الرد'),
           isLoading: state.isSubmitting,
           onPressed: state.isSubmitting
               ? null
@@ -322,6 +374,48 @@ class _ReviewFormScreenState extends State<ReviewFormScreen> {
                   color: AppColors.textSecondary,
                 ),
               ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'عودة',
+                variant: AppButtonVariant.secondary,
+                onPressed: widget.onDismiss,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _alreadyPublishedContent(ReviewState state) {
+    final isCustomer = state.mode == ReviewMode.customer;
+    return ListView(
+      padding: const EdgeInsets.all(AppSpacing.lg),
+      children: [
+        AppCard(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                isCustomer ? 'تم التقييم' : 'تم الرد على التقييم',
+                textAlign: TextAlign.center,
+                style: AppTypography.headingSection,
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                state.errorMessage ?? 'تم إرسال هذه المراجعة أو الرد من قبل.',
+                textAlign: TextAlign.center,
+                style: AppTypography.bodySmall.copyWith(
+                  color: AppColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppButton(
+                label: 'عودة',
+                variant: AppButtonVariant.secondary,
+                onPressed: widget.onDismiss,
+              ),
             ],
           ),
         ),
@@ -349,9 +443,7 @@ class _StarRating extends StatelessWidget {
       children: [
         Semantics(
           container: true,
-          label: value == null
-              ? 'لم يتم اختيار تقييم'
-              : 'التقييم $value من 5',
+          label: value == null ? 'لم يتم اختيار تقييم' : 'التقييم $value من 5',
           child: Directionality(
             textDirection: TextDirection.ltr,
             child: Row(

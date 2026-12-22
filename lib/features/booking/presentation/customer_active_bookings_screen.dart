@@ -164,7 +164,7 @@ class _ActiveBookingCard extends StatelessWidget {
               ),
               const SizedBox(height: AppSpacing.sm),
               Text(
-                '$priceLabel: ${booking.currentPricePiastres} قرش',
+                '$priceLabel: ${formatPiastresAsEgp(booking.currentPricePiastres)}',
                 style: AppTypography.bodySmall.copyWith(
                   fontWeight: FontWeight.w600,
                 ),

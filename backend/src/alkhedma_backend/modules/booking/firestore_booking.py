@@ -27,6 +27,7 @@ from alkhedma_backend.modules.authentication.firestore_idempotency import (
     FirestoreIdempotencyStore,
     IdempotencyState,
 )
+from alkhedma_backend.reference_data import load_reference_catalogue
 
 
 USER_ACCOUNTS = "userAccounts"
@@ -36,6 +37,9 @@ PROVIDER_SERVICES = "providerServices"
 PROVIDER_COVERAGES = "providerCoverages"
 PROVIDER_SCHEDULES = "providerWorkingSchedules"
 BOOKINGS = "bookings"
+# Reviews-owned collection; a Review document ID equals its Booking ID
+# (FirestoreReviewsStore), so review existence is a keyed read, never a query.
+REVIEWS = "reviews"
 
 _DELETED_COUNTERPART_NAME = "مستخدم محذوف"
 
@@ -76,13 +80,11 @@ class FirestoreBookingRepository:
         self._idempotency = idempotency
         self._media_validator = media_validator
         self._cursor_key = idempotency.derive_key("alkhedma.booking.cursor.v1")
-        catalogue_path = Path(__file__).resolve().parents[5] / "shared" / "reference_data" / "catalogue.v1.json"
-        with catalogue_path.open("r", encoding="utf-8") as handle:
-            catalogue = json.load(handle)
+        catalogue = load_reference_catalogue()
         self._service_categories = {
-            item["id"]: item["name"] for item in catalogue["serviceCategories"]
+            item.id: item.name for item in catalogue.service_categories
         }
-        self._governorate_ids = {item["id"] for item in catalogue["governorates"]}
+        self._governorate_ids = {item.id for item in catalogue.governorates}
 
     def resolve_identity(self, firebase_uid: str) -> dict:
         mapping = self._db.collection(FIREBASE_UID_MAPPINGS).document(firebase_uid).get()
@@ -119,7 +121,7 @@ class FirestoreBookingRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise BookingConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise BookingConflict("STATE_CONFLICT")
         if not isinstance(result, dict):
             raise RuntimeError("Booking idempotency record has no response")
         if "apiResponse" not in result:
@@ -341,7 +343,9 @@ class FirestoreBookingRepository:
         booking = snapshot.to_dict() or {}
         if account_id not in booking.get("participantAccountIds", []):
             raise BookingNotFound()
-        return _booking_to_api(booking)
+        return _booking_to_api(
+            booking, has_review=self._has_review(booking_id, booking)
+        )
 
     def get_party_display_batch(self, *, account_id: str, booking_ids: list[str]) -> list[dict]:
         # Verify caller participation in every requested Booking before
@@ -730,6 +734,172 @@ class FirestoreBookingRepository:
             if not self._media_validator(tx, media_id, account_id, purpose=purpose):
                 raise BookingValidationError({"mediaAssetIds": ["ineligible_asset"]})
 
+    def edit_booking_request(
+        self,
+        *,
+        firebase_uid: str,
+        principal: dict,
+        booking_id: str,
+        key: str,
+        payload: dict,
+    ) -> dict:
+        canonical = dict(payload)
+        if "requestedAppointmentAt" in canonical:
+            canonical["requestedAppointmentAt"] = _iso(canonical["requestedAppointmentAt"])
+        now = datetime.now(timezone.utc)
+        state, response = self._idempotency.run_atomically(
+            scope="booking.edit_request",
+            principal=firebase_uid,
+            key=key,
+            payload={"bookingId": booking_id, **canonical},
+            operation=lambda tx: self._edit_request_in_transaction(
+                tx,
+                principal=principal,
+                booking_id=booking_id,
+                payload=payload,
+                now=now,
+            ),
+            now=now,
+        )
+        if state is IdempotencyState.PAYLOAD_MISMATCH:
+            raise BookingConflict("IDEMPOTENCY_KEY_REUSED")
+        if state is IdempotencyState.IN_PROGRESS:
+            raise BookingConflict("STATE_CONFLICT")
+        if not isinstance(response, dict):
+            raise RuntimeError("Booking idempotency record has no response")
+        return response
+
+    def _edit_request_in_transaction(
+        self,
+        tx,
+        *,
+        principal: dict,
+        booking_id: str,
+        payload: dict,
+        now: datetime,
+    ) -> dict:
+        account_id = principal["accountId"]
+        role = principal["role"]
+        booking_ref = self._db.collection(BOOKINGS).document(booking_id)
+        booking_snapshot = booking_ref.get(transaction=tx)
+        if not booking_snapshot.exists:
+            raise BookingNotFound()
+        booking = booking_snapshot.to_dict() or {}
+        if account_id not in booking.get("participantAccountIds", []):
+            raise BookingNotFound()
+        if role != "customer" or account_id != booking.get("customerAccountId"):
+            raise BookingForbidden()
+        if booking.get("version") != payload["expectedVersion"]:
+            raise BookingConflict("VERSION_CONFLICT")
+        # FR-BOOK-008 / BR-06: initial request fields are editable only before
+        # the provider's first response while the booking is still Pending.
+        if (
+            booking.get("status") != "Pending"
+            or booking.get("firstProviderResponseAt") is not None
+        ):
+            raise BookingConflict("STATE_CONFLICT")
+
+        provider_id = booking["providerAccountId"]
+        changes: dict = {}
+        pending_proposal_ref = None
+        pending_offer_ref = None
+        offer_update: dict | None = None
+
+        # Phase 1: every read and validation happens before the first
+        # write. Firestore transactions reject reads after writes, and a
+        # rejected edit must leave zero writes behind.
+        if "mediaAssetIds" in payload:
+            self._validate_booking_media(tx, payload["mediaAssetIds"], account_id)
+            changes["mediaAssetIds"] = list(payload["mediaAssetIds"])
+
+        if "serviceAddress" in payload:
+            address = payload["serviceAddress"]
+            if not self._valid_address(address):
+                raise BookingValidationError({"serviceAddress": ["invalid_address"]})
+            gov_id = address["governorateId"]
+            if gov_id not in self._governorate_ids:
+                raise BookingValidationError({"serviceAddress.governorateId": ["invalid_choice"]})
+            # Coverage is one document per governorate with singular
+            # providerAccountId/governorateId fields; query it exactly as
+            # Booking creation does, with the same conflict code.
+            coverage_query = (
+                self._db.collection(PROVIDER_COVERAGES)
+                .where(filter=FieldFilter("providerAccountId", "==", provider_id))
+                .where(filter=FieldFilter("governorateId", "==", gov_id))
+                .limit(1)
+            )
+            if not list(tx.get(coverage_query)):
+                raise BookingConflict("PROVIDER_DOES_NOT_COVER_GOVERNORATE")
+            changes["serviceAddress"] = dict(address)
+
+        if "requestedAppointmentAt" in payload:
+            appointment = payload["requestedAppointmentAt"]
+            schedule_snap = self._db.collection(PROVIDER_SCHEDULES).document(provider_id).get(transaction=tx)
+            schedule = schedule_snap.to_dict() or {}
+            self._validate_schedule(schedule, appointment, now)
+            pending_proposals = list(
+                booking_ref.collection("appointmentProposals")
+                .where(filter=FieldFilter("status", "==", "Pending"))
+                .limit(2)
+                .stream(transaction=tx)
+            )
+            # The editable proposal is the customer's single pending one;
+            # a provider proposal, a missing one, or duplicates mean the
+            # request is no longer in the editable initial state.
+            if (
+                len(pending_proposals) != 1
+                or (pending_proposals[0].to_dict() or {}).get("proposedByAccountId")
+                != account_id
+            ):
+                raise BookingConflict("STATE_CONFLICT")
+            pending_proposal_ref = pending_proposals[0].reference
+            changes["requestedAppointmentAt"] = appointment
+            changes["serviceAppointmentAt"] = appointment
+
+        if "initialOffer" in payload:
+            offer = payload["initialOffer"]
+            starting_price = booking.get("startingPricePiastres", 30000)
+            if offer["amountPiastres"] < starting_price:
+                raise BookingValidationError({"initialOffer.amountPiastres": ["below_starting_price"]})
+            pending_offers = list(
+                booking_ref.collection("priceOffers")
+                .where(filter=FieldFilter("status", "==", "Pending"))
+                .limit(2)
+                .stream(transaction=tx)
+            )
+            if (
+                len(pending_offers) != 1
+                or (pending_offers[0].to_dict() or {}).get("senderAccountId")
+                != account_id
+            ):
+                raise BookingConflict("STATE_CONFLICT")
+            pending_offer_ref = pending_offers[0].reference
+            offer_update = {"amountPiastres": offer["amountPiastres"]}
+            if "note" in offer:
+                offer_update["note"] = offer["note"]
+            changes["latestProposedPricePiastres"] = offer["amountPiastres"]
+
+        if "problemDescription" in payload:
+            changes["problemDescription"] = payload["problemDescription"]
+
+        # Phase 2: writes only, with the Booking root written once and
+        # its version bumped exactly once.
+        if pending_proposal_ref is not None:
+            tx.update(
+                pending_proposal_ref,
+                {
+                    "requestedAppointmentAt": changes["requestedAppointmentAt"],
+                    "appointmentAt": changes["requestedAppointmentAt"],
+                },
+            )
+        if pending_offer_ref is not None:
+            tx.update(pending_offer_ref, offer_update)
+        changes["version"] = booking["version"] + 1
+        changes["updatedAt"] = now
+        changes["latestActivityAt"] = now
+        tx.update(booking_ref, changes)
+        return _booking_to_api({**booking, **changes})
+
     def negotiate(self, *, firebase_uid: str, principal: dict, operation: str, booking_id: str,
                   record_id: str | None, key: str, payload: dict) -> dict:
         canonical = dict(payload)
@@ -963,6 +1133,32 @@ class FirestoreBookingRepository:
         )
         return self._page(query, limit=limit, cursor=cursor, context=context)
 
+    def _has_review(self, booking_id: str, booking: dict) -> bool:
+        # Only a Completed Booking can have a Review (Reviews publish
+        # enforces it), so other statuses never pay for the read.
+        if booking.get("status") != "Completed" or not _is_document_id(booking_id):
+            return False
+        return self._db.collection(REVIEWS).document(booking_id).get().exists
+
+    def _reviewed_booking_ids(self, bookings: list[dict]) -> set[str]:
+        # One batch get for the whole page (no N+1), restricted to the
+        # Completed Bookings that could actually have a Review.
+        completed_ids = [
+            booking["bookingId"]
+            for booking in bookings
+            if booking.get("status") == "Completed"
+            and _is_document_id(booking.get("bookingId"))
+        ]
+        if not completed_ids:
+            return set()
+        refs = [
+            self._db.collection(REVIEWS).document(booking_id)
+            for booking_id in completed_ids
+        ]
+        return {
+            snapshot.id for snapshot in self._db.get_all(refs) if snapshot.exists
+        }
+
     def _page(self, query, *, limit: int, cursor: str | None, context: dict) -> tuple[list[dict], dict]:
         if cursor:
             document_id = self._decode_cursor(cursor, context)
@@ -974,7 +1170,14 @@ class FirestoreBookingRepository:
         has_more = len(documents) > limit
         page = documents[:limit]
         next_cursor = self._encode_cursor(page[-1].id, context) if has_more and page else None
-        return [_booking_to_api(document.to_dict() or {}) for document in page], {
+        bookings = [document.to_dict() or {} for document in page]
+        reviewed_ids = self._reviewed_booking_ids(bookings)
+        return [
+            _booking_to_api(
+                booking, has_review=booking.get("bookingId") in reviewed_ids
+            )
+            for booking in bookings
+        ], {
             "nextCursor": next_cursor,
             "hasMore": has_more,
         }
@@ -1002,7 +1205,14 @@ class FirestoreBookingRepository:
             raise BookingValidationError({"cursor": ["invalid_cursor"]}) from None
 
 
-def _booking_to_api(booking: dict) -> dict:
+def _booking_to_api(booking: dict, *, has_review: bool = False) -> dict:
+    # has_review defaults to False for the write paths: creation and every
+    # Booking mutation either produce a non-Completed Booking or the first
+    # transition into Completed, and a Review can only exist after that
+    # transition commits. Read paths pass the real value (see _has_review /
+    # _reviewed_booking_ids). An idempotency replay returns the stored
+    # response, so its hasReview reflects the original outcome; clients
+    # reload the Booking after mutations.
     service_snapshot = booking.get("providerServiceSnapshot") or {}
     result = {
         "bookingId": booking.get("bookingId"),
@@ -1010,6 +1220,7 @@ def _booking_to_api(booking: dict) -> dict:
         "providerId": booking.get("providerAccountId"),
         "providerServiceId": booking.get("providerServiceId"),
         "status": STORAGE_TO_API_STATUS.get(booking.get("status"), booking.get("status")),
+        "hasReview": bool(has_review),
         "version": booking.get("version"),
         "problemDescription": booking.get("problemDescription"),
         "serviceAddress": booking.get("serviceAddress"),

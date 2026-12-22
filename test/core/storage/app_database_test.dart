@@ -5,6 +5,8 @@ import 'package:drift/native.dart';
 import 'package:fe_alkhedma/core/storage/storage.dart';
 import 'package:fe_alkhedma/features/chat/data/chat_draft_persistence.dart';
 import 'package:fe_alkhedma/features/chat/domain/chat_draft.dart';
+import 'package:fe_alkhedma/features/reviews/data/review_draft_persistence.dart';
+import 'package:fe_alkhedma/features/reviews/domain/review_draft.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -71,6 +73,92 @@ void main() {
       if (await supportDirectory.exists()) {
         await supportDirectory.delete(recursive: true);
       }
+    });
+
+    test('review draft attempt time and key are isolated by owner', () async {
+      final drafts = EncryptedReviewDraftPersistence(storage);
+      final time = DateTime.utc(2026, 12, 22, 10);
+      const id = 'review_reply_review-1';
+      await drafts.save(
+        ownerUid: 'uid-a',
+        targetId: 'review-1',
+        isReply: true,
+        draft: ReviewDraft(
+          draftId: id,
+          replyText: 'a',
+          idempotencyKey: 'key-a',
+          firstAttemptAt: time,
+        ),
+      );
+      await drafts.save(
+        ownerUid: 'uid-b',
+        targetId: 'review-1',
+        isReply: true,
+        draft: const ReviewDraft(
+          draftId: id,
+          replyText: 'b',
+          idempotencyKey: 'key-b',
+        ),
+      );
+      final a = await drafts.load(
+        ownerUid: 'uid-a',
+        targetId: 'review-1',
+        isReply: true,
+      );
+      final b = await drafts.load(
+        ownerUid: 'uid-b',
+        targetId: 'review-1',
+        isReply: true,
+      );
+      expect(a?.idempotencyKey, 'key-a');
+      expect(a?.firstAttemptAt, time);
+      expect(a?.replyText, 'a');
+      expect(b?.idempotencyKey, 'key-b');
+      expect(b?.firstAttemptAt, isNull);
+      expect(
+        await drafts.load(
+          ownerUid: 'uid-c',
+          targetId: 'review-1',
+          isReply: true,
+        ),
+        isNull,
+      );
+      await drafts.delete(ownerUid: 'uid-a', draftId: id);
+      expect(
+        await drafts.load(
+          ownerUid: 'uid-a',
+          targetId: 'review-1',
+          isReply: true,
+        ),
+        isNull,
+      );
+      expect(
+        (await drafts.load(
+          ownerUid: 'uid-b',
+          targetId: 'review-1',
+          isReply: true,
+        ))?.idempotencyKey,
+        'key-b',
+      );
+      // Rows written before timestamp support must not be assumed unsent.
+      await storage.upsertDraft(
+        ownerUid: 'uid-a',
+        draftId: id,
+        featureType: 'reviews',
+        operationType: 'providerReply',
+        targetId: 'review-1',
+        payload: {'replyText': 'legacy', 'idempotencyKey': 'legacy-key'},
+        createdAt: time,
+        updatedAt: time,
+      );
+      expect(
+        (await drafts.load(
+          ownerUid: 'uid-a',
+          targetId: 'review-1',
+          isReply: true,
+        ))?.firstAttemptAt,
+        DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+      );
     });
 
     test(

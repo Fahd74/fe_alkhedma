@@ -28,7 +28,13 @@ class BookingState {
   final bool requestsHasMore;
   final bool isLoadingMoreRequests;
   final List<Booking> scheduleBookings;
+  final String? scheduleNextCursor;
+  final bool scheduleHasMore;
+  final bool isLoadingMoreSchedule;
+  final bool isLoadingMoreHistory;
   final List<Booking> historyBookings;
+  final String? historyNextCursor;
+  final bool historyHasMore;
   final DateTime selectedScheduleDate;
   final BookingStatus? historyStatusFilter;
   final Booking? selectedBooking;
@@ -50,7 +56,13 @@ class BookingState {
     this.requestsHasMore = false,
     this.isLoadingMoreRequests = false,
     this.scheduleBookings = const [],
+    this.scheduleNextCursor,
+    this.scheduleHasMore = false,
+    this.isLoadingMoreSchedule = false,
+    this.isLoadingMoreHistory = false,
     this.historyBookings = const [],
+    this.historyNextCursor,
+    this.historyHasMore = false,
     this.historyStatusFilter,
     this.selectedBooking,
     this.errorMessage,
@@ -73,7 +85,15 @@ class BookingState {
     bool? requestsHasMore,
     bool? isLoadingMoreRequests,
     List<Booking>? scheduleBookings,
+    String? scheduleNextCursor,
+    bool clearScheduleNextCursor = false,
+    bool? scheduleHasMore,
+    bool? isLoadingMoreSchedule,
+    bool? isLoadingMoreHistory,
     List<Booking>? historyBookings,
+    String? historyNextCursor,
+    bool clearHistoryNextCursor = false,
+    bool? historyHasMore,
     DateTime? selectedScheduleDate,
     BookingStatus? historyStatusFilter,
     bool clearHistoryFilter = false,
@@ -104,7 +124,18 @@ class BookingState {
       isLoadingMoreRequests:
           isLoadingMoreRequests ?? this.isLoadingMoreRequests,
       scheduleBookings: scheduleBookings ?? this.scheduleBookings,
+      scheduleNextCursor: clearScheduleNextCursor
+          ? null
+          : (scheduleNextCursor ?? this.scheduleNextCursor),
+      scheduleHasMore: scheduleHasMore ?? this.scheduleHasMore,
+      isLoadingMoreSchedule:
+          isLoadingMoreSchedule ?? this.isLoadingMoreSchedule,
+      isLoadingMoreHistory: isLoadingMoreHistory ?? this.isLoadingMoreHistory,
       historyBookings: historyBookings ?? this.historyBookings,
+      historyNextCursor: clearHistoryNextCursor
+          ? null
+          : (historyNextCursor ?? this.historyNextCursor),
+      historyHasMore: historyHasMore ?? this.historyHasMore,
       selectedScheduleDate: selectedScheduleDate ?? this.selectedScheduleDate,
       historyStatusFilter: clearHistoryFilter
           ? null

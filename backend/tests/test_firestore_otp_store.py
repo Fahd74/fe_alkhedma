@@ -72,8 +72,8 @@ def test_issue_stores_digest_only_and_separates_purposes():
     db = FakeFirestore()
     store = FirestoreOtpChallengeStore(db, "test-pepper")
 
-    decision, _ = store.issue("person@example.test", OtpPurpose.EMAIL_VERIFICATION, "123456", now=NOW)
-    reset_decision, _ = store.issue(
+    decision, _, _ = store.issue("person@example.test", OtpPurpose.EMAIL_VERIFICATION, "123456", now=NOW)
+    reset_decision, _, _ = store.issue(
         "person@example.test", OtpPurpose.PASSWORD_RESET, "654321", now=NOW
     )
 
@@ -90,9 +90,11 @@ def test_issue_enforces_cooldown_and_hourly_limit_atomically():
     store = FirestoreOtpChallengeStore(db, "test-pepper")
 
     assert store.issue("p@example.test", OtpPurpose.PASSWORD_RESET, "111111", now=NOW)[0] is OtpIssueDecision.ALLOWED
-    assert store.issue(
+    resend_limit = store.issue(
         "p@example.test", OtpPurpose.PASSWORD_RESET, "222222", now=NOW + timedelta(seconds=59)
-    )[0] is OtpIssueDecision.RESEND_TOO_SOON
+    )
+    assert resend_limit[0] is OtpIssueDecision.RESEND_TOO_SOON
+    assert resend_limit[2] == 1
     for minute in (1, 2, 3, 4):
         assert store.issue(
             "p@example.test",
@@ -100,12 +102,14 @@ def test_issue_enforces_cooldown_and_hourly_limit_atomically():
             "333333",
             now=NOW + timedelta(minutes=minute),
         )[0] is OtpIssueDecision.ALLOWED
-    assert store.issue(
+    hourly_limit = store.issue(
         "p@example.test",
         OtpPurpose.PASSWORD_RESET,
         "444444",
         now=NOW + timedelta(minutes=5),
-    )[0] is OtpIssueDecision.HOURLY_LIMIT_REACHED
+    )
+    assert hourly_limit[0] is OtpIssueDecision.HOURLY_LIMIT_REACHED
+    assert hourly_limit[2] == 55 * 60
 
 
 def test_verify_counts_failed_attempts_then_consumes_once():
