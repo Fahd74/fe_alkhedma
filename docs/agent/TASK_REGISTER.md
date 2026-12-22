@@ -501,7 +501,7 @@ Provider search, category/governorate filtering, sorting, provider details and p
 
 **Acceptance criteria**
 
-Search matches `providerName` by any-word prefix (normalized) combined with `serviceCategoryId` filter and required `governorateId` filter; governorate is the only geographic filter; rating sort puts no-review providers last; price sort uses starting price; cursor is opaque. *(Clarified 20 Dec 2026 per approved decision `D-04`.)*
+Optional `name` searches the normalized provider name by prefix of any word or of the full name; optional `serviceCategoryId` and required `governorateId` filters combine with AND when supplied. Governorate is the only geographic filter; rating sort puts no-review providers last; price sort uses starting price; cursor is opaque. *(Clarified 20 Dec 2026 per approved decision `D-04`; see [BE-DISC-01 decision evidence](../evidence/discovery/BE-DISC-01-fixes-2026-12-20.md) and the [OpenAPI contract](../api/openapi.json).)*
 
 **Definition of Done**
 
