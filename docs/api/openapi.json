@@ -8815,12 +8815,6 @@
       "path": "bookings/{bookingId}",
       "query": "providerAccountId equals authenticated account and status is Accepted, On The Way, or In Progress; constrain to selected calendar view.",
       "access": "Authenticated Provider only; Security Gate evidence required."
-    },
-    {
-      "purpose": "Booking history (Backend API, not a direct Firestore client query)",
-      "path": "bookings/{bookingId}",
-      "query": "Backend query: participantAccountIds contains authenticated account and terminal status Completed, Cancelled, or Rejected; optional terminal-status filter; newest service appointment first. Ordered direct client history lists are not supported (no role-field composite index); see docs/database/SH-DB-01-query-index-mapping.md.",
-      "access": "Booking participants only via Backend; Security Gate evidence required."
     }
   ],
   "x-contract-decisions": {
