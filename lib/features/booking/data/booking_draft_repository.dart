@@ -4,10 +4,19 @@ import '../../../core/storage/encrypted_storage_service.dart';
 import '../domain/booking_request.dart';
 
 class StoredBookingDraft {
-  const StoredBookingDraft({required this.draftId, required this.draft});
+  const StoredBookingDraft({
+    required this.draftId,
+    required this.draft,
+    this.idempotencyKey,
+    this.firstAttemptAt,
+    this.retryStateKnown = true,
+  });
 
   final String draftId;
   final BookingRequestDraft draft;
+  final String? idempotencyKey;
+  final DateTime? firstAttemptAt;
+  final bool retryStateKnown;
 }
 
 abstract interface class BookingDraftPersistence {
@@ -17,6 +26,8 @@ abstract interface class BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   });
 
   Future<StoredBookingDraft?> loadLatest({
@@ -41,6 +52,8 @@ class UnavailableBookingDraftPersistence implements BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   }) => Future<void>.error(StateError(_message));
 
   @override
@@ -66,13 +79,19 @@ class EncryptedBookingDraftPersistence implements BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   }) => _storage.upsertDraft(
     ownerUid: ownerUid,
     draftId: draftId,
     featureType: 'booking',
     operationType: 'create',
     targetId: draft.providerId,
-    payload: draft.toJson(),
+    payload: {
+      ...draft.toJson(),
+      'idempotencyKey': idempotencyKey,
+      'firstAttemptAt': firstAttemptAt?.toUtc().toIso8601String(),
+    },
     createdAt: createdAt,
     updatedAt: updatedAt,
   );
@@ -90,9 +109,25 @@ class EncryptedBookingDraftPersistence implements BookingDraftPersistence {
         continue;
       }
       final payload = jsonDecode(entry.payloadJson);
-      if (payload is! Map) continue;
+      if (payload is! Map) {
+        throw const FormatException('Invalid stored booking draft');
+      }
+      final rawKey = payload['idempotencyKey'];
+      final key = rawKey is String && rawKey.isNotEmpty ? rawKey : null;
+      final rawAttempt = payload['firstAttemptAt'];
+      final attempt = rawAttempt is String
+          ? DateTime.tryParse(rawAttempt)?.toUtc()
+          : null;
+      final retryStateKnown =
+          payload.containsKey('idempotencyKey') &&
+          payload.containsKey('firstAttemptAt') &&
+          ((rawKey == null && rawAttempt == null) ||
+              (key != null && attempt != null));
       return StoredBookingDraft(
         draftId: entry.draftId,
+        idempotencyKey: key,
+        firstAttemptAt: attempt,
+        retryStateKnown: retryStateKnown,
         draft: BookingRequestDraft.fromJson(Map<String, dynamic>.from(payload)),
       );
     }

@@ -1,4 +1,4 @@
-﻿import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+import 'package:fe_alkhedma/core/network/api_exceptions.dart';
 import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/booking/application/booking_request_cubit.dart';
 import 'package:fe_alkhedma/features/booking/data/booking_draft_repository.dart';
@@ -7,7 +7,6 @@ import 'package:fe_alkhedma/features/booking/domain/booking_request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  
   test('saves a local draft without submitting a booking', () async {
     final remote = _FakeRemote();
     final drafts = _FakeDraftPersistence();
@@ -78,6 +77,82 @@ void main() {
     await cubit.close();
   });
 
+  test(
+    'persists retry key before sending and restores it after restart',
+    () async {
+      final drafts = _FakeDraftPersistence();
+      final remote = _FakeRemote()..failFirst = true;
+      final first = _createCubit(remote, drafts);
+      first.updateDraft(_validDraft());
+      expect(await first.submit(), isFalse);
+      expect(drafts.stored?.idempotencyKey, remote.idempotencyKeys.single);
+      expect(drafts.stored?.firstAttemptAt, DateTime(2026, 12, 15, 10).toUtc());
+      await first.close();
+
+      final restarted = _createCubit(remote, drafts);
+      await restarted.restoreDraft();
+      expect(remote.calls, 1);
+      restarted.updateDraft(
+        restarted.state.draft.copyWith(initialOfferEgp: '300.00'),
+      );
+      expect(await restarted.submit(), isTrue);
+      expect(remote.idempotencyKeys.last, remote.idempotencyKeys.first);
+      expect(drafts.stored, isNull);
+      await restarted.close();
+    },
+  );
+
+  for (final age in [const Duration(hours: 24), const Duration(seconds: -1)]) {
+    test('blocks unsafe retry after restart ($age)', () async {
+      final drafts = _FakeDraftPersistence();
+      final remote = _FakeRemote()..failFirst = true;
+      final first = _createCubit(remote, drafts);
+      first.updateDraft(_validDraft());
+      expect(await first.submit(), isFalse);
+      await first.close();
+
+      final restarted = _createCubit(
+        remote,
+        drafts,
+        now: () => DateTime(2026, 12, 15, 10).add(age),
+      );
+      await restarted.restoreDraft();
+      restarted.updateDraft(
+        _validDraft().copyWith(problemDescription: 'وصف آخر'),
+      );
+      expect(await restarted.submit(), isFalse);
+      expect(await restarted.saveDraft(), isFalse);
+      expect(remote.calls, 1);
+      expect(drafts.stored?.idempotencyKey, remote.idempotencyKeys.single);
+      await restarted.close();
+    });
+  }
+
+  test('does not send if durable retry metadata cannot be saved', () async {
+    final remote = _FakeRemote();
+    final drafts = _FakeDraftPersistence()..failSave = true;
+    final cubit = _createCubit(remote, drafts);
+    cubit.updateDraft(_validDraft());
+    expect(await cubit.submit(), isFalse);
+    expect(remote.calls, 0);
+    await cubit.close();
+  });
+
+  test('unknown legacy attempt metadata cannot issue a new key', () async {
+    final remote = _FakeRemote();
+    final drafts = _FakeDraftPersistence()
+      ..stored = StoredBookingDraft(
+        draftId: 'legacy',
+        draft: _validDraft(),
+        retryStateKnown: false,
+      );
+    final cubit = _createCubit(remote, drafts);
+    await cubit.restoreDraft();
+    expect(await cubit.submit(), isFalse);
+    expect(remote.calls, 0);
+    await cubit.close();
+  });
+
   test('maps server field errors to the form', () async {
     final remote = _FakeRemote()..fieldError = true;
     final cubit = _createCubit(remote, _FakeDraftPersistence());
@@ -131,8 +206,9 @@ void main() {
 
 BookingRequestCubit _createCubit(
   _FakeRemote remote,
-  _FakeDraftPersistence drafts,
-) => BookingRequestCubit(
+  _FakeDraftPersistence drafts, {
+  DateTime Function()? now,
+}) => BookingRequestCubit(
   initialDraft: const BookingRequestDraft(
     providerId: 'provider-1',
     providerServiceId: 'provider-1',
@@ -140,7 +216,7 @@ BookingRequestCubit _createCubit(
   repository: BookingRequestRepository(remote),
   draftPersistence: drafts,
   ownerUid: 'customer-1',
-  now: () => DateTime(2026, 12, 15, 10),
+  now: now ?? () => DateTime(2026, 12, 15, 10),
 );
 
 BookingRequestDraft _validDraft() => BookingRequestDraft(
@@ -188,6 +264,7 @@ class _FakeDraftPersistence implements BookingDraftPersistence {
   StoredBookingDraft? stored;
   int loadCalls = 0;
   int deleteCalls = 0;
+  bool failSave = false;
 
   @override
   Future<void> save({
@@ -196,8 +273,17 @@ class _FakeDraftPersistence implements BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   }) async {
+    if (failSave) throw StateError('storage unavailable');
     saved.add(draft);
+    stored = StoredBookingDraft(
+      draftId: draftId,
+      draft: draft,
+      idempotencyKey: idempotencyKey,
+      firstAttemptAt: firstAttemptAt,
+    );
   }
 
   @override
@@ -215,5 +301,6 @@ class _FakeDraftPersistence implements BookingDraftPersistence {
     required String draftId,
   }) async {
     deleteCalls++;
+    stored = null;
   }
 }
