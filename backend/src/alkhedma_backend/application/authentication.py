@@ -191,9 +191,6 @@ class RegistrationService:
             )
             raise RegistrationConflict()
 
-        # Firebase Auth owns the password and identity. This flag is updated only
-        # after the custom email OTP has been verified by the Backend.
-        self._identity.mark_email_verified(uid)
         try:
             account = self._accounts.create_account(
                 firebase_uid=uid,
@@ -205,6 +202,9 @@ class RegistrationService:
             )
         except AccountAlreadyExists:
             raise RegistrationConflict() from None
+        # Firebase Auth owns the password and identity. Mark email verified only
+        # after OTP verification and application account creation both succeed.
+        self._identity.mark_email_verified(uid)
         if not self._challenges.complete_action(
             email, OtpPurpose.EMAIL_VERIFICATION,
             action_id=action_id, payload_hash=payload_hash,
@@ -226,7 +226,7 @@ class OtpChallengeRepository(Protocol):
         *,
         eligible: bool = True,
         now: datetime | None = None,
-    ) -> tuple[OtpIssueDecision, str | None]: ...
+    ) -> tuple[OtpIssueDecision, str | None, int | None]: ...
 
     def invalidate_if_current(
         self, email: str, purpose: OtpPurpose, challenge_id: str
@@ -248,8 +248,11 @@ class OtpRequestResult:
 
 
 class OtpRateLimitError(Exception):
-    def __init__(self, decision: OtpIssueDecision) -> None:
+    def __init__(
+        self, decision: OtpIssueDecision, retry_after_seconds: int
+    ) -> None:
         self.decision = decision
+        self.retry_after_seconds = retry_after_seconds
         super().__init__("OTP request rate limit reached")
 
 
@@ -269,11 +272,13 @@ class AuthenticationOtpService:
         """Reserve limits, persist only a digest, then deliver outside Firestore."""
         recipient = normalize_email(email)
         code = create_otp()
-        decision, challenge_id = self._repository.issue(
+        decision, challenge_id, retry_after_seconds = self._repository.issue(
             recipient, purpose, code, eligible=eligible, now=now
         )
         if decision is not OtpIssueDecision.ALLOWED:
-            raise OtpRateLimitError(decision)
+            if retry_after_seconds is None:
+                raise RuntimeError("OTP store denied a request without retry guidance")
+            raise OtpRateLimitError(decision, retry_after_seconds)
         if not eligible:
             return OtpRequestResult(accepted=True, rate_limit=decision)
 

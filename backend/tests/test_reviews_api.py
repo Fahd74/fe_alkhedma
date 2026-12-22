@@ -205,7 +205,9 @@ def test_list_provider_reviews_validates_pagination_and_returns_contract_envelop
 
     invalid = client.get("/api/v1/providers/provider-1/reviews?limit=0", headers=headers)
     assert invalid.status_code == 422
-    assert client.get("/api/v1/providers/provider-1/reviews?cursor=", headers=headers).status_code == 422
+    invalid_cursor = client.get("/api/v1/providers/provider-1/reviews?cursor=", headers=headers)
+    assert invalid_cursor.status_code == 400
+    assert invalid_cursor.get_json()["error"]["code"] == "INVALID_REQUEST"
 
     capped = client.get("/api/v1/providers/provider-1/reviews?limit=500", headers=headers)
     assert capped.status_code == 200

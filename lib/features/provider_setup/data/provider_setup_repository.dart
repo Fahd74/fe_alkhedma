@@ -118,12 +118,24 @@ class ApiProviderSetupRepository implements ProviderSetupRepository {
         await _remote.patch('/api/v1/accounts/me', {
           'fullName': data.fullName.trim(),
         });
-        await _remote.patch('/api/v1/accounts/me/profile', {
-          'bio': data.bio.trim().isEmpty ? null : data.bio.trim(),
-          'yearsOfExperience': data.yearsOfExperience.trim().isEmpty
-              ? null
-              : data.yearsValue,
-        });
+        try {
+          await _remote.patch('/api/v1/accounts/me/profile', {
+            'bio': data.bio.trim().isEmpty ? null : data.bio.trim(),
+            'yearsOfExperience': data.yearsOfExperience.trim().isEmpty
+                ? null
+                : data.yearsValue,
+          });
+        } on ApiException catch (error) {
+          throw ApiException(
+            message:
+                'تم حفظ الاسم، لكن تعذر تأكيد حفظ بقية بيانات الملف. راجع النبذة وسنوات الخبرة قبل إعادة المحاولة.',
+            statusCode: error.statusCode,
+            code: error.code,
+            fieldErrors: error.fieldErrors,
+            isTimeout: error.isTimeout,
+            isNetworkError: error.isNetworkError,
+          );
+        }
       case ProviderSetupSection.service:
         await _remote.put('/api/v1/provider-services/me', {
           'serviceCategoryId': data.serviceCategoryId,

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import secrets
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -123,6 +124,33 @@ def can_issue_otp(
     if len(recent) >= OTP_MAX_SENDS_PER_HOUR:
         return OtpIssueDecision.HOURLY_LIMIT_REACHED
     return OtpIssueDecision.ALLOWED
+
+
+def otp_retry_after_seconds(
+    issued_at: list[datetime],
+    decision: OtpIssueDecision,
+    *,
+    now: datetime | None = None,
+) -> int | None:
+    """Return the remaining wait for a denied OTP send, rounded up to seconds."""
+    current_time = _utc(now)
+    normalized = [_utc(item) for item in issued_at]
+    if decision is OtpIssueDecision.RESEND_TOO_SOON:
+        if not normalized:
+            return None
+        deadline = max(normalized) + OTP_RESEND_DELAY
+    elif decision is OtpIssueDecision.HOURLY_LIMIT_REACHED:
+        recent = [
+            item
+            for item in normalized
+            if current_time - timedelta(hours=1) < item <= current_time
+        ]
+        if len(recent) < OTP_MAX_SENDS_PER_HOUR:
+            return None
+        deadline = min(recent) + timedelta(hours=1)
+    else:
+        return None
+    return max(1, math.ceil((deadline - current_time).total_seconds()))
 
 
 def normalize_email(email: str) -> str:
