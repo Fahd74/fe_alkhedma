@@ -16,10 +16,10 @@
 
 ## 2. Who reviews
 
-- The human reviewers are **Fahd** (Team Leader, GitHub `Fahd74`) and **Ramez** (GitHub `RamezKhaled77`).
+- The human reviewers are **Fahd** (Team Leader, GitHub `Fahd74`), **Ramez** (GitHub `RamezKhaled77`) and **Amir** (GitHub `unseenameer`), with exactly the same review and PR permissions for Ramez and Amir.
 - Either one reviewing and accepting a PR is final. Both reviews are **not** required, and no other team-member approval is required.
-- Ramez's review authority covers accepting or requesting changes on the implementation. Ramez has **no authority to change SRS, scope or architecture decisions**; any finding that requires such a change is escalated to Fahd, whose decision is required.
-- A PR authored by Fahd requires no reviewer. A PR authored by Ramez is reviewed by Fahd. A PR authored by any other team member is reviewed by Fahd or Ramez, whichever reviews it first.
+- Ramez's and Amir's review authority covers accepting or requesting changes on the implementation. Neither has **authority to change SRS, scope or architecture decisions**; any finding that requires such a change is escalated to Fahd, whose decision is required.
+- A PR authored by Fahd, Ramez or Amir requires no reviewer; each may approve and merge their own PRs, including PRs they fixed, without the other's review. Recorded agent-executable test results remain mandatory before self-merge. A PR authored by any other team member is reviewed by Fahd, Ramez or Amir, whichever reviews it first.
 - The Agent must never approve or merge a PR, close a task PR, or enable auto-merge. The Agent prepares the review; the acceptance and merge decision belongs to the human reviewer.
 
 ## 3. Agent PR review

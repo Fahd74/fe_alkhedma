@@ -181,19 +181,19 @@ def test_list_messages_returns_paginated_envelope_and_bounded_options():
 
 
 @pytest.mark.parametrize(
-    ("query", "reason"),
+    ("query", "expected_status", "reason"),
     [
-        ("?limit=0", "minimum_1"),
-        ("?limit=abc", "invalid_integer"),
-        ("?cursor=", "invalid_cursor"),
+        ("?limit=0", 422, "minimum_1"),
+        ("?limit=abc", 422, "invalid_integer"),
+        ("?cursor=", 400, "invalid_cursor"),
     ],
 )
-def test_list_messages_rejects_invalid_pagination_options(query, reason):
+def test_list_messages_rejects_invalid_pagination_options(query, expected_status, reason):
     response = build_client(ChatService()).get(
         f"/api/v1/bookings/booking-1/chat/messages{query}", headers=auth()
     )
 
-    assert response.status_code == 422
+    assert response.status_code == expected_status
     assert response.get_json()["error"]["details"]["fieldErrors"] == {
         "limit" if "limit" in query else "cursor": [reason]
     }
@@ -218,7 +218,7 @@ def test_invalid_booking_id_is_rejected_before_the_service_is_called():
         (ChatForbidden(), 403, "FORBIDDEN"),
         (ChatConflict("STATE_CONFLICT"), 409, "STATE_CONFLICT"),
         (ChatConflict("IDEMPOTENCY_KEY_REUSED"), 409, "IDEMPOTENCY_KEY_REUSED"),
-        (ChatValidationError({"cursor": ["invalid_cursor"]}), 422, "VALIDATION_ERROR"),
+        (ChatValidationError({"cursor": ["invalid_cursor"]}), 400, "INVALID_REQUEST"),
         (RuntimeError("boom"), 503, "SERVICE_UNAVAILABLE"),
     ],
 )

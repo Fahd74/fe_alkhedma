@@ -12,7 +12,7 @@
 
 - One exact WBS ID and exactly one named human Owner per task. No shared ownership or buddy assignment.
 - The human Owner remains accountable for requirements, implementation, applicable Agent-executable tests, fixes, evidence and final handoff. Codex/AI Agents assist but do not own tasks; Owner handoff/PR submission is not a peer-review gate.
-- Fahd or Ramez (`RamezKhaled77`) is the required PR reviewer for PRs authored by other team members (either one final); Fahd-authored PRs require no reviewer and Ramez-authored PRs are reviewed by Fahd. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
+- Fahd (`Fahd74`), Ramez (`RamezKhaled77`) or Amir (`unseenameer`) is the required PR reviewer for PRs authored by other team members (any one final); Fahd-, Ramez- and Amir-authored PRs require no reviewer. No other team-member approval is required. `TEST-E2E-01` is assigned to Fahd in this baseline.
 - Task dependencies and start gates must be verified using actual deliverables and evidence. A due date passing, a status label, or an informal statement is not proof of completion.
 - Do not change WBS IDs, Owner allocations, dependencies, deliverables, acceptance criteria, or scope without an approved project change.
 - Status values below are copied from the dated planning snapshot. Update this register when task status changes and record evidence; do not infer live progress.
@@ -59,7 +59,7 @@
 | `FL-OFF-02` | Offline Capability | Cache TTL, refresh triggers and stale-draft conflict flow | Omnia | L | 2026-12-17 | FL-OFF-01, SH-API-02, BE-BOOK-01, BE-BOOK-02 | Not Started | 5 |
 | `INT-AUTH-01` | Integration | Authentication and account journey integration | Ramez | M | 2026-12-16 | BE-AUTH-01, BE-ACCOUNT-01, FL-AUTH-01, SH-SEC-01 | Not Started | 3 |
 | `INT-PROV-01` | Integration | Provider setup and listing integration | Amir | M | 2026-12-19 | BE-PROV-01, FL-PROV-01, BE-MEDIA-01, FL-MEDIA-01 | Not Started | 3 |
-| `INT-DISC-01` | Integration | Discovery API and Flutter integration | Monir | S | 2026-12-18 | BE-DISC-01, FL-DISC-01 | Not Started | 2 |
+| `INT-DISC-01` | Integration | Discovery API and Flutter integration | Monir | S | 2026-12-18 | BE-DISC-01, FL-DISC-01 | Implemented — Not Verified | 2 |
 | `INT-BOOK-01` | Integration | Booking, negotiation and clarification integration | Fares | L | 2026-12-18 | BE-BOOK-01, BE-BOOK-02, BE-BOOK-03, FL-BOOK-01, FL-BOOK-02 | Not Started | 5 |
 | `INT-CHAT-01` | Integration | Chat and notification integration | Ramez | M | 2026-12-18 | BE-CHAT-01, BE-NOTIF-01, FL-CHAT-01, FL-NOTIF-01, SH-SEC-01 | Not Started | 3 |
 | `INT-MEDIA-01` | Integration | Booking and Clarification media integration | Alaa | M | 2026-12-19 | BE-MEDIA-01, FL-MEDIA-01, POC-MEDIA-01 | Not Started | 3 |
@@ -1051,6 +1051,8 @@ High: Codex can run API/UI integration tests; image upload needs live Storage te
 
 ### `INT-DISC-01` — Discovery API and Flutter integration
 
+**Current status (20 Dec 2026):** `Implemented — Not Verified` — guarded representative seed (dry-run default, non-production guard, cleanup), Flask-route integration tests over seeded data (AND filters incl. any-word Arabic name, rating sort with unreviewed last, price sort, 3-page cursor pagination without duplicates, details journey), and INT gap fixes (fresh-cache restart pagination recovery, stuck `isLoadingMore`, manual governorate overwrite, Android INTERNET/cleartext-debug) are implemented (on Monir's behalf with Team Leader approval; local LAN backend first, Amir redeploy later). Agent-executed evidence: backend 398 passed/47 skipped, Flutter 256 passed, analyze 0 errors/0 warnings. Live Firestore/device journey and PythonAnywhere redeploy remain Not Verified. Evidence: [INT-DISC-01, 20 Dec 2026](../evidence/discovery/INT-DISC-01-2026-12-20.md).
+
 **Workstream:** Integration  
 **Human Owner:** Monir  
 **Size / Complexity:** S / 2 points  
@@ -1383,7 +1385,7 @@ When deployment is authorized and available to the Agent, the Release Candidate 
 
 **Definition of Done**
 
-Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Fahd-or-Ramez PR review (either one final) applies only when another member authored the PR.
+Applicable Agent-executable checks have actual recorded results; no secrets are committed; deployment and health evidence are captured when the Agent can perform the authorized deployment; rollback notes are prepared. No separate cross-module/security reviewer is requested; the Fahd-or-Ramez-or-Amir PR review (any one final) applies only when another member authored the PR.
 
 **Codex support**
 
@@ -1405,7 +1407,7 @@ Final defect register, readiness checklist, known limitations and Go/No-Go decis
 
 **Acceptance criteria**
 
-The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Fahd-or-Ramez review (either one final) of a non-Fahd-authored PR. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
+The Agent prepares a defect/readiness report from available evidence; all known exceptions and unverified checks are explicit; scope still matches SRS v2.1 and no billing is enabled. Do not require a separate human review/sign-off beyond the Fahd-or-Ramez-or-Amir review (any one final) of a PR authored by another team member. Any release Go/No-Go is a separate release decision, not a task/PR acceptance gate.
 
 **Definition of Done**
 
@@ -1462,12 +1464,12 @@ These shared milestones are planning targets, not evidence of completion. The de
 - The current canonical product behavior remains the SRS v2.1; MVP inclusion/exclusion remains the MVP Scope Baseline v1.1; technical ownership and design remain System Architecture v1.0.1.
 - A task-record change requires an approved decision/change record before this register is updated. Reconcile affected dependencies, milestone/gate references, `START_HERE.md`, `DOCUMENT_AUTHORITY.md`, `EXECUTION_WORKFLOW.md`, `QUALITY_GATES.md`, and any module-context WBS maps as necessary. The approved 14 Dec 2026 decision distributing SH-DB-01 catalogue completion across five Backend capability Owners is recorded and linked in [OPEN_DECISIONS.md](OPEN_DECISIONS.md#tech-02--firestore-field-catalogue-final-composite-indexes-and-query-verification).
 
-- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Fahd-or-Ramez PR review (either one final) is the only required peer review for non-Fahd-authored PRs. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
+- A task's Agent handoff is complete when the Agent-executable requirements, self-review, tests/checks, recorded results, and handoff report are complete and the Owner submits the final PR. No non-Agent-executable check or other team-member approval blocks this handoff. The Fahd-or-Ramez-or-Amir PR review (any one final) is the only required peer review for PR authored by another team members. Checks unavailable to the Agent are recorded transparently and are not Agent-handoff blockers. This file does not certify implementation or tests.
 
 ## Agent Workflow Governance Decisions — 14 and 17 December 2026
 
 The approved team-wide interpretation for Agent execution, human review, task handoff, and quality evidence is recorded canonically in [GOVERNANCE.md](GOVERNANCE.md) (14 December 2026 decision, with its reviewer rules superseded by the 17 December 2026 decision). It is not copied here, so the copies cannot drift. In summary:
 
-- The human PR reviewers are Fahd (Team Leader, `Fahd74`) or Ramez (`RamezKhaled77`); either one reviewing and accepting a PR authored by another team member is final, and no other team-member approval is required. A Fahd-authored PR requires no reviewer; a Ramez-authored PR is reviewed by Fahd. Ramez cannot change SRS, scope or architecture decisions. Procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
+- The human PR reviewers are Fahd (Team Leader, `Fahd74`), Ramez (`RamezKhaled77`) or Amir (`unseenameer`); any one reviewing and accepting a PR authored by another team member is final, and no other team-member approval is required. A Fahd-, Ramez- or Amir-authored PR requires no reviewer. Ramez and Amir cannot change SRS, scope or architecture decisions. Procedure: [PR_REVIEW_WORKFLOW.md](PR_REVIEW_WORKFLOW.md).
 - A task may have multiple PRs only because its dependencies are incomplete; if all dependencies are fully complete, the task is finished entirely and submitted as one PR. Procedure: [TASK_REVIEW_WORKFLOW.md](TASK_REVIEW_WORKFLOW.md).
 - Section 2 of the 14 December decision (Agent-executable verification only) remains in force: run the checks the Agent can execute, record unavailable checks honestly as Not Run/Blocked/Skipped, and never claim an unrun check passed.

@@ -164,8 +164,8 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
           }
 
           final priceLabel = booking.isPriceAgreed
-              ? 'السعر المتفق عليه: ${booking.currentPricePiastres} قرش'
-              : 'السعر المقترح الحالي: ${booking.currentPricePiastres} قرش';
+              ? 'السعر المتفق عليه: ${formatPiastresAsEgp(booking.currentPricePiastres)}'
+              : 'السعر المقترح الحالي: ${formatPiastresAsEgp(booking.currentPricePiastres)}';
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpacing.md),
@@ -280,14 +280,14 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      '${offer.amountPiastres} قرش',
+                                      formatPiastresAsEgp(offer.amountPiastres),
                                       style: AppTypography.bodySmallStrong,
                                     ),
                                     const SizedBox(height: AppSpacing.xs),
                                     Text(
                                       offer.note == null || offer.note!.isEmpty
-                                          ? 'المرسل: ${offer.senderRole}'
-                                          : 'المرسل: ${offer.senderRole} — ${offer.note}',
+                                          ? 'المرسل: ${bookingRoleLabelAr(offer.senderRole)} (${bookingSubStatusLabelAr(offer.status)})'
+                                          : 'المرسل: ${bookingRoleLabelAr(offer.senderRole)} (${bookingSubStatusLabelAr(offer.status)}) — ${offer.note}',
                                       style: AppTypography.bodySmall.copyWith(
                                         color: AppColors.textSecondary,
                                       ),
@@ -467,7 +467,7 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
             for (final proposal in booking.appointmentProposals) ...[
               const SizedBox(height: AppSpacing.xs),
               Text(
-                'اقتراح ${proposal.proposedByRole == 'provider' ? 'المزود' : 'العميل'}: ${proposal.proposedAt.toLocal()} — ${proposal.status}',
+                'اقتراح ${bookingRoleLabelAr(proposal.proposedByRole)}: ${proposal.proposedAt.toLocal()} — ${bookingSubStatusLabelAr(proposal.status)}',
                 style: AppTypography.bodySmall,
               ),
               if ((booking.status == BookingStatus.pending ||
@@ -600,10 +600,22 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               const SizedBox(height: AppSpacing.xs),
               if (clarification.text?.isNotEmpty == true)
                 Text(clarification.text!, style: AppTypography.bodySmall),
+              if (clarification.mediaAssetIds.isNotEmpty &&
+                  _resolvedMediaRepository != null)
+                _ClarificationRemoteImages(
+                  mediaIds: clarification.mediaAssetIds,
+                  repository: _resolvedMediaRepository!,
+                ),
               if (clarification.responseText?.isNotEmpty == true)
                 Text(
                   'الرد: ${clarification.responseText}',
                   style: AppTypography.bodySmall,
+                ),
+              if (clarification.responseMediaAssetIds.isNotEmpty &&
+                  _resolvedMediaRepository != null)
+                _ClarificationRemoteImages(
+                  mediaIds: clarification.responseMediaAssetIds,
+                  repository: _resolvedMediaRepository!,
                 ),
               Text(
                 clarification.isOpen ? 'بانتظار الرد' : 'تم الرد',
@@ -732,6 +744,12 @@ class _BookingDetailsScreenState extends State<BookingDetailsScreen> {
               const SizedBox(height: AppSpacing.xs),
               Text(clarification.text!),
             ],
+            if (clarification.mediaAssetIds.isNotEmpty &&
+                _resolvedMediaRepository != null)
+              _ClarificationRemoteImages(
+                mediaIds: clarification.mediaAssetIds,
+                repository: _resolvedMediaRepository!,
+              ),
             const SizedBox(height: AppSpacing.sm),
             TextField(
               controller: _clarificationResponseController,
@@ -1057,6 +1075,105 @@ class _AlertBanner extends StatelessWidget {
           color: AppColors.textPrimary,
           fontWeight: FontWeight.w600,
         ),
+      ),
+    );
+  }
+}
+
+class _ClarificationRemoteImages extends StatefulWidget {
+  const _ClarificationRemoteImages({
+    required this.mediaIds,
+    required this.repository,
+  });
+
+  final List<String> mediaIds;
+  final MediaRepository repository;
+
+  @override
+  State<_ClarificationRemoteImages> createState() =>
+      _ClarificationRemoteImagesState();
+}
+
+class _ClarificationRemoteImagesState
+    extends State<_ClarificationRemoteImages> {
+  final Map<String, Future<MediaDownload>> _downloads = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _ensureDownloads();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ClarificationRemoteImages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _ensureDownloads();
+  }
+
+  void _ensureDownloads() {
+    for (final id in widget.mediaIds) {
+      _downloads.putIfAbsent(id, () => widget.repository.getDownloadUrl(id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xs),
+      child: Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xs,
+        children: [
+          for (final id in widget.mediaIds)
+            FutureBuilder<MediaDownload>(
+              future: _downloads[id],
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const SizedBox(
+                    width: 72,
+                    height: 72,
+                    child: Center(child: CircularProgressIndicator()),
+                  );
+                }
+                if (snapshot.hasError || !snapshot.hasData) {
+                  return Container(
+                    width: 72,
+                    height: 72,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: AppColors.tintNeutral,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: const Text(
+                      'تعذر عرض الصورة',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 10),
+                    ),
+                  );
+                }
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.network(
+                    snapshot.data!.downloadUrl.toString(),
+                    width: 72,
+                    height: 72,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) => Container(
+                      width: 72,
+                      height: 72,
+                      alignment: Alignment.center,
+                      color: AppColors.tintNeutral,
+                      child: const Text(
+                        'تعذر التحميل',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 10),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+        ],
       ),
     );
   }

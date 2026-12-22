@@ -178,7 +178,7 @@ class _ProviderRequestCard extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'العرض الأولي: ${booking.initialOfferPiastres} قرش',
+                    'العرض الأولي: ${formatPiastresAsEgp(booking.initialOfferPiastres)}',
                     style: AppTypography.bodySmall.copyWith(
                       fontWeight: FontWeight.w600,
                       color: AppColors.brandPrimary,

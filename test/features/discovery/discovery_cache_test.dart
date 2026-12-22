@@ -314,6 +314,42 @@ void main() {
     },
   );
 
+  test(
+    'fresh full cached page after restart recovers pagination online',
+    () async {
+      final now = DateTime.utc(2026, 12, 20, 6);
+      final remote = FakeDiscoveryRepository(
+        searchPages: [
+          DiscoverySearchPage(
+            items: [testCard()],
+            nextCursor: 'cursor-2',
+            hasMore: true,
+          ),
+          DiscoverySearchPage(
+            items: [testCard()],
+            nextCursor: 'cursor-2',
+            hasMore: true,
+          ),
+        ],
+      );
+      final first = await buildRepository(
+        remote,
+        now: now,
+      ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+      expect(first.hasMore, isTrue);
+
+      // New repository instance = app restart: session paging metadata is
+      // gone but the cached page is still fresh within the TTL.
+      final restarted = await buildRepository(
+        remote,
+        now: now.add(const Duration(minutes: 5)),
+      ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+      expect(restarted.hasMore, isTrue);
+      expect(restarted.nextCursor, 'cursor-2');
+      expect(remote.searchCalls, hasLength(2));
+    },
+  );
+
   test('empty reviews list is cached and reused within TTL', () async {
     final now = DateTime.utc(2026, 12, 20, 6);
     final remote = FakeDiscoveryRepository(
@@ -336,5 +372,196 @@ void main() {
     expect(second.items, isEmpty);
     expect(second.isStale, isFalse);
     expect(secondRemote.reviewsCallCount, 0);
+  });
+  test('recovered pagination is not refetched on repeated search', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      searchPages: [
+        DiscoverySearchPage(
+          items: [testCard()],
+          nextCursor: 'cursor-2',
+          hasMore: true,
+        ),
+        DiscoverySearchPage(
+          items: [testCard()],
+          nextCursor: 'cursor-2',
+          hasMore: true,
+        ),
+      ],
+    );
+    await buildRepository(
+      remote,
+      now: now,
+    ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+
+    // Restart: first search recovers the cursor online exactly once;
+    // repeating it within the TTL must serve cache + recovered paging.
+    final restarted = buildRepository(
+      remote,
+      now: now.add(const Duration(minutes: 5)),
+    );
+    final recovered = await restarted.searchProviders(
+      governorateId: 'gov-cairo',
+      limit: 1,
+    );
+    expect(recovered.nextCursor, 'cursor-2');
+    expect(remote.searchCalls, hasLength(2));
+
+    final repeated = await restarted.searchProviders(
+      governorateId: 'gov-cairo',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isTrue);
+    expect(repeated.nextCursor, 'cursor-2');
+    expect(remote.searchCalls, hasLength(2));
+  });
+
+  test('full last page from network is not fetched twice', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    final page = await buildRepository(
+      remote,
+      now: now,
+    ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+    expect(page.hasMore, isFalse);
+    expect(page.nextCursor, isNull);
+    expect(remote.searchCalls, hasLength(1));
+  });
+
+  test('full last cached page recovers once, then serves cache', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    await buildRepository(
+      remote,
+      now: now,
+    ).searchProviders(governorateId: 'gov-cairo', limit: 1);
+
+    final restarted = buildRepository(
+      remote,
+      now: now.add(const Duration(minutes: 5)),
+    );
+    final recovered = await restarted.searchProviders(
+      governorateId: 'gov-cairo',
+      limit: 1,
+    );
+    expect(recovered.hasMore, isFalse);
+    expect(remote.searchCalls, hasLength(2));
+
+    final repeated = await restarted.searchProviders(
+      governorateId: 'gov-cairo',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isFalse);
+    expect(remote.searchCalls, hasLength(2));
+  });
+
+  test('reviews recovery is not refetched on repeated list', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(
+          items: [testReview()],
+          nextCursor: 'reviews-2',
+          hasMore: true,
+        ),
+        DiscoveryReviewsPage(
+          items: [testReview()],
+          nextCursor: 'reviews-2',
+          hasMore: true,
+        ),
+      ],
+    );
+    await buildRepository(
+      remote,
+      now: now,
+    ).listProviderReviews(providerId: 'provider-1', limit: 1);
+
+    final restarted = buildRepository(
+      remote,
+      now: now.add(const Duration(minutes: 5)),
+    );
+    final recovered = await restarted.listProviderReviews(
+      providerId: 'provider-1',
+      limit: 1,
+    );
+    expect(recovered.nextCursor, 'reviews-2');
+    expect(remote.reviewsCallCount, 2);
+
+    final repeated = await restarted.listProviderReviews(
+      providerId: 'provider-1',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isTrue);
+    expect(repeated.nextCursor, 'reviews-2');
+    expect(remote.reviewsCallCount, 2);
+  });
+
+  test('full last reviews page from network fetched once', () async {
+    final now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+      ],
+    );
+    final page = await buildRepository(
+      remote,
+      now: now,
+    ).listProviderReviews(providerId: 'provider-1', limit: 1);
+    expect(page.hasMore, isFalse);
+    expect(remote.reviewsCallCount, 1);
+  });
+  test('same-session full last page repeat serves cache', () async {
+    var now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      searchPages: [
+        DiscoverySearchPage(items: [testCard()], hasMore: false),
+      ],
+    );
+    final repo = CachedDiscoveryRepository(
+      remote: remote,
+      coordinator: CacheRefreshCoordinator(storage: storage, clock: () => now),
+      store: EncryptedDiscoveryCacheStore(Future.value(storage)),
+      ownerUid: 'owner-a',
+    );
+    await repo.searchProviders(governorateId: 'gov-cairo', limit: 1);
+    now = now.add(const Duration(minutes: 5));
+    final repeated = await repo.searchProviders(
+      governorateId: 'gov-cairo',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isFalse);
+    expect(remote.searchCalls, hasLength(1));
+  });
+
+  test('same-session full last reviews page repeat serves cache', () async {
+    var now = DateTime.utc(2026, 12, 20, 6);
+    final remote = FakeDiscoveryRepository(
+      reviewsPages: [
+        DiscoveryReviewsPage(items: [testReview()], hasMore: false),
+      ],
+    );
+    final repo = CachedDiscoveryRepository(
+      remote: remote,
+      coordinator: CacheRefreshCoordinator(storage: storage, clock: () => now),
+      store: EncryptedDiscoveryCacheStore(Future.value(storage)),
+      ownerUid: 'owner-a',
+    );
+    await repo.listProviderReviews(providerId: 'provider-1', limit: 1);
+    now = now.add(const Duration(minutes: 5));
+    final repeated = await repo.listProviderReviews(
+      providerId: 'provider-1',
+      limit: 1,
+    );
+    expect(repeated.hasMore, isFalse);
+    expect(remote.reviewsCallCount, 1);
   });
 }
