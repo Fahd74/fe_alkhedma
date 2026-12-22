@@ -90,6 +90,43 @@ void main() {
     );
     await cubit.close();
   });
+
+  test('rotates idempotency key when draft is edited after failure', () async {
+    final remote = _FakeRemote()..failFirst = true;
+    final cubit = _createCubit(remote, _FakeDraftPersistence());
+    cubit.updateDraft(_validDraft());
+
+    expect(await cubit.submit(), isFalse);
+    cubit.updateDraft(_validDraft().copyWith(problemDescription: 'وصف معدل'));
+    expect(await cubit.submit(), isTrue);
+
+    expect(remote.idempotencyKeys, hasLength(2));
+    expect(remote.idempotencyKeys.first, isNot(remote.idempotencyKeys.last));
+    await cubit.close();
+  });
+
+  test('joins multiple field errors with Arabic comma and uses valid Arabic fallback', () async {
+    final remote = _FakeRemote()
+      ..customError = const ApiException(
+        message: 'تحقق',
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        fieldErrors: {
+          'problemDescription': ['مطلوب', 'قصير'],
+        },
+      );
+    final cubit = _createCubit(remote, _FakeDraftPersistence());
+    cubit.updateDraft(_validDraft());
+
+    expect(await cubit.submit(), isFalse);
+    expect(cubit.state.validationErrors['problemDescription'], 'مطلوب، قصير');
+
+    remote.customError = StateError('unexpected');
+    expect(await cubit.submit(), isFalse);
+    expect(cubit.state.errorMessage, isNot(contains('?')));
+    expect(cubit.state.errorMessage, 'تعذر تنفيذ الطلب الآن. حاول مرة أخرى.');
+    await cubit.close();
+  });
 }
 
 BookingRequestCubit _createCubit(
@@ -117,6 +154,7 @@ BookingRequestDraft _validDraft() => BookingRequestDraft(
 class _FakeRemote implements BookingRequestRemoteDataSource {
   bool failFirst = false;
   bool fieldError = false;
+  Object? customError;
   int calls = 0;
   final idempotencyKeys = <String>[];
 
@@ -127,6 +165,9 @@ class _FakeRemote implements BookingRequestRemoteDataSource {
   }) async {
     calls++;
     idempotencyKeys.add(options.idempotencyKey!);
+    if (customError != null) {
+      throw customError!;
+    }
     if (fieldError) {
       throw const ApiException(
         message: 'البيانات المدخلة غير صحيحة',
