@@ -42,20 +42,22 @@ class AccountProfileService:
         if not fields:
             errors["body"] = ["min_properties"]
         if "fullName" in fields and (
-            not isinstance(fields["fullName"], str) or not 1 <= len(fields["fullName"].strip()) <= 100
+            not isinstance(fields["fullName"], str)
+            or len(fields["fullName"]) > 100
+            or not fields["fullName"].strip()
         ):
             errors["fullName"] = ["invalid_length"]
         if "phoneNumber" in fields:
             value = fields["phoneNumber"]
-            if value is not None and (not isinstance(value, str) or not 1 <= len(value.strip()) <= 32):
+            if value is not None and (not isinstance(value, str) or len(value) > 32 or not value.strip()):
                 errors["phoneNumber"] = ["invalid_length"]
         if "profilePictureMediaAssetId" in fields:
             value = fields["profilePictureMediaAssetId"]
-            if value is not None and (not isinstance(value, str) or not 1 <= len(value.strip()) <= 128):
+            if value is not None and (not isinstance(value, str) or len(value) > 128 or not value.strip()):
                 errors["profilePictureMediaAssetId"] = ["invalid_length"]
         if errors:
             raise ProfileValidationError(errors)
-        # Store the same values whose lengths were validated.
+        # Normalize only after validating wire length bounds and non-blank values.
         fields = {
             key: value.strip() if isinstance(value, str) else value
             for key, value in fields.items()
