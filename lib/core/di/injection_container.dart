@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:get_it/get_it.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -64,9 +65,8 @@ Future<void> initDependencies({
     sl.registerLazySingleton<Connectivity>(Connectivity.new);
   }
   if (!sl.isRegistered<Future<EncryptedStorageService>>()) {
-    sl.registerLazySingleton<Future<EncryptedStorageService>>(
-      EncryptedStorageService.open,
-    );
+    final storageOpener = openStorage ?? EncryptedStorageService.open;
+    sl.registerLazySingleton<Future<EncryptedStorageService>>(storageOpener);
   }
   if (!sl.isRegistered<CacheRefreshCoordinator>()) {
     sl.registerLazySingleton<CacheRefreshCoordinator>(
@@ -118,10 +118,18 @@ Future<void> initDependencies({
     if (!sl.isRegistered<EncryptedStorageService>()) {
       try {
         sl.registerSingleton<EncryptedStorageService>(
-          await (openStorage ?? EncryptedStorageService.open)(),
+          await sl<Future<EncryptedStorageService>>(),
         );
-      } catch (_) {
-        // Keep startup alive, but do not silently downgrade to plaintext.
+      } catch (error, stackTrace) {
+        // Keep startup alive without downgrading to plaintext, while recording
+        // a safe diagnostic for encrypted storage initialization failure.
+        FlutterError.reportError(
+          FlutterErrorDetails(
+            exception: error,
+            stack: stackTrace,
+            library: 'encrypted storage init',
+          ),
+        );
       }
     }
     if (!sl.isRegistered<BookingRequestRepository>()) {

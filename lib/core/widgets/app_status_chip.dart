@@ -15,7 +15,6 @@ enum AppStatus {
   completed,
   rejected,
   cancelled,
-  expired,
 }
 
 class AppStatusChip extends StatelessWidget {
@@ -31,7 +30,6 @@ class AppStatusChip extends StatelessWidget {
     AppStatus.completed => 'مكتمل',
     AppStatus.rejected => 'مرفوض',
     AppStatus.cancelled => 'ملغي',
-    AppStatus.expired => 'منتهي',
   };
 
   Color get _tint => switch (status) {
@@ -42,7 +40,6 @@ class AppStatusChip extends StatelessWidget {
     AppStatus.completed => AppColors.tintSuccess,
     AppStatus.rejected => AppColors.tintDanger,
     AppStatus.cancelled => AppColors.tintNeutral,
-    AppStatus.expired => AppColors.tintNeutral,
   };
 
   String get _dotAsset => switch (status) {
@@ -52,8 +49,7 @@ class AppStatusChip extends StatelessWidget {
     AppStatus.inProgress => 'assets/icons/status_dot_in_progress.svg',
     AppStatus.completed => 'assets/icons/status_dot_completed.svg',
     AppStatus.rejected => 'assets/icons/status_dot_rejected.svg',
-    AppStatus.cancelled ||
-    AppStatus.expired => 'assets/icons/status_dot_cancelled_expired.svg',
+    AppStatus.cancelled => 'assets/icons/status_dot_cancelled.svg',
   };
 
   @override

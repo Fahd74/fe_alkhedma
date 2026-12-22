@@ -32,8 +32,11 @@ BOOKINGS = "bookings"
 BOOKING_CHATS = "bookingChats"
 MESSAGES = "messages"
 
-# Approved Chat availability contract: writable while the Booking is active
-# after acceptance, read-only once the Booking reaches a terminal status.
+# Chat availability follows SRS v2.1 FR-CHAT-001/005 and Architecture §9.5:
+# writable while the Booking is active after acceptance, read-only after
+# Completed, Cancelled, or Rejected. Rejection does not create a Chat root;
+# when an existing root is present, participants can still read its history.
+# Rules (chatIsReadable) and Flutter (ChatCubit) mirror this distinction.
 WRITABLE_STATUSES = ("Accepted", "On The Way", "In Progress")
 READABLE_STATUSES = WRITABLE_STATUSES + ("Completed", "Cancelled", "Rejected")
 PARTICIPANT_FIELDS = {"customer": "customerAccountId", "provider": "providerAccountId"}
@@ -76,7 +79,7 @@ class FirestoreChatRepository:
         if state is IdempotencyState.PAYLOAD_MISMATCH:
             raise ChatConflict("IDEMPOTENCY_KEY_REUSED")
         if state is IdempotencyState.IN_PROGRESS:
-            raise ChatConflict("IDEMPOTENCY_IN_PROGRESS")
+            raise ChatConflict("STATE_CONFLICT")
         if not isinstance(response, dict):
             raise RuntimeError("Chat idempotency record has no response")
         return response

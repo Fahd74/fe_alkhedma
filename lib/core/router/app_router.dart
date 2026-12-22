@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -94,12 +95,13 @@ final GoRouter appRouter = GoRouter(
       name: 'reset-password',
       builder: (context, state) => const PasswordResetScreen(),
     ),
-    GoRoute(
-      path: AppRoutes.fcmPoc,
-      name: 'fcm-poc',
-      builder: (context, state) =>
-          const AuthenticatedAppRoute(child: FcmPocScreen()),
-    ),
+    if (kDebugMode)
+      GoRoute(
+        path: AppRoutes.fcmPoc,
+        name: 'fcm-poc',
+        builder: (context, state) =>
+            const AuthenticatedAppRoute(child: FcmPocScreen()),
+      ),
     GoRoute(
       path: AppRoutes.providerSetup,
       name: 'provider-setup',

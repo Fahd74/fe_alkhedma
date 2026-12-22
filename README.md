@@ -76,7 +76,7 @@ flutter run --dart-define=APP_ENV=dev --dart-define="API_BASE_URL=<non-productio
 - GitHub repository: https://github.com/Fahd74/fe_alkhedma
 - Default branch: `main`
 - Use a dedicated `task/<WBS-ID>-<short-slug>` branch and open a Pull Request targeting `main`.
-- Request reviewer `Fahd74` or `RamezKhaled77` (either review is final; never the PR author) on task Pull Requests authored by other team members and leave them open for human review. Fahd-authored PRs require no reviewer.
+- Request reviewer `Fahd74`, `RamezKhaled77` or `unseenameer` (any one review is final; never the PR author) on task Pull Requests authored by other team members and leave them open for human review. Fahd-, Ramez- and Amir-authored PRs require no reviewer; each may approve and merge their own PRs, including PRs they fixed.
 - `lib/`, `android/`, and `ios/` contain the Flutter application; `backend/` contains the Flask Backend.
 - `docs/agent/` contains execution guidance.
 

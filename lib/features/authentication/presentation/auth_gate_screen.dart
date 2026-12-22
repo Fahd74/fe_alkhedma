@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -173,13 +174,15 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
               const SizedBox(height: AppSpacing.sm),
               Text(state.account!.isCustomer ? 'حساب عميل' : 'حساب مقدم خدمة'),
               const SizedBox(height: AppSpacing.xxl),
-              AppButton(
-                expand: false,
-                label: 'اختبار إشعارات FCM',
-                onPressed: () => context.push('/fcm-poc'),
-                leading: const Icon(Icons.notifications_active_outlined),
-              ),
-              const SizedBox(height: AppSpacing.md),
+              if (kDebugMode) ...[
+                AppButton(
+                  expand: false,
+                  label: 'اختبار إشعارات FCM',
+                  onPressed: () => context.push('/fcm-poc'),
+                  leading: const Icon(Icons.notifications_active_outlined),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               if (state.account!.isProvider) ...[
                 AppButton(
                   expand: false,

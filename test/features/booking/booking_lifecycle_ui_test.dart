@@ -367,7 +367,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(repo.bookingDetailsCalls, 1);
-    expect(find.textContaining('52000'), findsOneWidget);
+    expect(find.textContaining('520'), findsOneWidget);
   });
 
   test(

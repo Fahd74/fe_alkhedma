@@ -186,7 +186,7 @@ class ApiClient {
           continue;
         }
 
-        throw _mapHttpError(statusCode, rawBody);
+        throw _mapHttpError(statusCode, rawBody, retryAfterHeader: response.retryAfter);
       } on TimeoutException {
         if (method == 'GET' && attempt < options.maxRetries) {
           attempt++;
@@ -246,16 +246,21 @@ class ApiClient {
     }
   }
 
-  Future<({int statusCode, String body})> _executeRequestAndReadBody(
+  Future<({int statusCode, String body, String? retryAfter})> _executeRequestAndReadBody(
     String method,
     Uri uri,
     Map<String, String> headers,
     Object? body,
   ) async {
     final response = await _executeRequest(method, uri, headers, body);
+    final statusCode = response.statusCode;
+    final responseBody = await utf8.decodeStream(response);
     return (
-      statusCode: response.statusCode,
-      body: await utf8.decodeStream(response),
+      statusCode: statusCode,
+      body: responseBody,
+      retryAfter: statusCode == HttpStatus.tooManyRequests
+          ? response.headers.value(HttpHeaders.retryAfterHeader)
+          : null,
     );
   }
 
@@ -274,7 +279,11 @@ class ApiClient {
     );
   }
 
-  ApiException _mapHttpError(int statusCode, String rawBody) {
+  ApiException _mapHttpError(
+    int statusCode,
+    String rawBody, {
+    String? retryAfterHeader,
+  }) {
     Map<String, dynamic>? decoded;
     if (rawBody.trim().isNotEmpty) {
       try {
@@ -287,7 +296,9 @@ class ApiClient {
 
     final error = decoded?['error'];
     final errorDetails = error is Map ? error['details'] : null;
-    final details = errorDetails is Map ? errorDetails : null;
+    final details = errorDetails is Map
+        ? Map<String, dynamic>.from(errorDetails)
+        : null;
     final rawFieldErrors =
         details?['fieldErrors'] ??
         decoded?['errors'] ??
@@ -295,24 +306,84 @@ class ApiClient {
     final fieldErrors = rawFieldErrors is Map
         ? Map<String, dynamic>.from(rawFieldErrors)
         : null;
-    final message = error is Map
-        ? _stringValue(error['message']) ?? _defaultMessageForStatus(statusCode)
-        : _stringValue(decoded?['message']) ??
-              (error is String ? error : null) ??
-              _defaultMessageForStatus(statusCode);
     final code = error is Map
         ? _stringValue(error['code'])
         : _stringValue(decoded?['code']);
+    final rawMessage = error is Map
+        ? _stringValue(error['message'])
+        : _stringValue(decoded?['message']) ?? (error is String ? error : null);
+    final retryAfterSeconds =
+        _parseRetryAfter(retryAfterHeader) ??
+        _intValue(details?['retryAfterSeconds']);
+    final message = _resolveArabicMessage(
+      statusCode: statusCode,
+      code: code,
+      rawMessage: rawMessage,
+      retryAfterSeconds: retryAfterSeconds,
+    );
 
     return ApiException(
       message: message,
       statusCode: statusCode,
       code: code,
       fieldErrors: fieldErrors,
+      details: details,
+      retryAfterSeconds: retryAfterSeconds,
     );
   }
 
-  String _defaultMessageForStatus(int statusCode) {
+  String _resolveArabicMessage({
+    required int statusCode,
+    required String? code,
+    required String? rawMessage,
+    required int? retryAfterSeconds,
+  }) {
+    if (rawMessage != null && _containsArabic(rawMessage)) {
+      return rawMessage;
+    }
+    if (code != null) {
+      final mapped = _messageForCode(code, retryAfterSeconds: retryAfterSeconds);
+      if (mapped != null) return mapped;
+    }
+    return _defaultMessageForStatus(
+      statusCode,
+      retryAfterSeconds: retryAfterSeconds,
+    );
+  }
+
+  String? _messageForCode(String code, {int? retryAfterSeconds}) {
+    switch (code.toUpperCase()) {
+      case 'UNAUTHENTICATED':
+        return 'يلزم تسجيل الدخول أو تجديد الجلسة';
+      case 'FORBIDDEN':
+        return 'غير مسموح لك بتنفيذ هذا الإجراء';
+      case 'NOT_FOUND':
+        return 'العنصر المطلوب غير موجود';
+      case 'VERSION_CONFLICT':
+        return 'تم تحديث البيانات من طرف آخر، يرجى مراجعة أحدث نسخة';
+      case 'STATE_CONFLICT':
+        return 'الحالة الحالية لا تسمح بتنفيذ هذا الإجراء';
+      case 'IDEMPOTENCY_KEY_REUSED':
+        return 'تم استخدام مفتاح الطلب مسبقًا لبيانات مختلفة';
+      case 'IDEMPOTENCY_IN_PROGRESS':
+        return 'الطلب قيد التنفيذ حاليًا، يرجى الانتظار قليلًا';
+      case 'RATE_LIMITED':
+        return retryAfterSeconds != null
+            ? 'تم تجاوز الحد المسموح للطلبات، يرجى المحاولة بعد $retryAfterSeconds ثانية'
+            : 'تم تجاوز الحد المسموح للطلبات، يرجى الانتظار ثم المحاولة مرة أخرى';
+      case 'INVALID_REQUEST':
+      case 'VALIDATION_ERROR':
+        return 'البيانات المدخلة غير صحيحة';
+      case 'SERVICE_UNAVAILABLE':
+        return 'الخدمة غير متاحة مؤقتًا، حاول مرة أخرى لاحقًا';
+      case 'INTERNAL_ERROR':
+        return 'حدث خطأ داخلي في الخادم، حاول مرة أخرى لاحقًا';
+      default:
+        return null;
+    }
+  }
+
+  String _defaultMessageForStatus(int statusCode, {int? retryAfterSeconds}) {
     switch (statusCode) {
       case 401:
         return 'يلزم تسجيل الدخول أو تجديد الجلسة';
@@ -322,12 +393,34 @@ class ApiClient {
         return 'العنصر المطلوب غير موجود';
       case 409:
         return 'حدث تعارض في بيانات الطلب';
+      case 429:
+        return retryAfterSeconds != null
+            ? 'تم تجاوز الحد المسموح للطلبات، يرجى المحاولة بعد $retryAfterSeconds ثانية'
+            : 'تم تجاوز الحد المسموح للطلبات، يرجى الانتظار ثم المحاولة مرة أخرى';
       case 400:
       case 422:
         return 'البيانات المدخلة غير صحيحة';
+      case 503:
+        return 'الخدمة غير متاحة مؤقتًا، حاول مرة أخرى لاحقًا';
       default:
         return 'فشل تنفيذ الطلب (رمز الحالة: $statusCode)';
     }
+  }
+
+  bool _containsArabic(String text) =>
+      RegExp(r'[\u0600-\u06FF]').hasMatch(text);
+
+  int? _intValue(Object? value) {
+    if (value is int) return value;
+    if (value is String) return int.tryParse(value.trim());
+    return null;
+  }
+
+  int? _parseRetryAfter(String? header) {
+    if (header == null || header.trim().isEmpty) return null;
+    final seconds = int.tryParse(header.trim());
+    if (seconds != null && seconds >= 0) return seconds;
+    return null;
   }
 
   String? _stringValue(Object? value) => value is String ? value : null;

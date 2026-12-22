@@ -409,9 +409,11 @@ class AuthCubit extends Cubit<AuthState> {
       };
     }
     if (error is ApiException) {
+      if (error.isRateLimited) {
+        return _rateLimitMessage(error.retryAfterSeconds);
+      }
       return switch (error.code) {
         'VALIDATION_ERROR' => 'راجع البيانات المدخلة وحاول مرة أخرى.',
-        'RATE_LIMITED' => 'طلبت رموزًا كثيرة. انتظر دقيقة قبل إعادة المحاولة.',
         'UNAUTHENTICATED' => 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
         'FORBIDDEN' => 'هذا الحساب غير مسموح له بفتح التطبيق.',
         'NOT_FOUND' => 'الحساب غير مكتمل. أكمل التسجيل والتحقق من البريد.',
@@ -425,5 +427,20 @@ class AuthCubit extends Cubit<AuthState> {
       };
     }
     return 'تعذر إكمال الطلب. حاول مرة أخرى.';
+  }
+
+  String _rateLimitMessage(int? retryAfterSeconds) {
+    if (retryAfterSeconds == null || retryAfterSeconds < 1) {
+      return 'طلبت رموزًا كثيرة. انتظر قليلًا قبل إعادة المحاولة.';
+    }
+    if (retryAfterSeconds < 60) {
+      return 'طلبت رموزًا كثيرة. انتظر $retryAfterSeconds ثانية قبل إعادة المحاولة.';
+    }
+    final minutes = retryAfterSeconds ~/ 60;
+    final seconds = retryAfterSeconds % 60;
+    final duration = seconds == 0
+        ? '$minutes دقيقة'
+        : '$minutes دقيقة و$seconds ثانية';
+    return 'طلبت رموزًا كثيرة. انتظر $duration قبل إعادة المحاولة.';
   }
 }
