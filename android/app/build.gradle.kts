@@ -7,6 +7,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Keep builds working without google-services.json (for example, CI builds
+// using --dart-define), while auto-loading the local untracked file when present.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 extensions.configure<ApplicationExtension> {
     namespace = "com.example.fe_alkhedma"
     compileSdk = flutter.compileSdkVersion

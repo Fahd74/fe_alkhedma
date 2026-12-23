@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
-import 'core/config/firebase_app_configuration.dart';
 import 'core/theme/app_theme.dart';
 import 'core/bloc/app_bloc_observer.dart';
 import 'core/di/injection_container.dart';
@@ -44,9 +43,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   Bloc.observer = const AppBlocObserver();
   Object? startupError;
+  var firebaseReady = false;
   try {
-    await FirebaseConfiguration.initialize();
-    if (FirebaseAppConfiguration.isConfigured) {
+    firebaseReady = await FirebaseConfiguration.initialize();
+    if (firebaseReady) {
       FirebaseMessaging.onBackgroundMessage(
         _firebaseMessagingBackgroundHandler,
       );
@@ -62,10 +62,9 @@ Future<void> main() async {
   runApp(
     FeAlkhedmaApp(
       startupError: startupError,
-      notificationTapCoordinator:
-          startupError == null && FirebaseAppConfiguration.isConfigured
-              ? _createNotificationTapCoordinator()
-              : null,
+      notificationTapCoordinator: startupError == null && firebaseReady
+          ? _createNotificationTapCoordinator()
+          : null,
     ),
   );
 }

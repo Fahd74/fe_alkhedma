@@ -47,6 +47,10 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Local Firebase client configuration (kept out of Git)
+/android/app/google-services.json
+/.env.firebase.json
+
 # Python / Flask Backend
 __pycache__/
 *.py[cod]

@@ -1,7 +1,7 @@
 param(
     [string]$ProjectId = "alkhedma-test",
     [string]$EmulatorHost = "127.0.0.1",
-    [int]$EmulatorPort = 8080
+    [int]$EmulatorPort = 8180
 )
 
 $ErrorActionPreference = "Stop"
