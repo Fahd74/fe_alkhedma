@@ -14,7 +14,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  group('AuthRepository.startRegistration', () {
+  group('AuthRepository.register', () {
     test('does not turn an active Firebase identity into app access', () async {
       final paths = <String>[];
       final server = await _startServer(
@@ -27,7 +27,7 @@ void main() {
       final repository = _repository(server, identity);
 
       await expectLater(
-        repository.startRegistration(_draft),
+        repository.register(_draft, '00000000-0000-4000-8000-000000000001'),
         throwsA(
           isA<AuthRepositoryException>().having(
             (error) => error.code,
@@ -42,7 +42,7 @@ void main() {
       expect(paths, ['/api/v1/accounts/me']);
     });
 
-    test('keeps the pending identity email verification retry flow', () async {
+    test('completes registration directly without OTP for pending identity', () async {
       final paths = <String>[];
       final server = await _startServer(
         paths,
@@ -52,11 +52,15 @@ void main() {
       final identity = _ExistingIdentity();
       final repository = _repository(server, identity);
 
-      await repository.startRegistration(_draft);
+      final account = await repository.register(
+        _draft,
+        '00000000-0000-4000-8000-000000000001',
+      );
 
+      expect(account.role, 'provider');
       expect(identity.signInCalls, 1);
       expect(identity.signOutCalls, 0);
-      expect(paths, ['/api/v1/accounts/me', '/api/v1/auth/registration-otp']);
+      expect(paths, ['/api/v1/accounts/me', '/api/v1/auth/register']);
     });
 
     test(
@@ -73,7 +77,7 @@ void main() {
         final repository = _repository(server, identity);
 
         await expectLater(
-          repository.startRegistration(_draft),
+          repository.register(_draft, '00000000-0000-4000-8000-000000000001'),
           throwsA(
             isA<AuthRepositoryException>().having(
               (error) => error.code,
@@ -89,7 +93,7 @@ void main() {
       },
     );
 
-    test('requests OTP when currentEmail matches a pending identity', () async {
+    test('registers directly when currentEmail matches an incomplete identity', () async {
       final paths = <String>[];
       final server = await _startServer(
         paths,
@@ -99,11 +103,15 @@ void main() {
       final identity = _ExistingIdentity(currentEmail: _draft.email);
       final repository = _repository(server, identity);
 
-      await repository.startRegistration(_draft);
+      final account = await repository.register(
+        _draft,
+        '00000000-0000-4000-8000-000000000001',
+      );
 
+      expect(account.email, _draft.email);
       expect(identity.signInCalls, 0);
       expect(identity.signOutCalls, 0);
-      expect(paths, ['/api/v1/accounts/me', '/api/v1/auth/registration-otp']);
+      expect(paths, ['/api/v1/accounts/me', '/api/v1/auth/register']);
     });
 
     test('signs out if the existing account check fails', () async {
@@ -117,7 +125,7 @@ void main() {
       final repository = _repository(server, identity);
 
       await expectLater(
-        repository.startRegistration(_draft),
+        repository.register(_draft, '00000000-0000-4000-8000-000000000001'),
         throwsA(isA<ApiException>()),
       );
 
@@ -125,6 +133,24 @@ void main() {
       expect(identity.signOutCalls, 1);
       expect(paths, ['/api/v1/accounts/me']);
     });
+  });
+
+  test('sendPasswordResetEmail delegates normalized email to Firebase Auth', () async {
+    final identity = _ExistingIdentity();
+    final repository = AuthRepository(
+      apiClient: ApiClient(
+        baseUrl: 'http://localhost',
+        authInterceptor: AuthTokenInterceptor(
+          tokenProvider: ({forceRefresh = false}) async => 'test-token',
+        ),
+      ),
+      config: const AppConfig(apiBaseUrl: 'http://localhost', environment: 'test'),
+      identity: identity,
+    );
+
+    await repository.sendPasswordResetEmail('  Mona@Example.com ');
+
+    expect(identity.resetEmails, ['mona@example.com']);
   });
 
   test('invalidates the old cache session before Firebase sign-out', () async {
@@ -137,7 +163,7 @@ void main() {
           tokenProvider: ({forceRefresh = false}) async => 'test-token',
         ),
       ),
-      config: AppConfig(apiBaseUrl: 'http://localhost', environment: 'test'),
+      config: const AppConfig(apiBaseUrl: 'http://localhost', environment: 'test'),
       identity: identity,
       cacheRefreshCoordinator: coordinator,
     );
@@ -184,13 +210,21 @@ Future<HttpServer> _startServer(
           }),
         );
       }
-    } else {
-      request.response.statusCode = HttpStatus.accepted;
+    } else if (request.uri.path == '/api/v1/auth/register') {
+      request.response.statusCode = HttpStatus.created;
       request.response.write(
         jsonEncode({
-          'data': {'accepted': true},
+          'data': {
+            'accountId': 'account-1',
+            'fullName': _draft.fullName,
+            'email': _draft.email,
+            'role': _draft.role,
+            'status': 'active',
+          },
         }),
       );
+    } else {
+      request.response.statusCode = HttpStatus.notFound;
     }
     await request.response.close();
   });
@@ -216,6 +250,7 @@ class _ExistingIdentity implements AuthIdentityProvider {
 
   int signInCalls = 0;
   int signOutCalls = 0;
+  final List<String> resetEmails = [];
   String? _currentEmail;
   String? _currentUid;
 
@@ -229,6 +264,11 @@ class _ExistingIdentity implements AuthIdentityProvider {
     signInCalls++;
     _currentEmail = email;
     _currentUid = email;
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    resetEmails.add(email);
   }
 
   @override

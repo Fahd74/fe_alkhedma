@@ -39,10 +39,7 @@ def test_rejects_unsupported_catalogue_version(tmp_path, monkeypatch):
 def test_flask_app_exposes_the_loaded_catalogue():
     class TestConfig(Config):
         LOG_LEVEL = "ERROR"
-        AUTH_OTP_SERVICE = object()
-        AUTH_ACCOUNT_LOOKUP = object()
-        AUTH_PASSWORD_RESET_SERVICE = None
-        AUTH_REGISTRATION_SERVICE = None
+        AUTH_REGISTRATION_SERVICE = object()
 
     app = create_app(TestConfig)
 

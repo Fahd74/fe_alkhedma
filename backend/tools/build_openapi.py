@@ -194,25 +194,18 @@ SCHEMAS = {
     }, ["code", "message"]),
     "ErrorResponse": obj({"error": REF("ErrorBody"), "meta": REF("ResponseMeta")}, ["error", "meta"]),
     "Ack": obj({"accepted": {"type": "boolean"}}, ["accepted"]),
-    "OtpRequest": obj({"email": EMAIL}, ["email"]),
     "RegistrationRequest": obj({
-        "verificationCode": string(minimum=6, maximum=6, pattern="^[0-9]{6}$"),
         "fullName": string(minimum=1, maximum=100),
         "role": string(enum=["customer", "provider"]),
         "phoneNumber": string(minimum=1, maximum=32),
         "defaultAddress": REF("Address"),
-    }, ["verificationCode", "fullName", "role"],
-       description="Email is taken from the Firebase ID Token and must match the OTP challenge. Customer registration requires defaultAddress; Provider registration must omit it. Password and confirmation stay in Firebase Authentication / Flutter.") | {
+    }, ["fullName", "role"],
+       description="Email is taken from the verified Firebase ID Token. Customer registration requires defaultAddress; Provider registration must omit it. Password and confirmation stay in Firebase Authentication / Flutter.") | {
            "oneOf": [
                {"properties": {"role": {"const": "customer"}}, "required": ["role", "defaultAddress"]},
                {"properties": {"role": {"const": "provider"}}, "required": ["role"], "not": {"required": ["defaultAddress"]}},
            ]
        },
-    "PasswordResetRequest": obj({
-        "email": EMAIL,
-        "verificationCode": string(minimum=6, maximum=6, pattern="^[0-9]{6}$"),
-        "newPassword": string(minimum=8, maximum=256),
-    }, ["email", "verificationCode", "newPassword"]),
     "Account": obj({
         "accountId": ID, "fullName": string(minimum=1, maximum=100),
         "email": EMAIL, "phoneNumber": string(minimum=1, maximum=32),
@@ -425,9 +418,7 @@ SCHEMAS = {
 }
 
 REQUEST_EXAMPLES = {
-    "OtpRequest": {"email": "customer@example.com"},
-    "RegistrationRequest": {"verificationCode": "123456", "fullName": "Mona Hassan", "role": "customer", "defaultAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}},
-    "PasswordResetRequest": {"email": "customer@example.com", "verificationCode": "123456", "newPassword": "a-long-password-of-at-least-eight-characters"},
+    "RegistrationRequest": {"fullName": "Mona Hassan", "role": "customer", "defaultAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}},
     "AccountPatch": {"fullName": "Mona Hassan"},
     "CustomerProfilePatch": {"defaultAddress": {"governorateId": "gov-cairo", "cityArea": "Nasr City", "street": "Example Street", "buildingNumber": "12"}},
     "ProviderProfilePatch": {"bio": "Home service professional", "yearsOfExperience": 5},
@@ -538,7 +529,7 @@ def build():
 
     def add(method, path, operation_id, tag, summary, **kwargs):
         kwargs["idempotency"] = operation_id in {
-            "registerAccount", "resetPassword", "createBooking", "editBookingRequest",
+            "registerAccount", "createBooking", "editBookingRequest",
             "rejectBooking", "cancelBooking", "transitionBookingStatus", "createOffer",
             "acceptOffer", "rejectOffer", "createClarification", "respondToClarification",
             "createAppointmentProposal", "acceptAppointmentProposal",
@@ -549,10 +540,7 @@ def build():
         operations.setdefault(path, {})[method.lower()] = operation_item
         SCHEMAS[f"{operation_id}Response"] = wrapper
 
-    add("POST", "/auth/registration-otp", "requestRegistrationOtp", "Authentication", "Request email verification code", request="OtpRequest", response="Ack", auth=False, status="202", errors=(400, 422, 429, 500, 503), description="Returns the same accepted response whether or not the email is eligible, to prevent account enumeration. The six-digit code is valid for five minutes; resend is available after 60 seconds, with at most five sends per hour per email and purpose.")
-    add("POST", "/auth/register", "registerAccount", "Authentication", "Verify email and create the application account", request="RegistrationRequest", response="Account", status="201", errors=(400, 401, 409, 422, 429, 500, 503), description="Requires a Firebase ID Token for the just-created Firebase identity. Flask verifies the email OTP before creating the UserAccount and exactly one role profile; the new application account is active only after OTP success. The optional phone number is contact data only. Password and confirmation stay in Firebase Authentication / Flutter.")
-    add("POST", "/auth/password-reset-otp", "requestPasswordResetOtp", "Authentication", "Request password reset code", request="OtpRequest", response="Ack", auth=False, status="202", errors=(400, 422, 429, 500, 503), description="Returns the same accepted response regardless of account existence. The reset purpose is separate from email verification.")
-    add("POST", "/auth/password-reset", "resetPassword", "Authentication", "Verify reset code and set a new password", request="PasswordResetRequest", response="Ack", auth=False, errors=(400, 409, 422, 429, 500, 503))
+    add("POST", "/auth/register", "registerAccount", "Authentication", "Create the application account", request="RegistrationRequest", response="Account", status="201", errors=(400, 401, 409, 422, 429, 500, 503), description="Requires a Firebase ID Token for the just-created Firebase identity. Creates the active UserAccount and exactly one role profile directly using email/password authentication. The optional phone number is contact data only. Password and confirmation stay in Firebase Authentication / Flutter.")
     add("GET", "/accounts/me", "getMyAccount", "Accounts", "Read the authenticated account", response="Account")
     add("PATCH", "/accounts/me", "patchMyAccount", "Accounts", "Update permitted shared account fields", request="AccountPatch", response="Account", errors=(400, 401, 403, 404, 422, 429, 500, 503))
     add("GET", "/accounts/me/profile", "getMyProfile", "Accounts", "Read the authenticated role profile", response="RoleProfile")

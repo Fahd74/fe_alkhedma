@@ -1,15 +1,15 @@
 import 'dart:async';
 
+import 'package:fe_alkhedma/core/network/api_exceptions.dart';
+import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/core/theme/app_theme.dart';
 import 'package:fe_alkhedma/features/authentication/application/auth_cubit.dart';
 import 'package:fe_alkhedma/features/authentication/data/auth_repository.dart';
 import 'package:fe_alkhedma/features/authentication/domain/auth_models.dart';
 import 'package:fe_alkhedma/features/authentication/presentation/auth_gate_screen.dart';
-import 'package:fe_alkhedma/features/authentication/presentation/otp_screens.dart';
+import 'package:fe_alkhedma/features/authentication/presentation/forgot_password_screen.dart';
 import 'package:fe_alkhedma/features/authentication/presentation/registration_screen.dart';
 import 'package:fe_alkhedma/features/authentication/presentation/sign_in_screen.dart';
-import 'package:fe_alkhedma/core/network/api_exceptions.dart';
-import 'package:fe_alkhedma/core/network/api_models.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_auth_lifecycle_adapter.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_permission_login_adapter.dart';
 import 'package:fe_alkhedma/features/notifications/application/notification_registration_coordinator.dart';
@@ -52,8 +52,8 @@ void main() {
 
     await tester.pumpWidget(_app(cubit, router));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('إرسال رمز التحقق'));
-    await tester.tap(find.widgetWithText(FilledButton, 'إرسال رمز التحقق'));
+    await tester.ensureVisible(find.text('إنشاء الحساب'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء الحساب'));
     await tester.pumpAndSettle();
 
     expect(find.text('الاسم بالكامل مطلوب.'), findsOneWidget);
@@ -67,7 +67,7 @@ void main() {
     tester,
   ) async {
     final repository = _FakeAuthOperations()
-      ..registrationBehavior = (_) async {
+      ..registrationBehavior = (_, _) async {
         throw const AuthRepositoryException('REGISTRATION_ACCOUNT_EXISTS');
       };
     final cubit = AuthCubit(repository);
@@ -77,7 +77,7 @@ void main() {
 
     await tester.pumpWidget(_app(cubit, router));
     await tester.pump(const Duration(seconds: 1));
-    await cubit.startRegistration(
+    await cubit.register(
       const RegistrationDraft(
         fullName: 'منى حسن',
         email: 'mona@example.com',
@@ -90,47 +90,63 @@ void main() {
     expect(find.byType(RegistrationScreen), findsOneWidget);
     expect(
       find.text(
-        'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
+        'هذا البريد مسجل بالفعل. سجّل الدخول أو استخدم استعادة كلمة المرور.',
       ),
       findsOneWidget,
     );
     expect(find.text('أهلًا منى حسن'), findsNothing);
     expect(cubit.state.account, isNull);
-    expect(cubit.state.registrationChallengeSent, isFalse);
   });
 
-  testWidgets('OTP rate limit uses the server retry interval', (tester) async {
-    final repository = _FakeAuthOperations()
-      ..registrationBehavior = (_) async {
-        throw const ApiException(
-          message: 'English backend message',
-          statusCode: 429,
-          retryAfterSeconds: 3300,
-        );
+  testWidgets(
+    'registration retries reuse idempotency key and open the app directly',
+    (tester) async {
+      final repository = _FakeAuthOperations();
+      repository.registrationBehavior = (draft, key) async {
+        repository.registrationKeys.add(key);
+        if (repository.registrationKeys.length == 1) {
+          throw const ApiException(
+            message: 'temporary failure',
+            code: 'SERVICE_UNAVAILABLE',
+            statusCode: 503,
+          );
+        }
+        return _providerAccount;
       };
-    final cubit = AuthCubit(repository);
-    final router = _router('/auth/register');
-    addTearDown(router.dispose);
-    addTearDown(cubit.close);
-
-    await tester.pumpWidget(_app(cubit, router));
-    await cubit.startRegistration(
-      const RegistrationDraft(
+      final cubit = AuthCubit(repository);
+      const draft = RegistrationDraft(
         fullName: 'منى حسن',
         email: 'mona@example.com',
-        password: 'password123',
+        password: 'long-password',
         role: 'provider',
-      ),
-    );
-    await tester.pump();
+      );
+      final router = _router('/auth/register');
+      addTearDown(router.dispose);
+      addTearDown(cubit.close);
 
-    expect(
-      find.text('طلبت رموزًا كثيرة. انتظر 55 دقيقة قبل إعادة المحاولة.'),
-      findsOneWidget,
-    );
-    expect(find.text('انتظر دقيقة'), findsNothing);
-    expect(find.text('English backend message'), findsNothing);
-  });
+      await tester.pumpWidget(_app(cubit, router));
+      await tester.pump();
+      await cubit.register(draft);
+      await tester.pump();
+      expect(
+        find.text('الخدمة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا.'),
+        findsOneWidget,
+      );
+
+      await cubit.register(draft);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump();
+
+      expect(repository.registrationKeys, hasLength(2));
+      expect(
+        repository.registrationKeys.first,
+        repository.registrationKeys.last,
+      );
+      expect(find.text('أهلًا منى حسن'), findsOneWidget);
+      expect(find.text('حساب مقدم خدمة'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'protected provider route stays closed without a verified account',
@@ -245,9 +261,7 @@ void main() {
     expect(find.text('هذه الصفحة متاحة لمقدمي الخدمة فقط.'), findsNothing);
   });
 
-  testWidgets('password reset uses the email OTP flow and returns to sign-in', (
-    tester,
-  ) async {
+  testWidgets('forgot password sends Firebase reset link email', (tester) async {
     final repository = _FakeAuthOperations();
     final cubit = AuthCubit(repository);
     final router = _router('/auth/forgot-password');
@@ -260,32 +274,16 @@ void main() {
       find.byType(TextFormField).first,
       'mona@example.com',
     );
-    await tester.tap(find.widgetWithText(FilledButton, 'إرسال رمز الاستعادة'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إرسال رابط الاستعادة'));
     await tester.pumpAndSettle();
 
-    expect(find.text('تعيين كلمة مرور جديدة'), findsOneWidget);
-
-    await tester.enterText(find.byType(TextFormField).at(0), '123456');
-    await tester.enterText(
-      find.byType(TextFormField).at(1),
-      'new-password-123',
-    );
-    await tester.enterText(
-      find.byType(TextFormField).at(2),
-      'new-password-123',
-    );
-    await tester.tap(find.widgetWithText(FilledButton, 'تغيير كلمة المرور'));
-    await tester.pumpAndSettle();
-
-    expect(find.byType(SignInScreen), findsOneWidget);
     expect(repository.passwordResetEmails, ['mona@example.com']);
-    expect(repository.completedPasswordResets, [
-      {
-        'email': 'mona@example.com',
-        'code': '123456',
-        'newPassword': 'new-password-123',
-      },
-    ]);
+    expect(
+      find.text(
+        'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني إذا كان مسجلًا لدينا.',
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('sign-in shows loading then safe API error', (tester) async {
@@ -324,62 +322,6 @@ void main() {
     );
     expect(find.text('internal diagnostic'), findsNothing);
   });
-
-  testWidgets('registration OTP retry reuses its key and opens the app', (
-    tester,
-  ) async {
-    final repository = _FakeAuthOperations();
-    final cubit = AuthCubit(repository);
-    final draft = RegistrationDraft(
-      fullName: 'منى حسن',
-      email: 'mona@example.com',
-      password: 'long-password',
-      role: 'provider',
-    );
-    await cubit.startRegistration(draft);
-    repository.verifyRegistrationBehavior = (draft, code, key) async {
-      repository.verificationKeys.add(key);
-      if (repository.verificationKeys.length == 1) {
-        throw const ApiException(
-          message: 'temporary failure',
-          code: 'SERVICE_UNAVAILABLE',
-          statusCode: 503,
-        );
-      }
-      return _providerAccount;
-    };
-    final router = _router('/auth/verify-email');
-    addTearDown(router.dispose);
-    addTearDown(cubit.close);
-
-    await tester.pumpWidget(_app(cubit, router));
-    await tester.pump();
-    await tester.enterText(find.byType(TextFormField).first, '012345');
-    await tester.tap(find.widgetWithText(FilledButton, 'تأكيد وإنشاء الحساب'));
-    await tester.pump();
-    await tester.pump();
-
-    expect(
-      find.text('الخدمة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا.'),
-      findsOneWidget,
-    );
-
-    await tester.tap(find.widgetWithText(FilledButton, 'تأكيد وإنشاء الحساب'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 400));
-    await tester.pump();
-
-    expect(repository.verificationKeys, hasLength(2));
-    expect(repository.verificationKeys.first, repository.verificationKeys.last);
-    expect(find.text('أهلًا منى حسن'), findsOneWidget);
-    expect(find.text('حساب مقدم خدمة'), findsOneWidget);
-    expect(find.text('تقييمات العملاء والردود'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('تقييمات العملاء والردود'));
-    await tester.tap(find.text('تقييمات العملاء والردود'));
-    await tester.pumpAndSettle();
-    expect(find.text('ملف مقدم الخدمة provider-1'), findsOneWidget);
-  });
 }
 
 Widget _app(AuthCubit cubit, GoRouter router) => BlocProvider.value(
@@ -400,16 +342,8 @@ GoRouter _router(String initialLocation) => GoRouter(
       builder: (context, state) => const RegistrationScreen(),
     ),
     GoRoute(
-      path: '/auth/verify-email',
-      builder: (context, state) => const RegistrationVerificationScreen(),
-    ),
-    GoRoute(
       path: '/auth/forgot-password',
-      builder: (context, state) => const PasswordResetRequestScreen(),
-    ),
-    GoRoute(
-      path: '/auth/reset-password',
-      builder: (context, state) => const PasswordResetScreen(),
+      builder: (context, state) => const ForgotPasswordScreen(),
     ),
     GoRoute(
       path: '/provider-setup',
@@ -435,18 +369,12 @@ GoRouter _router(String initialLocation) => GoRouter(
 
 class _FakeAuthOperations implements AuthOperations {
   int signInCalls = 0;
-  final List<String> verificationKeys = [];
+  final List<String> registrationKeys = [];
   final List<String> passwordResetEmails = [];
-  final List<Map<String, String>> completedPasswordResets = [];
   AuthAccount? restoredAccount;
-  Future<void> Function(RegistrationDraft draft)? registrationBehavior;
+  Future<AuthAccount> Function(RegistrationDraft draft, String idempotencyKey)?
+  registrationBehavior;
   Future<AuthAccount?> Function(String email, String password)? signInBehavior;
-  Future<AuthAccount> Function(
-    RegistrationDraft draft,
-    String code,
-    String idempotencyKey,
-  )?
-  verifyRegistrationBehavior;
 
   @override
   Future<void> signOut() async {}
@@ -462,41 +390,16 @@ class _FakeAuthOperations implements AuthOperations {
   }
 
   @override
-  Future<void> startRegistration(RegistrationDraft draft) =>
-      registrationBehavior?.call(draft) ?? Future<void>.value();
-
-  @override
-  Future<void> resendRegistrationOtp(String email) async {}
-
-  @override
-  Future<AuthAccount> verifyRegistration(
+  Future<AuthAccount> register(
     RegistrationDraft draft,
-    String code,
     String idempotencyKey,
   ) =>
-      verifyRegistrationBehavior?.call(draft, code, idempotencyKey) ??
+      registrationBehavior?.call(draft, idempotencyKey) ??
       Future.value(_providerAccount);
 
   @override
-  Future<void> requestPasswordResetOtp(String email) async {
+  Future<void> sendPasswordResetEmail(String email) async {
     passwordResetEmails.add(email);
-  }
-
-  @override
-  Future<void> resendPasswordResetOtp(String email) async {}
-
-  @override
-  Future<void> resetPassword({
-    required String email,
-    required String code,
-    required String newPassword,
-    required String idempotencyKey,
-  }) async {
-    completedPasswordResets.add({
-      'email': email,
-      'code': code,
-      'newPassword': newPassword,
-    });
   }
 }
 

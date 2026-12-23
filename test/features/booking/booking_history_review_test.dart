@@ -172,31 +172,13 @@ class _FakeAuthOperations implements AuthOperations {
   Future<void> signOut() async {}
 
   @override
-  Future<void> startRegistration(RegistrationDraft draft) async {}
-
-  @override
-  Future<void> resendRegistrationOtp(String email) async {}
-
-  @override
-  Future<AuthAccount> verifyRegistration(
+  Future<AuthAccount> register(
     RegistrationDraft draft,
-    String code,
     String idempotencyKey,
   ) async => account;
 
   @override
-  Future<void> requestPasswordResetOtp(String email) async {}
-
-  @override
-  Future<void> resendPasswordResetOtp(String email) async {}
-
-  @override
-  Future<void> resetPassword({
-    required String email,
-    required String code,
-    required String newPassword,
-    required String idempotencyKey,
-  }) async {}
+  Future<void> sendPasswordResetEmail(String email) async {}
 }
 
 void main() {
