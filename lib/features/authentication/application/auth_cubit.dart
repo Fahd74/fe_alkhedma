@@ -18,8 +18,6 @@ class AuthState {
     this.ownerUid,
     this.errorMessage,
     this.notice,
-    this.registrationChallengeSent = false,
-    this.passwordResetChallengeSent = false,
   });
 
   final bool isLoading;
@@ -31,8 +29,6 @@ class AuthState {
   final String? ownerUid;
   final String? errorMessage;
   final String? notice;
-  final bool registrationChallengeSent;
-  final bool passwordResetChallengeSent;
 
   AuthState copyWith({
     bool? isLoading,
@@ -45,8 +41,6 @@ class AuthState {
     bool clearError = false,
     String? notice,
     bool clearNotice = false,
-    bool? registrationChallengeSent,
-    bool? passwordResetChallengeSent,
   }) {
     return AuthState(
       isLoading: isLoading ?? this.isLoading,
@@ -56,10 +50,6 @@ class AuthState {
       ownerUid: clearAccount ? null : ownerUid ?? this.ownerUid,
       errorMessage: clearError ? null : errorMessage ?? this.errorMessage,
       notice: clearNotice ? null : notice ?? this.notice,
-      registrationChallengeSent:
-          registrationChallengeSent ?? this.registrationChallengeSent,
-      passwordResetChallengeSent:
-          passwordResetChallengeSent ?? this.passwordResetChallengeSent,
     );
   }
 }
@@ -78,14 +68,6 @@ class AuthCubit extends Cubit<AuthState> {
   final Future<String?> Function()? _currentOwnerUid;
   RegistrationDraft? _registrationDraft;
   String? _registrationIdempotencyKey;
-  String? _registrationOperationCode;
-  String? _passwordResetEmail;
-  String? _passwordResetIdempotencyKey;
-  String? _passwordResetOperationPayload;
-
-  bool get hasRegistrationDraft => _registrationDraft != null;
-  bool get hasPasswordResetChallenge => _passwordResetEmail != null;
-  String? get registrationEmail => _registrationDraft?.email;
 
   Future<void> restoreSession() async {
     if (state.isCheckingSession || state.account != null) return;
@@ -142,63 +124,21 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<void> startRegistration(RegistrationDraft draft) async {
-    emit(
-      state.copyWith(
-        isLoading: true,
-        registrationChallengeSent: false,
-        clearError: true,
-        clearNotice: true,
-      ),
-    );
-    try {
-      await _repository.startRegistration(draft);
+  Future<void> register(RegistrationDraft draft) async {
+    if (state.isLoading) return;
+    if (_registrationDraft?.email != draft.email ||
+        _registrationDraft?.role != draft.role ||
+        _registrationDraft?.fullName != draft.fullName ||
+        _registrationDraft?.phoneNumber != draft.phoneNumber ||
+        _registrationDraft?.defaultAddress?.toString() !=
+            draft.defaultAddress?.toString()) {
       _registrationDraft = draft;
-      _registrationIdempotencyKey = null;
-      _registrationOperationCode = null;
-      emit(
-        state.copyWith(
-          isLoading: false,
-          registrationChallengeSent: true,
-          clearError: true,
-        ),
-      );
-    } catch (error) {
-      emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
-    }
-  }
-
-  Future<void> resendRegistrationCode() async {
-    final draft = _registrationDraft;
-    if (draft == null || state.isLoading) return;
-    emit(state.copyWith(isLoading: true, clearError: true));
-    try {
-      await _repository.resendRegistrationOtp(draft.email);
-      _registrationIdempotencyKey = null;
-      _registrationOperationCode = null;
-      emit(
-        state.copyWith(
-          isLoading: false,
-          registrationChallengeSent: true,
-          clearError: true,
-        ),
-      );
-    } catch (error) {
-      emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
-    }
-  }
-
-  Future<void> verifyRegistrationCode(String code) async {
-    final draft = _registrationDraft;
-    if (draft == null || state.isLoading) return;
-    if (_registrationOperationCode != code) {
-      _registrationOperationCode = code;
       _registrationIdempotencyKey = RequestOptions.generateIdempotencyKey();
     }
     final key = _registrationIdempotencyKey!;
-    emit(state.copyWith(isLoading: true, clearError: true));
+    emit(state.copyWith(isLoading: true, clearError: true, clearNotice: true));
     try {
-      final account = await _repository.verifyRegistration(draft, code, key);
+      final account = await _repository.register(draft, key);
       final ownerUid = await _resolveOwnerUid();
       _clearRegistration();
       emit(
@@ -207,7 +147,6 @@ class AuthCubit extends Cubit<AuthState> {
           sessionCheckFailed: false,
           account: account,
           ownerUid: ownerUid,
-          registrationChallengeSent: false,
           clearError: true,
         ),
       );
@@ -216,115 +155,21 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
-  Future<void> cancelRegistration() async {
-    final hadDraft = _registrationDraft != null;
-    _clearRegistration();
-    if (hadDraft) await _repositorySignOut();
-    emit(
-      state.copyWith(
-        isLoading: false,
-        registrationChallengeSent: false,
-        clearAccount: true,
-        clearError: true,
-      ),
-    );
-  }
-
-  Future<void> expireRegistrationChallenge() => cancelRegistration();
-
-  Future<void> requestPasswordResetCode(String email) async {
-    emit(
-      state.copyWith(
-        isLoading: true,
-        passwordResetChallengeSent: false,
-        clearError: true,
-        clearNotice: true,
-      ),
-    );
+  Future<void> sendPasswordResetEmail(String email) async {
+    emit(state.copyWith(isLoading: true, clearError: true, clearNotice: true));
     try {
-      await _repository.requestPasswordResetOtp(email);
-      _passwordResetEmail = email.trim().toLowerCase();
-      _passwordResetIdempotencyKey = null;
-      _passwordResetOperationPayload = null;
+      await _repository.sendPasswordResetEmail(email);
       emit(
         state.copyWith(
           isLoading: false,
-          passwordResetChallengeSent: true,
+          notice:
+              'تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني إذا كان مسجلًا لدينا.',
           clearError: true,
         ),
       );
     } catch (error) {
       emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
     }
-  }
-
-  Future<void> resendPasswordResetCode() async {
-    final email = _passwordResetEmail;
-    if (email == null || state.isLoading) return;
-    emit(state.copyWith(isLoading: true, clearError: true));
-    try {
-      await _repository.resendPasswordResetOtp(email);
-      _passwordResetIdempotencyKey = null;
-      _passwordResetOperationPayload = null;
-      emit(
-        state.copyWith(
-          isLoading: false,
-          passwordResetChallengeSent: true,
-          clearError: true,
-        ),
-      );
-    } catch (error) {
-      emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
-    }
-  }
-
-  Future<void> completePasswordReset({
-    required String code,
-    required String newPassword,
-  }) async {
-    final email = _passwordResetEmail;
-    if (email == null || state.isLoading) return;
-    final operationPayload = '$code\u0000$newPassword';
-    if (_passwordResetOperationPayload != operationPayload) {
-      _passwordResetOperationPayload = operationPayload;
-      _passwordResetIdempotencyKey = RequestOptions.generateIdempotencyKey();
-    }
-    final key = _passwordResetIdempotencyKey!;
-    emit(state.copyWith(isLoading: true, clearError: true));
-    try {
-      await _repository.resetPassword(
-        email: email,
-        code: code,
-        newPassword: newPassword,
-        idempotencyKey: key,
-      );
-      _passwordResetEmail = null;
-      _passwordResetIdempotencyKey = null;
-      _passwordResetOperationPayload = null;
-      emit(
-        state.copyWith(
-          isLoading: false,
-          passwordResetChallengeSent: false,
-          notice: 'تم تغيير كلمة المرور. يمكنك تسجيل الدخول الآن.',
-          clearError: true,
-        ),
-      );
-    } catch (error) {
-      emit(state.copyWith(isLoading: false, errorMessage: _messageFor(error)));
-    }
-  }
-
-  Future<void> cancelPasswordReset() async {
-    _passwordResetEmail = null;
-    _passwordResetIdempotencyKey = null;
-    _passwordResetOperationPayload = null;
-    emit(
-      state.copyWith(
-        isLoading: false,
-        passwordResetChallengeSent: false,
-        clearError: true,
-      ),
-    );
   }
 
   Future<void> signOut() async {
@@ -333,15 +178,7 @@ class AuthCubit extends Cubit<AuthState> {
     await _notificationLifecycle?.onLogoutCompleted();
     await _repositorySignOut();
     _clearRegistration();
-    _passwordResetEmail = null;
-    _passwordResetIdempotencyKey = null;
-    _passwordResetOperationPayload = null;
-    emit(
-      const AuthState(
-        registrationChallengeSent: false,
-        passwordResetChallengeSent: false,
-      ),
-    );
+    emit(const AuthState());
   }
 
   Future<void> _repositorySignOut() async {
@@ -373,7 +210,6 @@ class AuthCubit extends Cubit<AuthState> {
   void _clearRegistration() {
     _registrationDraft = null;
     _registrationIdempotencyKey = null;
-    _registrationOperationCode = null;
   }
 
   String _messageFor(Object error) {
@@ -385,10 +221,9 @@ class AuthCubit extends Cubit<AuthState> {
     if (error is AuthRepositoryException) {
       return switch (error.code) {
         'API_NOT_CONFIGURED' => 'إعداد الاتصال بالخادم غير مكتمل.',
-        'ACCOUNT_NOT_READY' =>
-          'الحساب غير مكتمل أو لم يتم التحقق من البريد. أكمل التسجيل أولاً.',
+        'ACCOUNT_NOT_READY' => 'الحساب غير مكتمل. أكمل التسجيل أولاً.',
         'REGISTRATION_ACCOUNT_EXISTS' =>
-          'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
+          'هذا البريد مسجل بالفعل. سجّل الدخول أو استخدم استعادة كلمة المرور.',
         'INVALID_ACCOUNT_RESPONSE' => 'تعذر التحقق من بيانات الحساب.',
         _ => 'تعذر إكمال الطلب. حاول مرة أخرى.',
       };
@@ -400,7 +235,7 @@ class AuthCubit extends Cubit<AuthState> {
         'wrong-password' ||
         'user-not-found' => 'البريد الإلكتروني أو كلمة المرور غير صحيحة.',
         'email-already-in-use' =>
-          'تعذر بدء التسجيل. لو كان لديك حساب، سجّل الدخول أو استخدم استعادة كلمة المرور.',
+          'هذا البريد مسجل بالفعل. سجّل الدخول أو استخدم استعادة كلمة المرور.',
         'weak-password' => 'كلمة المرور لا تحقق الحد الأدنى المطلوب.',
         'user-disabled' => 'هذا الحساب غير متاح حاليًا.',
         'too-many-requests' => 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.',
@@ -410,15 +245,15 @@ class AuthCubit extends Cubit<AuthState> {
     }
     if (error is ApiException) {
       if (error.isRateLimited) {
-        return _rateLimitMessage(error.retryAfterSeconds);
+        return 'محاولات كثيرة. انتظر قليلًا ثم حاول مرة أخرى.';
       }
       return switch (error.code) {
         'VALIDATION_ERROR' => 'راجع البيانات المدخلة وحاول مرة أخرى.',
         'UNAUTHENTICATED' => 'انتهت الجلسة. سجّل الدخول مرة أخرى.',
         'FORBIDDEN' => 'هذا الحساب غير مسموح له بفتح التطبيق.',
-        'NOT_FOUND' => 'الحساب غير مكتمل. أكمل التسجيل والتحقق من البريد.',
+        'NOT_FOUND' => 'الحساب غير مكتمل. أكمل التسجيل أولاً.',
         'STATE_CONFLICT' || 'IDEMPOTENCY_KEY_REUSED' =>
-          'الرمز غير صحيح أو انتهت صلاحيته. راجع الرمز أو أعد إرساله.',
+          'هذا الحساب مسجل بالفعل أو تعذر إكمال الطلب.',
         'SERVICE_UNAVAILABLE' ||
         'INTERNAL_ERROR' => 'الخدمة غير متاحة مؤقتًا. حاول مرة أخرى لاحقًا.',
         _ when error.isNetworkError || error.isTimeout =>
@@ -427,20 +262,5 @@ class AuthCubit extends Cubit<AuthState> {
       };
     }
     return 'تعذر إكمال الطلب. حاول مرة أخرى.';
-  }
-
-  String _rateLimitMessage(int? retryAfterSeconds) {
-    if (retryAfterSeconds == null || retryAfterSeconds < 1) {
-      return 'طلبت رموزًا كثيرة. انتظر قليلًا قبل إعادة المحاولة.';
-    }
-    if (retryAfterSeconds < 60) {
-      return 'طلبت رموزًا كثيرة. انتظر $retryAfterSeconds ثانية قبل إعادة المحاولة.';
-    }
-    final minutes = retryAfterSeconds ~/ 60;
-    final seconds = retryAfterSeconds % 60;
-    final duration = seconds == 0
-        ? '$minutes دقيقة'
-        : '$minutes دقيقة و$seconds ثانية';
-    return 'طلبت رموزًا كثيرة. انتظر $duration قبل إعادة المحاولة.';
   }
 }

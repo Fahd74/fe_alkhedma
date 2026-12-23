@@ -3,23 +3,8 @@ import hashlib
 import pytest
 
 from alkhedma_backend.application.authentication import RegistrationConflict, RegistrationService
+from alkhedma_backend.modules.authentication.errors import AccountAlreadyExists
 from alkhedma_backend.modules.authentication.firestore_idempotency import IdempotencyState
-from alkhedma_backend.modules.authentication.otp import OtpPurpose, OtpVerificationResult
-
-
-class Challenges:
-    def __init__(self, result=OtpVerificationResult.VALID):
-        self.result = result
-        self.reservations = []
-        self.completions = []
-
-    def reserve_for_action(self, email, purpose, code, **kwargs):
-        self.reservations.append((email, purpose, code, kwargs))
-        return self.result
-
-    def complete_action(self, email, purpose, **kwargs):
-        self.completions.append((email, purpose, kwargs))
-        return True
 
 
 class Idempotency:
@@ -48,15 +33,9 @@ class Idempotency:
 
 
 class Identity:
-    def __init__(self):
-        self.marked = []
-
     def verify_registration_identity(self, token):
         assert token == "valid-firebase-id-token"
         return "firebase-uid-1", "Person@Example.com"
-
-    def mark_email_verified(self, uid):
-        self.marked.append(uid)
 
 
 class Accounts:
@@ -68,54 +47,34 @@ class Accounts:
         return {"accountId": "account-1", "status": "active", "role": kwargs["role"]}
 
 
-def setup(otp_result=OtpVerificationResult.VALID):
-    challenges, idempotency, identity, accounts = (
-        Challenges(otp_result), Idempotency(), Identity(), Accounts()
-    )
-    service = RegistrationService(challenges, idempotency, identity, accounts)
-    return service, challenges, identity, accounts
+def setup():
+    idempotency, identity, accounts = Idempotency(), Identity(), Accounts()
+    service = RegistrationService(idempotency, identity, accounts)
+    return service, identity, accounts
 
 
-def test_registration_verifies_otp_before_firebase_verification_flag_or_account_creation():
-    service, challenges, identity, accounts = setup()
+def test_registration_creates_active_account_directly_from_verified_token():
+    service, _, accounts = setup()
     address = {
         "governorateId": "gov-cairo", "cityArea": "Nasr City",
         "street": "Example", "buildingNumber": "12",
     }
 
     account = service.register(
-        token="valid-firebase-id-token", code="123456", full_name="Person",
+        token="valid-firebase-id-token", full_name="Person",
         role="customer", phone_number="01000000000", default_address=address, key="key-1",
     )
 
     assert account["status"] == "active"
-    assert challenges.reservations[0][:3] == (
-        "person@example.com", OtpPurpose.EMAIL_VERIFICATION, "123456"
-    )
-    assert identity.marked == ["firebase-uid-1"]
     assert accounts.created[0]["firebase_uid"] == "firebase-uid-1"
     assert accounts.created[0]["email"] == "person@example.com"
     assert accounts.created[0]["phone_number"] == "01000000000"
-    assert challenges.completions
-
-
-def test_invalid_otp_does_not_mark_firebase_email_or_create_application_account():
-    service, _, identity, accounts = setup(OtpVerificationResult.INVALID)
-
-    with pytest.raises(RegistrationConflict):
-        service.register(
-            token="valid-firebase-id-token", code="999999", full_name="Person",
-            role="provider", key="key-1",
-        )
-
-    assert identity.marked == []
-    assert accounts.created == []
 
 
 def test_registration_replays_same_account_response_for_idempotent_retry():
-    service, _, identity, accounts = setup()
+    service, _, accounts = setup()
     args = {
-        "token": "valid-firebase-id-token", "code": "123456",
+        "token": "valid-firebase-id-token",
         "full_name": "Person", "role": "provider", "key": "key-1",
     }
 
@@ -124,12 +83,11 @@ def test_registration_replays_same_account_response_for_idempotent_retry():
 
     assert second == first
     assert len(accounts.created) == 1
-    assert identity.marked == ["firebase-uid-1"]
 
 
 def test_same_idempotency_key_with_changed_registration_payload_conflicts():
-    service, _, _, _ = setup()
-    common = {"token": "valid-firebase-id-token", "code": "123456", "role": "provider", "key": "key-1"}
+    service, _, _ = setup()
+    common = {"token": "valid-firebase-id-token", "role": "provider", "key": "key-1"}
     service.register(**common, full_name="First")
 
     with pytest.raises(RegistrationConflict) as error:
@@ -138,10 +96,8 @@ def test_same_idempotency_key_with_changed_registration_payload_conflicts():
     assert error.value.code == "IDEMPOTENCY_KEY_REUSED"
 
 
-def test_account_already_exists_does_not_mark_email_verified():
-    from alkhedma_backend.modules.authentication.errors import AccountAlreadyExists
-
-    service, _, identity, accounts = setup()
+def test_account_already_exists_raises_registration_conflict():
+    service, _, accounts = setup()
 
     def fail_existing(**kwargs):
         raise AccountAlreadyExists("already exists")
@@ -151,10 +107,7 @@ def test_account_already_exists_does_not_mark_email_verified():
     with pytest.raises(RegistrationConflict):
         service.register(
             token="valid-firebase-id-token",
-            code="123456",
             full_name="Person",
             role="provider",
             key="key-existing",
         )
-
-    assert identity.marked == []

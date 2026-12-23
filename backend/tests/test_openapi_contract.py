@@ -59,7 +59,7 @@ class OpenApiContractTests(unittest.TestCase):
                 self.assertEqual(actual, expected, (method, path))
                 self.assertIn("default", operation["responses"])
                 self.assertTrue(any(code in operation["responses"] for code in ("200", "201", "202")))
-        self.assertEqual(operations, 50)
+        self.assertEqual(operations, 47)
         self.assertEqual(len(operation_ids), len(set(operation_ids)))
 
     def test_all_local_schema_references_resolve(self):

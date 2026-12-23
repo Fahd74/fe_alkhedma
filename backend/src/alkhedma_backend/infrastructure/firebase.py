@@ -32,18 +32,6 @@ class FirebaseIdentityProvider:
             raise FirebaseTokenError("Firebase identity is missing required account data")
         return uid, email
 
-    def mark_email_verified(self, uid: str) -> None:
-        try:
-            auth.update_user(uid, email_verified=True, app=self._app)
-        except Exception:
-            raise FirebaseIdentityError("Firebase email verification update failed") from None
-
-    def update_password(self, uid: str, password: str) -> None:
-        try:
-            auth.update_user(uid, password=password, app=self._app)
-        except Exception:
-            raise FirebaseIdentityError("Firebase password update failed") from None
-
 
 def get_firebase_app(project_id: str | None = None):
     try:

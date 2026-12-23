@@ -11,6 +11,7 @@ import '../domain/auth_models.dart';
 abstract interface class AuthIdentityProvider {
   Future<void> createAccount(String email, String password);
   Future<void> signIn(String email, String password);
+  Future<void> sendPasswordResetEmail(String email);
   Future<void> signOut();
   Future<String?> get currentEmail;
   Future<String?> get currentUid;
@@ -37,6 +38,12 @@ class FirebaseAuthIdentityProvider implements AuthIdentityProvider {
       email: email,
       password: password,
     );
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _ensureInitialized();
+    await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
   }
 
   @override
@@ -69,21 +76,8 @@ abstract interface class AuthOperations {
   Future<void> signOut();
   Future<AuthAccount?> restoreSession();
   Future<AuthAccount?> signIn(String email, String password);
-  Future<void> startRegistration(RegistrationDraft draft);
-  Future<void> resendRegistrationOtp(String email);
-  Future<AuthAccount> verifyRegistration(
-    RegistrationDraft draft,
-    String code,
-    String idempotencyKey,
-  );
-  Future<void> requestPasswordResetOtp(String email);
-  Future<void> resendPasswordResetOtp(String email);
-  Future<void> resetPassword({
-    required String email,
-    required String code,
-    required String newPassword,
-    required String idempotencyKey,
-  });
+  Future<AuthAccount> register(RegistrationDraft draft, String idempotencyKey);
+  Future<void> sendPasswordResetEmail(String email);
 }
 
 class AuthRepository implements AuthOperations {
@@ -132,7 +126,10 @@ class AuthRepository implements AuthOperations {
   }
 
   @override
-  Future<void> startRegistration(RegistrationDraft draft) async {
+  Future<AuthAccount> register(
+    RegistrationDraft draft,
+    String idempotencyKey,
+  ) async {
     _requireApiConfiguration();
     final email = _normalizeEmail(draft.email);
     final currentEmail = await _identity.currentEmail;
@@ -158,23 +155,9 @@ class AuthRepository implements AuthOperations {
       }
     }
 
-    await _requestOtp('registration-otp', email);
-  }
-
-  @override
-  Future<void> resendRegistrationOtp(String email) =>
-      _requestOtp('registration-otp', _normalizeEmail(email));
-
-  @override
-  Future<AuthAccount> verifyRegistration(
-    RegistrationDraft draft,
-    String code,
-    String idempotencyKey,
-  ) async {
-    _requireApiConfiguration();
     final response = await _apiClient.post(
       '/api/v1/auth/register',
-      body: draft.toRequest(code),
+      body: draft.toRequest(),
       options: RequestOptions(
         requiresAuth: true,
         idempotencyKey: idempotencyKey,
@@ -184,38 +167,8 @@ class AuthRepository implements AuthOperations {
   }
 
   @override
-  Future<void> requestPasswordResetOtp(String email) =>
-      _requestOtp('password-reset-otp', _normalizeEmail(email));
-
-  @override
-  Future<void> resendPasswordResetOtp(String email) =>
-      requestPasswordResetOtp(email);
-
-  @override
-  Future<void> resetPassword({
-    required String email,
-    required String code,
-    required String newPassword,
-    required String idempotencyKey,
-  }) async {
-    _requireApiConfiguration();
-    await _apiClient.post(
-      '/api/v1/auth/password-reset',
-      body: {
-        'email': _normalizeEmail(email),
-        'verificationCode': code,
-        'newPassword': newPassword,
-      },
-      options: RequestOptions(
-        requiresAuth: false,
-        idempotencyKey: idempotencyKey,
-      ),
-    );
-    if (FirebaseAppConfiguration.isConfigured &&
-        await _identity.currentEmail == _normalizeEmail(email)) {
-      await _signOutIdentity();
-    }
-  }
+  Future<void> sendPasswordResetEmail(String email) =>
+      _identity.sendPasswordResetEmail(_normalizeEmail(email));
 
   Future<AuthAccount?> _accountForExistingIdentity() async {
     try {
@@ -263,15 +216,6 @@ class AuthRepository implements AuthOperations {
       throw const AuthRepositoryException('INVALID_ACCOUNT_RESPONSE');
     }
     return AuthAccount.fromJson(data);
-  }
-
-  Future<void> _requestOtp(String path, String email) async {
-    _requireApiConfiguration();
-    await _apiClient.post(
-      '/api/v1/auth/$path',
-      body: {'email': email},
-      options: const RequestOptions(requiresAuth: false),
-    );
   }
 
   void _requireApiConfiguration() {

@@ -13,11 +13,7 @@ from alkhedma_backend.api.notifications import notifications_blueprint
 from alkhedma_backend.api.provider_management import provider_management_blueprint
 from alkhedma_backend.api.reviews import reviews_blueprint
 from alkhedma_backend.application.accounts_profiles import AccountProfileService
-from alkhedma_backend.application.authentication import (
-    AuthenticationOtpService,
-    PasswordResetService,
-    RegistrationService,
-)
+from alkhedma_backend.application.authentication import RegistrationService
 from alkhedma_backend.application.notifications import NotificationService
 from alkhedma_backend.application.media import MediaAssetNotUsable, MediaService
 from alkhedma_backend.application.booking import BookingDependenciesUnavailable
@@ -27,15 +23,12 @@ from alkhedma_backend.application.booking import BookingService
 from alkhedma_backend.application.chat import ChatService
 from alkhedma_backend.application.discovery import DiscoveryService
 from alkhedma_backend.config import Config
-from alkhedma_backend.infrastructure.email import BrevoEmailProvider
 from alkhedma_backend.infrastructure.fcm import FcmPushSender
 from alkhedma_backend.infrastructure.firebase import FirebaseIdentityProvider, get_firestore_client
 from alkhedma_backend.infrastructure.logging import configure_logging, register_request_logging
 from alkhedma_backend.infrastructure.supabase_storage import SupabaseStorage
 from alkhedma_backend.modules.accounts_profiles.firestore_profiles import FirestoreAccountProfileStore
-from alkhedma_backend.modules.authentication.firestore_accounts import FirestoreAccountLookup
 from alkhedma_backend.modules.authentication.firestore_idempotency import FirestoreIdempotencyStore
-from alkhedma_backend.modules.authentication.firestore_otp import FirestoreOtpChallengeStore
 from alkhedma_backend.modules.authentication.firestore_registration import FirestoreRegistrationStore
 from alkhedma_backend.modules.booking.firestore_booking import FirestoreBookingRepository
 from alkhedma_backend.modules.chat.firestore_chat import FirestoreChatRepository
@@ -83,58 +76,26 @@ def create_app(config: type[Config] = Config) -> Flask:
 
 
 def _configure_authentication(app: Flask) -> None:
-    otp_service = app.config.get("AUTH_OTP_SERVICE")
-    account_lookup = app.config.get("AUTH_ACCOUNT_LOOKUP")
-    reset_service = app.config.get("AUTH_PASSWORD_RESET_SERVICE")
     registration_service = app.config.get("AUTH_REGISTRATION_SERVICE")
-    if otp_service is not None and account_lookup is not None:
-        app.extensions["authentication_otp_service"] = otp_service
-        app.extensions["authentication_account_lookup"] = account_lookup
-        app.extensions["authentication_password_reset_service"] = reset_service
+    if registration_service is not None:
         app.extensions["authentication_registration_service"] = registration_service
         return
 
-    if not all((app.config.get("OTP_HMAC_PEPPER"), app.config.get("BREVO_API_KEY"), app.config.get("BREVO_SENDER_EMAIL"))):
-        app.extensions["authentication_otp_service"] = None
-        app.extensions["authentication_account_lookup"] = None
-        app.extensions["authentication_password_reset_service"] = None
+    if not app.config.get("IDEMPOTENCY_KEY_PEPPER"):
         app.extensions["authentication_registration_service"] = None
         return
 
     try:
         db = get_firestore_client(app.config.get("FIREBASE_PROJECT_ID"))
-        store = FirestoreOtpChallengeStore(db, app.config["OTP_HMAC_PEPPER"])
-        sender = BrevoEmailProvider(
-            api_key=app.config["BREVO_API_KEY"],
-            sender_email=app.config["BREVO_SENDER_EMAIL"],
-            sender_name=app.config["BREVO_SENDER_NAME"],
+        idempotency = FirestoreIdempotencyStore(db, app.config["IDEMPOTENCY_KEY_PEPPER"])
+        identity = FirebaseIdentityProvider(app.config.get("FIREBASE_PROJECT_ID"))
+        app.extensions["authentication_registration_service"] = RegistrationService(
+            idempotency,
+            identity,
+            FirestoreRegistrationStore(db),
         )
-        app.extensions["authentication_otp_service"] = AuthenticationOtpService(store, sender)
-        accounts = FirestoreAccountLookup(db)
-        app.extensions["authentication_account_lookup"] = accounts
-        if app.config.get("IDEMPOTENCY_KEY_PEPPER"):
-            idempotency = FirestoreIdempotencyStore(db, app.config["IDEMPOTENCY_KEY_PEPPER"])
-            identity = FirebaseIdentityProvider(app.config.get("FIREBASE_PROJECT_ID"))
-            app.extensions["authentication_password_reset_service"] = PasswordResetService(
-                store,
-                idempotency,
-                accounts,
-                identity,
-            )
-            app.extensions["authentication_registration_service"] = RegistrationService(
-                store,
-                idempotency,
-                identity,
-                FirestoreRegistrationStore(db),
-            )
-        else:
-            app.extensions["authentication_password_reset_service"] = None
-            app.extensions["authentication_registration_service"] = None
     except Exception:
         app.logger.warning("authentication_dependencies_unavailable")
-        app.extensions["authentication_otp_service"] = None
-        app.extensions["authentication_account_lookup"] = None
-        app.extensions["authentication_password_reset_service"] = None
         app.extensions["authentication_registration_service"] = None
 
 

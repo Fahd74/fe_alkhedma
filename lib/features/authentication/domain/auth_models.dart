@@ -46,8 +46,7 @@ class RegistrationDraft {
   final String? phoneNumber;
   final Map<String, String>? defaultAddress;
 
-  Map<String, Object?> toRequest(String verificationCode) => {
-    'verificationCode': verificationCode,
+  Map<String, Object?> toRequest() => {
     'fullName': fullName,
     'role': role,
     if (phoneNumber != null && phoneNumber!.isNotEmpty)

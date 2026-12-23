@@ -76,11 +76,8 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
   @override
   Widget build(BuildContext context) => BlocConsumer<AuthCubit, AuthState>(
     listenWhen: (previous, current) =>
-        (current.registrationChallengeSent &&
-            !previous.registrationChallengeSent) ||
-        (previous.account != current.account && current.account != null),
-    listener: (context, state) =>
-        context.go(state.account == null ? '/auth/verify-email' : '/'),
+        previous.account != current.account && current.account != null,
+    listener: (context, state) => context.go('/'),
     builder: (context, state) => AuthPage(
       title: 'إنشاء حساب جديد',
       subtitle: 'اختار نوع حسابك واملأ بياناتك',
@@ -283,7 +280,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             ],
             const SizedBox(height: AppSpacing.xxl),
             AppButton(
-              label: 'إرسال رمز التحقق',
+              label: 'إنشاء الحساب',
               isLoading: state.isLoading,
               onPressed:
                   state.isLoading ||
@@ -314,7 +311,7 @@ class _RegistrationScreenState extends State<RegistrationScreen> {
             'buildingNumber': _building.text.trim(),
           }
         : null;
-    context.read<AuthCubit>().startRegistration(
+    context.read<AuthCubit>().register(
       RegistrationDraft(
         fullName: _fullName.text.trim(),
         email: _email.text.trim().toLowerCase(),

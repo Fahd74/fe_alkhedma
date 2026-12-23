@@ -15,7 +15,7 @@ import '../di/injection_container.dart';
 import '../../features/chat/chat_screen.dart';
 import '../../features/authentication/application/auth_cubit.dart';
 import '../../features/authentication/presentation/auth_gate_screen.dart';
-import '../../features/authentication/presentation/otp_screens.dart';
+import '../../features/authentication/presentation/forgot_password_screen.dart';
 import '../../features/authentication/presentation/registration_screen.dart';
 import '../../features/authentication/presentation/sign_in_screen.dart';
 import '../../features/notifications/domain/booking_details_route.dart';
@@ -35,9 +35,7 @@ class AppRoutes {
   static const String home = '/';
   static const String signIn = '/auth/sign-in';
   static const String register = '/auth/register';
-  static const String verifyEmail = '/auth/verify-email';
   static const String forgotPassword = '/auth/forgot-password';
-  static const String resetPassword = '/auth/reset-password';
   static const String fcmPoc = '/fcm-poc';
   static const String providerSetup = '/provider-setup';
   static const String bookingRequest = '/bookings/new';
@@ -86,19 +84,9 @@ final GoRouter appRouter = GoRouter(
       builder: (context, state) => const RegistrationScreen(),
     ),
     GoRoute(
-      path: AppRoutes.verifyEmail,
-      name: 'verify-email',
-      builder: (context, state) => const RegistrationVerificationScreen(),
-    ),
-    GoRoute(
       path: AppRoutes.forgotPassword,
       name: 'forgot-password',
-      builder: (context, state) => const PasswordResetRequestScreen(),
-    ),
-    GoRoute(
-      path: AppRoutes.resetPassword,
-      name: 'reset-password',
-      builder: (context, state) => const PasswordResetScreen(),
+      builder: (context, state) => const ForgotPasswordScreen(),
     ),
     if (kDebugMode)
       GoRoute(

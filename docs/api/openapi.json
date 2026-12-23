@@ -50,97 +50,13 @@
     }
   ],
   "paths": {
-    "/auth/registration-otp": {
-      "post": {
-        "operationId": "requestRegistrationOtp",
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Request email verification code",
-        "parameters": [
-          {
-            "name": "X-Request-ID",
-            "in": "header",
-            "required": false,
-            "description": "Correlation ID. If omitted, the Backend generates one and returns it as meta.requestId.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/requestRegistrationOtpResponse"
-                },
-                "examples": {
-                  "sample": {
-                    "summary": "Representative response",
-                    "value": {
-                      "data": {
-                        "accepted": true
-                      },
-                      "meta": {
-                        "requestId": "req-example-001"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Http400Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Http422Error"
-          },
-          "429": {
-            "$ref": "#/components/responses/Http429Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Http500Error"
-          },
-          "503": {
-            "$ref": "#/components/responses/Http503Error"
-          },
-          "default": {
-            "$ref": "#/components/responses/DefaultError"
-          }
-        },
-        "description": "Returns the same accepted response whether or not the email is eligible, to prevent account enumeration. The six-digit code is valid for five minutes; resend is available after 60 seconds, with at most five sends per hour per email and purpose.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OtpRequest"
-              },
-              "examples": {
-                "sample": {
-                  "summary": "Representative request",
-                  "value": {
-                    "email": "customer@example.com"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/auth/register": {
       "post": {
         "operationId": "registerAccount",
         "tags": [
           "Authentication"
         ],
-        "summary": "Verify email and create the application account",
+        "summary": "Create the application account",
         "parameters": [
           {
             "name": "X-Request-ID",
@@ -221,7 +137,7 @@
             "$ref": "#/components/responses/DefaultError"
           }
         },
-        "description": "Requires a Firebase ID Token for the just-created Firebase identity. Flask verifies the email OTP before creating the UserAccount and exactly one role profile; the new application account is active only after OTP success. The optional phone number is contact data only. Password and confirmation stay in Firebase Authentication / Flutter.",
+        "description": "Requires a Firebase ID Token for the just-created Firebase identity. Creates the active UserAccount and exactly one role profile directly using email/password authentication. The optional phone number is contact data only. Password and confirmation stay in Firebase Authentication / Flutter.",
         "security": [
           {
             "FirebaseBearer": []
@@ -238,7 +154,6 @@
                 "sample": {
                   "summary": "Representative request",
                   "value": {
-                    "verificationCode": "123456",
                     "fullName": "Mona Hassan",
                     "role": "customer",
                     "defaultAddress": {
@@ -247,190 +162,6 @@
                       "street": "Example Street",
                       "buildingNumber": "12"
                     }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/password-reset-otp": {
-      "post": {
-        "operationId": "requestPasswordResetOtp",
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Request password reset code",
-        "parameters": [
-          {
-            "name": "X-Request-ID",
-            "in": "header",
-            "required": false,
-            "description": "Correlation ID. If omitted, the Backend generates one and returns it as meta.requestId.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          }
-        ],
-        "responses": {
-          "202": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/requestPasswordResetOtpResponse"
-                },
-                "examples": {
-                  "sample": {
-                    "summary": "Representative response",
-                    "value": {
-                      "data": {
-                        "accepted": true
-                      },
-                      "meta": {
-                        "requestId": "req-example-001"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Http400Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Http422Error"
-          },
-          "429": {
-            "$ref": "#/components/responses/Http429Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Http500Error"
-          },
-          "503": {
-            "$ref": "#/components/responses/Http503Error"
-          },
-          "default": {
-            "$ref": "#/components/responses/DefaultError"
-          }
-        },
-        "description": "Returns the same accepted response regardless of account existence. The reset purpose is separate from email verification.",
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/OtpRequest"
-              },
-              "examples": {
-                "sample": {
-                  "summary": "Representative request",
-                  "value": {
-                    "email": "customer@example.com"
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/auth/password-reset": {
-      "post": {
-        "operationId": "resetPassword",
-        "tags": [
-          "Authentication"
-        ],
-        "summary": "Verify reset code and set a new password",
-        "parameters": [
-          {
-            "name": "X-Request-ID",
-            "in": "header",
-            "required": false,
-            "description": "Correlation ID. If omitted, the Backend generates one and returns it as meta.requestId.",
-            "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
-            }
-          },
-          {
-            "name": "Idempotency-Key",
-            "in": "header",
-            "required": true,
-            "description": "UUID reused for an explicit retry of the same canonical command; retained for 24 hours.",
-            "schema": {
-              "type": "string",
-              "minLength": 36,
-              "maxLength": 36,
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/resetPasswordResponse"
-                },
-                "examples": {
-                  "sample": {
-                    "summary": "Representative response",
-                    "value": {
-                      "data": {
-                        "accepted": true
-                      },
-                      "meta": {
-                        "requestId": "req-example-001"
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "400": {
-            "$ref": "#/components/responses/Http400Error"
-          },
-          "409": {
-            "$ref": "#/components/responses/Http409Error"
-          },
-          "422": {
-            "$ref": "#/components/responses/Http422Error"
-          },
-          "429": {
-            "$ref": "#/components/responses/Http429Error"
-          },
-          "500": {
-            "$ref": "#/components/responses/Http500Error"
-          },
-          "503": {
-            "$ref": "#/components/responses/Http503Error"
-          },
-          "default": {
-            "$ref": "#/components/responses/DefaultError"
-          }
-        },
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/PasswordResetRequest"
-              },
-              "examples": {
-                "sample": {
-                  "summary": "Representative request",
-                  "value": {
-                    "email": "customer@example.com",
-                    "verificationCode": "123456",
-                    "newPassword": "a-long-password-of-at-least-eight-characters"
                   }
                 }
               }
@@ -6255,30 +5986,9 @@
           "accepted"
         ]
       },
-      "OtpRequest": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 254,
-            "format": "email"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "email"
-        ]
-      },
       "RegistrationRequest": {
         "type": "object",
         "properties": {
-          "verificationCode": {
-            "type": "string",
-            "minLength": 6,
-            "maxLength": 6,
-            "pattern": "^[0-9]{6}$"
-          },
           "fullName": {
             "type": "string",
             "minLength": 1,
@@ -6302,11 +6012,10 @@
         },
         "additionalProperties": false,
         "required": [
-          "verificationCode",
           "fullName",
           "role"
         ],
-        "description": "Email is taken from the Firebase ID Token and must match the OTP challenge. Customer registration requires defaultAddress; Provider registration must omit it. Password and confirmation stay in Firebase Authentication / Flutter.",
+        "description": "Email is taken from the verified Firebase ID Token. Customer registration requires defaultAddress; Provider registration must omit it. Password and confirmation stay in Firebase Authentication / Flutter.",
         "oneOf": [
           {
             "properties": {
@@ -6334,34 +6043,6 @@
               ]
             }
           }
-        ]
-      },
-      "PasswordResetRequest": {
-        "type": "object",
-        "properties": {
-          "email": {
-            "type": "string",
-            "minLength": 3,
-            "maxLength": 254,
-            "format": "email"
-          },
-          "verificationCode": {
-            "type": "string",
-            "minLength": 6,
-            "maxLength": 6,
-            "pattern": "^[0-9]{6}$"
-          },
-          "newPassword": {
-            "type": "string",
-            "minLength": 8,
-            "maxLength": 256
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "email",
-          "verificationCode",
-          "newPassword"
         ]
       },
       "Account": {
@@ -7924,59 +7605,11 @@
           }
         ]
       },
-      "requestRegistrationOtpResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/Ack"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "data",
-          "meta"
-        ]
-      },
       "registerAccountResponse": {
         "type": "object",
         "properties": {
           "data": {
             "$ref": "#/components/schemas/Account"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "data",
-          "meta"
-        ]
-      },
-      "requestPasswordResetOtpResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/Ack"
-          },
-          "meta": {
-            "$ref": "#/components/schemas/ResponseMeta"
-          }
-        },
-        "additionalProperties": false,
-        "required": [
-          "data",
-          "meta"
-        ]
-      },
-      "resetPasswordResponse": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/Ack"
           },
           "meta": {
             "$ref": "#/components/schemas/ResponseMeta"
