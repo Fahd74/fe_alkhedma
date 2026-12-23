@@ -47,17 +47,22 @@ Environment: Windows, Flutter 3.50.3 / Dart 3.14.3, Temurin JDK 25.0.5.1, Fireba
 | `flutter test --no-pub --reporter compact test/features/authentication` | **Exit 0 — 18 passed, 0 failed.** |
 | `flutter build apk --debug --no-pub` *(without `--dart-define=FIREBASE_*`)* | **Exit 0 — `build/app/outputs/flutter-apk/app-debug.apk` built (930.6s cold worktree build).** Verified `build/app/generated/res/processDebugGoogleServices/values/values.xml` contains `project_id=fe-alkhedma`, `gcm_defaultSenderId=715259512493`, and `google_app_id=1:715259512493:android:859b049abc9a5c6af8e824` (API keys redacted). |
 | `git check-ignore -v android/app/google-services.json` | Ignored by `.gitignore:51:/android/app/google-services.json`. |
+| Runtime APK launch on `Pixel_7a` headless emulator (no `--dart-define=FIREBASE_*`) | **Exit 0 — Verified.** `logcat` recorded `FirebaseApp: Device unlocked: initializing all Firebase APIs for app [DEFAULT]`, `FirebaseInitProvider: FirebaseApp initialization successful`, and `FLTFireContextHolder: received application context.` with no `AndroidRuntime:E` crashes; `topResumedActivity` was `com.example.fe_alkhedma/.MainActivity`. *(Cold-boot headless System UI ANR dialog covered visual text; emulator stopped cleanly afterward.)* |
+| Local Backend `create_app()` + live Firebase Admin verification (service-account JSON outside Git via `GOOGLE_APPLICATION_CREDENTIALS`) | **Exit 0 — Verified.** **13/14** extensions initialized `True` (zero `*_dependencies_unavailable` warnings; only `media_service: False` because `SUPABASE_SECRET_KEY` is empty). Live checks on `fe-alkhedma`: Firestore `collections()` = `[]`, Auth `list_users(max_results=1)` succeeded (`HAS_USERS: True`, no PII printed), invalid ID token rejected via `FirebaseTokenError`, FCM v1 `dry_run=True` probe authenticated and rejected the synthetic token (`InvalidArgumentError`), and Flask routes returned `/health=200`, `/api/v1/accounts/me=401` (no auth & bad token), `/api/v1/devices/{id}=401`, `/api/v1/discovery/providers=401`. |
+| Brevo read-only inspect (`backend/tools/brevo_email_poc.py --inspect`) | **Exit 0:** `sender_found: true`, `sender_active: true`, `domain_found: false`, `email_send_plans: ["free"]` (consistent with `docs/poc/POC-EMAIL-01.md`). |
+| Live probe of `https://fahdm002.pythonanywhere.com` | `/health` returned `200`, `/api/v1/auth/registration-otp` returned `422`, `/api/v1/auth/register` and `/password-reset` returned `405`; `/api/v1/accounts/me`, `/providers`, `/discovery/providers`, `/bookings`, `/media/upload-sessions`, `/reviews`, `/provider/service`, and `/devices/{id}` returned Flask default **`404`** (deployed commit is outdated). |
 
 ## 4. Remaining items (manual / external — Not Verified)
 
-1. **Backend Firebase Admin credentials (`GOOGLE_APPLICATION_CREDENTIALS`)**: not present locally (`backend/.env` or OS env) and unverified on PythonAnywhere (`fahdm002.pythonanywhere.com`). Generate/place the service-account JSON **outside Git** and configure `GOOGLE_APPLICATION_CREDENTIALS` locally and on the hosting environment.
+1. **Hosted Backend (`fahdm002.pythonanywhere.com`)**: pull latest `main`, upload a `fe-alkhedma` service-account JSON **outside Git**, configure environment variables in WSGI (`backend/wsgi.py` does not call `load_dotenv()` automatically), including `FIREBASE_PROJECT_ID=fe-alkhedma`, `GOOGLE_APPLICATION_CREDENTIALS`, `SUPABASE_SECRET_KEY`, `BREVO_*`, and peppers/secret key, then reload the web app.
 2. **Physical Android end-to-end Firebase checks**:
-   - Sign-in & authorized API call (`/api/v1/accounts/me`) using an APK built without `--dart-define=FIREBASE_*`.
+   - Sign-in & authorized API call (`/api/v1/accounts/me`) using an APK built without `--dart-define=FIREBASE_*` against the updated Backend.
    - Real Backend → FCM push delivery (background Arabic `booking_updates` notification, foreground banner, tap routing, `notificationSendLogs` without `retentionExpiresAt`, `invalidToken` deactivation, and no Chat push).
    - Physical permission-denied and no-repeat-prompt scenarios (`POC-FCM-01`).
    - Realtime Chat listener against live `fe-alkhedma` once test accounts/bookings exist.
 3. **Non-Firebase MVP services**:
-   - Supabase Storage (`media-private`): `SUPABASE_SECRET_KEY` is still empty locally (`EXT-01`).
-   - Brevo Email OTP: live sender/domain & inbox delivery remain Not Verified (`EXT-02`).
-   - PythonAnywhere Free: verify full environment variables and monthly renewal (`EXT-04`).
+   - Supabase Storage (`media-private`): `SUPABASE_SECRET_KEY` is still empty locally (`EXT-01`; `POC-MEDIA-01` already passed for `media-poc` on 15 Dec 2026).
+   - Brevo Email OTP: custom-domain authentication remains unconfigured (`EXT-02`; PoC passed on Free plan with active sender).
+   - PythonAnywhere Free: monthly renewal reminder (`EXT-04`).
 4. **Pre-release note**: `applicationId` remains `com.example.fe_alkhedma` — fine for testing, finalize and register a new Firebase Android app before any store release.
+5. **Firebase key hygiene**: revoke any unused/unretrieved IAM key generated during earlier console troubleshooting.
