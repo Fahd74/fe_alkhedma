@@ -1,5 +1,6 @@
-import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 
 class FirebaseConfiguration {
   const FirebaseConfiguration._();
@@ -29,19 +30,43 @@ class FirebaseConfiguration {
     );
   }
 
-  static Future<bool> initialize() async {
-    final configuredOptions = options;
-    if (configuredOptions == null) return false;
+  static bool get isInitialized => Firebase.apps.isNotEmpty;
 
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(options: configuredOptions);
-    }
-    if (!_firestoreConfigured) {
+  static bool get isConfigured => isInitialized || options != null;
+
+  static Future<bool> initialize() => initializeWith(
+    configuredOptions: options,
+    isInitializedCheck: () => Firebase.apps.isNotEmpty,
+    initializeApp: (configuredOptions) => configuredOptions != null
+        ? Firebase.initializeApp(options: configuredOptions)
+        : Firebase.initializeApp(),
+    configureFirestore: () {
+      if (_firestoreConfigured) return;
       FirebaseFirestore.instance.settings = const Settings(
         persistenceEnabled: false,
       );
       _firestoreConfigured = true;
+    },
+  );
+
+  @visibleForTesting
+  static Future<bool> initializeWith({
+    required FirebaseOptions? configuredOptions,
+    required bool Function() isInitializedCheck,
+    required Future<Object?> Function(FirebaseOptions? options) initializeApp,
+    required void Function() configureFirestore,
+  }) async {
+    try {
+      if (!isInitializedCheck()) {
+        await initializeApp(configuredOptions);
+      }
+      if (!isInitializedCheck()) {
+        return false;
+      }
+      configureFirestore();
+      return true;
+    } catch (_) {
+      return false;
     }
-    return true;
   }
 }
