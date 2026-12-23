@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -165,51 +166,68 @@ class _AuthGateScreenState extends State<AuthGateScreen> {
             ),
           ],
         ),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('أهلًا ${state.account!.fullName}'),
-              const SizedBox(height: AppSpacing.sm),
-              Text(state.account!.isCustomer ? 'حساب عميل' : 'حساب مقدم خدمة'),
-              const SizedBox(height: AppSpacing.xxl),
-              AppButton(
-                expand: false,
-                label: 'اختبار إشعارات FCM',
-                onPressed: () => context.push('/fcm-poc'),
-                leading: const Icon(Icons.notifications_active_outlined),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              if (state.account!.isProvider) ...[
-                AppButton(
-                  expand: false,
-                  label: 'طلبات الحجز الواردة',
-                  onPressed: () => context.push('/provider/bookings'),
-                  leading: const Icon(Icons.inbox_outlined),
+        // Scrollable: the provider entries (including reviews/replies)
+        // overflow short screens in a fixed centered column.
+        body: SingleChildScrollView(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('أهلًا ${state.account!.fullName}'),
+                const SizedBox(height: AppSpacing.sm),
+                Text(
+                  state.account!.isCustomer ? 'حساب عميل' : 'حساب مقدم خدمة',
                 ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  expand: false,
-                  label: 'جدول الحجوزات',
-                  onPressed: () => context.push('/provider/schedule'),
-                  leading: const Icon(Icons.calendar_month_outlined),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  expand: false,
-                  label: 'سجل الحجوزات',
-                  onPressed: () => context.push('/bookings/history'),
-                  leading: const Icon(Icons.history_rounded),
-                ),
-                const SizedBox(height: AppSpacing.md),
-                AppButton(
-                  expand: false,
-                  label: 'إعداد ملف مقدم الخدمة',
-                  onPressed: () => context.push('/provider-setup'),
-                  leading: const Icon(Icons.person_outline),
-                ),
+                const SizedBox(height: AppSpacing.xxl),
+                if (kDebugMode) ...[
+                  AppButton(
+                    expand: false,
+                    label: 'اختبار إشعارات FCM',
+                    onPressed: () => context.push('/fcm-poc'),
+                    leading: const Icon(Icons.notifications_active_outlined),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                ],
+                if (state.account!.isProvider) ...[
+                  AppButton(
+                    expand: false,
+                    label: 'طلبات الحجز الواردة',
+                    onPressed: () => context.push('/provider/bookings'),
+                    leading: const Icon(Icons.inbox_outlined),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    expand: false,
+                    label: 'جدول الحجوزات',
+                    onPressed: () => context.push('/provider/schedule'),
+                    leading: const Icon(Icons.calendar_month_outlined),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    expand: false,
+                    label: 'تقييمات العملاء والردود',
+                    onPressed: () => context.push(
+                      '/providers/${Uri.encodeComponent(state.account!.accountId)}',
+                    ),
+                    leading: const Icon(Icons.star_outline_rounded),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    expand: false,
+                    label: 'سجل الحجوزات',
+                    onPressed: () => context.push('/bookings/history'),
+                    leading: const Icon(Icons.history_rounded),
+                  ),
+                  const SizedBox(height: AppSpacing.md),
+                  AppButton(
+                    expand: false,
+                    label: 'إعداد ملف مقدم الخدمة',
+                    onPressed: () => context.push('/provider-setup'),
+                    leading: const Icon(Icons.person_outline),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       );

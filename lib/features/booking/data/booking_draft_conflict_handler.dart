@@ -138,9 +138,8 @@ class BookingDraftConflictHandler {
     String? reason,
   }) {
     final effectiveNow = (now ?? DateTime.now()).toUtc();
-    final withinWindow =
-        effectiveNow.difference(firstAttemptAt.toUtc()) <=
-        idempotencyRetentionWindow;
+    final age = effectiveNow.difference(firstAttemptAt.toUtc());
+    final withinWindow = !age.isNegative && age < idempotencyRetentionWindow;
 
     return DraftConflictOutcome(
       draftId: draftId,

@@ -11,6 +11,7 @@ import '../../../core/tokens/app_spacing.dart';
 import '../../../core/widgets/app_button.dart';
 import '../../../core/widgets/app_state_view.dart';
 import '../../../core/widgets/app_tab_bar.dart';
+import '../../authentication/application/auth_cubit.dart';
 import '../../authentication/domain/auth_models.dart';
 import '../../booking/application/booking_cubit.dart';
 import '../../booking/data/booking_draft_repository.dart';
@@ -404,6 +405,19 @@ class _ProviderDetailsRouteScreenState
 
   @override
   Widget build(BuildContext context) {
+    final account = context.watch<AuthCubit>().state.account;
+    if (account == null) {
+      return const Scaffold(
+        body: AppErrorState(message: 'بيانات الحساب غير متاحة.'),
+      );
+    }
+    if (account.isProvider && account.accountId != widget.args.providerId) {
+      return const Scaffold(
+        body: AppErrorState(
+          message: 'لا يمكن لمقدم الخدمة عرض ملف مقدم خدمة آخر.',
+        ),
+      );
+    }
     return BlocProvider<ProviderDetailsCubit>(
       create: (_) => ProviderDetailsCubit(
         widget.args.repository,
@@ -412,6 +426,7 @@ class _ProviderDetailsRouteScreenState
       child: ProviderDetailsScreen(
         catalogue: widget.args.catalogue,
         repository: widget.args.repository,
+        isProviderOwner: account.isProvider,
         isRequestingService: _isOpeningBooking,
         onRequestService: (details) => _requestService(context, details),
       ),

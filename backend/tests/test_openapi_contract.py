@@ -211,9 +211,18 @@ class OpenApiContractTests(unittest.TestCase):
             self.assertNotIn("serviceAddress", properties)
         self.assertNotIn("mediaAssetIds", schemas["Message"]["properties"])
         self.assertNotIn("attachments", schemas["Message"]["properties"])
-        direct_paths = {item["path"] for item in self.contract["x-direct-read-paths"]}
+        direct_read_entries = self.contract["x-direct-read-paths"]
+        direct_paths = {item["path"] for item in direct_read_entries}
         self.assertIn("providerDiscoveryEntries/{providerId}_{governorateId}", direct_paths)
         self.assertIn("bookingChats/{bookingId}/messages/{messageId}", direct_paths)
+        self.assertNotIn(
+            "Booking history",
+            {item["purpose"] for item in direct_read_entries},
+        )
+        self.assertEqual(
+            self.contract["paths"]["/bookings/me/history"]["get"]["operationId"],
+            "listBookingHistory",
+        )
         batch = schemas["BookingPartyDisplayRequest"]["properties"]
         self.assertIn("bookingIds", batch)
         self.assertNotIn("accountIds", batch)

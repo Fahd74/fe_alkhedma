@@ -373,6 +373,12 @@ void main() {
     expect(repository.verificationKeys.first, repository.verificationKeys.last);
     expect(find.text('أهلًا منى حسن'), findsOneWidget);
     expect(find.text('حساب مقدم خدمة'), findsOneWidget);
+    expect(find.text('تقييمات العملاء والردود'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('تقييمات العملاء والردود'));
+    await tester.tap(find.text('تقييمات العملاء والردود'));
+    await tester.pumpAndSettle();
+    expect(find.text('ملف مقدم الخدمة provider-1'), findsOneWidget);
   });
 }
 
@@ -411,6 +417,11 @@ GoRouter _router(String initialLocation) => GoRouter(
         providerOnly: true,
         child: Text('محتوى مقدم الخدمة المحمي'),
       ),
+    ),
+    GoRoute(
+      path: '/providers/:providerId',
+      builder: (context, state) =>
+          Text('ملف مقدم الخدمة ${state.pathParameters['providerId']}'),
     ),
     GoRoute(
       path: '/customer-active-bookings',

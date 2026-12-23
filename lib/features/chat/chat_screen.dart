@@ -132,7 +132,7 @@ class ChatConversationScreen extends StatelessWidget {
   );
 }
 
-class _ChatConversation extends StatelessWidget {
+class _ChatConversation extends StatefulWidget {
   const _ChatConversation({
     required this.otherPartyName,
     required this.currentRole,
@@ -140,6 +140,46 @@ class _ChatConversation extends StatelessWidget {
 
   final String otherPartyName;
   final ChatSenderRole currentRole;
+
+  @override
+  State<_ChatConversation> createState() => _ChatConversationState();
+}
+
+class _ChatConversationState extends State<_ChatConversation> {
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _scrollController.addListener(_onScroll);
+  }
+
+  @override
+  void dispose() {
+    _scrollController
+      ..removeListener(_onScroll)
+      ..dispose();
+    super.dispose();
+  }
+
+  /// In the reversed list the oldest messages sit at maxScrollExtent;
+  /// approaching it loads the next older page. The cubit guards against
+  /// duplicate, offline and exhausted loads, and the footer button covers
+  /// the case where the list cannot scroll.
+  void _onScroll() {
+    if (!_scrollController.hasClients) return;
+    final position = _scrollController.position;
+    final cubit = context.read<ChatCubit>();
+    // After a failure only the footer's retry button retries; scrolling
+    // must not hammer the endpoint automatically.
+    if (cubit.state.loadOlderError != null) return;
+    if (position.maxScrollExtent - position.pixels <= 240) {
+      unawaited(cubit.loadOlderMessages());
+    }
+  }
+
+  String get otherPartyName => widget.otherPartyName;
+  ChatSenderRole get currentRole => widget.currentRole;
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -235,11 +275,24 @@ class _ChatConversation extends StatelessWidget {
         description: 'ابدأ المحادثة بإرسال رسالة.',
       );
     }
+    final showLoadOlderFooter =
+        !state.isOffline &&
+        (state.hasMoreOlder ||
+            state.isLoadingOlder ||
+            state.loadOlderError != null);
+    // Reversed list: index 0 is the newest message at the bottom and the
+    // load-older footer is the last index at the top. Older pages append
+    // above the viewport, so the scroll position is preserved with no
+    // jump or animation.
     return ListView.builder(
+      controller: _scrollController,
       reverse: true,
       padding: const EdgeInsets.all(AppSpacing.md),
-      itemCount: state.messages.length,
+      itemCount: state.messages.length + (showLoadOlderFooter ? 1 : 0),
       itemBuilder: (context, index) {
+        if (index == state.messages.length) {
+          return _LoadOlderFooter(state: state);
+        }
         final message = state.messages[index];
         return _MessageBubble(
           key: ValueKey(message.messageId),
@@ -247,6 +300,59 @@ class _ChatConversation extends StatelessWidget {
           isMine: message.senderRole == currentRole,
         );
       },
+    );
+  }
+}
+
+class _LoadOlderFooter extends StatelessWidget {
+  const _LoadOlderFooter({required this.state});
+
+  final ChatState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<ChatCubit>();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.sm),
+      child: Center(
+        child: switch ((state.isLoadingOlder, state.loadOlderError)) {
+          (true, _) => const Padding(
+            padding: EdgeInsets.symmetric(vertical: AppSpacing.sm),
+            child: SizedBox.square(
+              dimension: 24,
+              child: CircularProgressIndicator(
+                key: ValueKey('chat-load-older-spinner'),
+                strokeWidth: 2,
+              ),
+            ),
+          ),
+          (false, final String error) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  error,
+                  style: AppTypography.captionRegular.copyWith(
+                    color: AppColors.statusDanger,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              TextButton(
+                key: const ValueKey('chat-load-older-retry'),
+                onPressed: cubit.loadOlderMessages,
+                child: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+          _ => TextButton(
+            key: const ValueKey('chat-load-older-button'),
+            onPressed: cubit.loadOlderMessages,
+            child: const Text('عرض رسائل أقدم'),
+          ),
+        },
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,9 +13,11 @@ import 'package:fe_alkhedma/features/booking/domain/booking_models.dart';
 import 'package:fe_alkhedma/features/booking/domain/booking_repository.dart';
 import 'package:fe_alkhedma/features/booking/domain/booking_request.dart';
 import 'package:fe_alkhedma/features/booking/presentation/booking_details_screen.dart';
+import 'package:fe_alkhedma/features/booking/presentation/booking_history_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/booking_request_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/customer_active_bookings_screen.dart';
 import 'package:fe_alkhedma/features/booking/presentation/provider_booking_inbox_screen.dart';
+import 'package:fe_alkhedma/features/booking/presentation/provider_schedule_screen.dart';
 
 class _FakeRepo implements BookingRepository {
   _FakeRepo(this.booking);
@@ -21,6 +25,12 @@ class _FakeRepo implements BookingRepository {
   Booking booking;
   final Map<String?, BookingPage> activePages = {};
   final List<String?> activeCursors = [];
+  final Map<String?, BookingPage> schedulePages = {};
+  final List<String?> scheduleCursors = [];
+  final Map<String?, BookingPage> historyPages = {};
+  final Map<String?, Future<BookingPage>> delayedHistoryPages = {};
+  final List<String?> historyCursors = [];
+  bool failHistory = false;
   Booking? detailsResult;
   bool failDetails = false;
   bool failCounterOnce = false;
@@ -40,17 +50,28 @@ class _FakeRepo implements BookingRepository {
       getActiveBookings(cursor: cursor);
 
   @override
-  Future<List<Booking>> getProviderScheduleForMonth({
+  Future<BookingPage> getProviderScheduleForMonth({
     required int year,
     required int month,
     String? cursor,
-  }) async => [booking];
+  }) async {
+    scheduleCursors.add(cursor);
+    return schedulePages[cursor] ??
+        BookingPage(items: [booking], nextCursor: null, hasMore: false);
+  }
 
   @override
-  Future<List<Booking>> getBookingHistory({
+  Future<BookingPage> getBookingHistory({
     BookingStatus? statusFilter,
     String? cursor,
-  }) async => const [];
+  }) async {
+    historyCursors.add(cursor);
+    if (failHistory) throw StateError('history unavailable');
+    final delayedPage = delayedHistoryPages[cursor];
+    if (delayedPage != null) return delayedPage;
+    return historyPages[cursor] ??
+        const BookingPage(items: [], nextCursor: null, hasMore: false);
+  }
 
   @override
   Future<Booking> getBookingDetails(String bookingId) async {
@@ -213,6 +234,439 @@ Booking _booking({
 }
 
 void main() {
+  test('detail refresh preserves the selected history status filter', () async {
+    final rejected = _booking(id: 'rejected', status: BookingStatus.rejected);
+    final completed = _booking(
+      id: 'completed',
+      status: BookingStatus.completed,
+    );
+    final repo = _FakeRepo(completed)..detailsResult = completed;
+    repo.historyPages[null] = BookingPage(
+      items: [rejected],
+      nextCursor: null,
+      hasMore: false,
+    );
+    final cubit = BookingCubit(repo);
+    await cubit.loadHistory(statusFilter: BookingStatus.rejected);
+    await cubit.openBookingDetails(completed);
+    await cubit.refreshBookingDetails(completed.id);
+    expect(cubit.state.historyStatusFilter, BookingStatus.rejected);
+    expect(cubit.state.historyBookings.map((b) => b.id), ['rejected']);
+
+    repo.detailsResult = _booking(
+      id: 'another-rejected',
+      status: BookingStatus.rejected,
+    );
+    await cubit.refreshBookingDetails('another-rejected');
+    expect(
+      cubit.state.historyBookings.map((b) => b.id),
+      containsAll(['rejected', 'another-rejected']),
+    );
+    await cubit.close();
+  });
+
+  testWidgets('booking history exposes and loads the next API page', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(_booking());
+    repo.historyPages[null] = BookingPage(
+      items: [_booking(id: 'history-first', status: BookingStatus.completed)],
+      nextCursor: 'history-page-2',
+      hasMore: true,
+    );
+    repo.historyPages['history-page-2'] = BookingPage(
+      items: [
+        _booking(
+          id: 'history-second',
+          status: BookingStatus.rejected,
+        ).copyWith(currentPricePiastres: 59000),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    );
+    final cubit = BookingCubit(repo);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('تحميل المزيد'), findsOneWidget);
+    await tester.tap(find.text('تحميل المزيد'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('590 ج.م'), findsOneWidget);
+    expect(find.text('تحميل المزيد'), findsNothing);
+    expect(repo.historyCursors, [null, 'history-page-2']);
+    await cubit.close();
+  });
+
+  testWidgets('booking history can continue after an empty page', (
+    tester,
+  ) async {
+    final repo = _FakeRepo(_booking());
+    repo.historyPages[null] = const BookingPage(
+      items: [],
+      nextCursor: 'history-page-2',
+      hasMore: true,
+    );
+    repo.historyPages['history-page-2'] = BookingPage(
+      items: [
+        _booking(id: 'history-after-empty', status: BookingStatus.completed),
+      ],
+      nextCursor: null,
+      hasMore: false,
+    );
+    final cubit = BookingCubit(repo);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const BookingHistoryScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('لا توجد حجوزات في الصفحة الحالية'), findsOneWidget);
+    expect(find.text('تحميل المزيد'), findsOneWidget);
+    await tester.tap(find.text('تحميل المزيد'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('لا توجد حجوزات في الصفحة الحالية'), findsNothing);
+    expect(find.textContaining('520 ج.م'), findsOneWidget);
+    expect(repo.historyCursors, [null, 'history-page-2']);
+    await cubit.close();
+  });
+
+  testWidgets(
+    'provider schedule loads more when the selected day is not loaded',
+    (tester) async {
+      final repo = _FakeRepo(_booking());
+      final selectedDay = DateTime.now();
+      repo.schedulePages[null] = const BookingPage(
+        items: [],
+        nextCursor: 'schedule-page-2',
+        hasMore: true,
+      );
+      repo.schedulePages['schedule-page-2'] = BookingPage(
+        items: [
+          _booking(status: BookingStatus.accepted).copyWith(
+            requestedAppointment: selectedDay,
+            confirmedAppointment: selectedDay,
+          ),
+        ],
+        nextCursor: null,
+        hasMore: false,
+      );
+      final cubit = BookingCubit(repo);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: BlocProvider.value(
+            value: cubit,
+            child: const ProviderScheduleScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('تحميل المزيد'), findsOneWidget);
+      await tester.tap(find.text('تحميل المزيد'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('تحميل المزيد'), findsNothing);
+      expect(find.text('أحمد محمود'), findsOneWidget);
+      expect(repo.scheduleCursors, [null, 'schedule-page-2']);
+      await cubit.close();
+    },
+  );
+
+  testWidgets('provider schedule selects a day in the navigated month', (
+    tester,
+  ) async {
+    final cubit = BookingCubit(_FakeRepo(_booking()));
+    final now = DateTime.now();
+    final expectedMonth = DateTime(now.year, now.month - 1);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BlocProvider.value(
+          value: cubit,
+          child: const ProviderScheduleScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('الشهر السابق'));
+    await tester.pumpAndSettle();
+
+    expect(cubit.state.selectedScheduleDate.year, expectedMonth.year);
+    expect(cubit.state.selectedScheduleDate.month, expectedMonth.month);
+    expect(cubit.state.selectedScheduleDate.day, 1);
+    await cubit.close();
+  });
+
+  test(
+    'history pages merge by service appointment with newest appointment first',
+    () async {
+      final repo = _FakeRepo(_booking());
+      final olderAppointment =
+          _booking(
+            id: 'older-appointment',
+            status: BookingStatus.completed,
+            updatedAt: DateTime(2026, 12, 20),
+          ).copyWith(
+            requestedAppointment: DateTime(2026, 12, 5),
+            confirmedAppointment: DateTime(2026, 12, 5),
+          );
+      final newerAppointment =
+          _booking(
+            id: 'newer-appointment',
+            status: BookingStatus.completed,
+            updatedAt: DateTime(2026, 12, 15),
+          ).copyWith(
+            requestedAppointment: DateTime(2026, 12, 25),
+            confirmedAppointment: DateTime(2026, 12, 25),
+          );
+      final oldestAppointment = _booking(
+        id: 'oldest-appointment',
+        status: BookingStatus.rejected,
+        updatedAt: DateTime(2026, 12, 21),
+      ).copyWith(requestedAppointment: DateTime(2026, 12, 1));
+      repo.historyPages[null] = BookingPage(
+        items: [olderAppointment, newerAppointment],
+        nextCursor: 'history-page-2',
+        hasMore: true,
+      );
+      repo.historyPages['history-page-2'] = BookingPage(
+        items: [oldestAppointment],
+        nextCursor: null,
+        hasMore: false,
+      );
+      final cubit = BookingCubit(repo);
+
+      await cubit.loadHistory();
+      expect(cubit.state.historyBookings.map((item) => item.id), [
+        'newer-appointment',
+        'older-appointment',
+      ]);
+      expect(cubit.state.historyHasMore, isTrue);
+
+      await cubit.loadMoreHistory();
+      expect(cubit.state.historyBookings.map((item) => item.id), [
+        'newer-appointment',
+        'older-appointment',
+        'oldest-appointment',
+      ]);
+      expect(cubit.state.historyHasMore, isFalse);
+      expect(repo.historyCursors, [null, 'history-page-2']);
+      await cubit.close();
+    },
+  );
+
+  test(
+    'failed history filter change does not show the previous filter',
+    () async {
+      final repo = _FakeRepo(_booking());
+      repo.historyPages[null] = BookingPage(
+        items: [_booking(id: 'completed', status: BookingStatus.completed)],
+        nextCursor: null,
+        hasMore: false,
+      );
+      final cubit = BookingCubit(repo);
+
+      await cubit.loadHistory();
+      expect(cubit.state.historyBookings, hasLength(1));
+
+      repo.failHistory = true;
+      await cubit.loadHistory(statusFilter: BookingStatus.rejected);
+
+      expect(cubit.state.historyBookings, isEmpty);
+      expect(cubit.state.historyStatusFilter, BookingStatus.rejected);
+      expect(cubit.state.errorMessage, isNotNull);
+      await cubit.close();
+    },
+  );
+
+  test(
+    'provider schedule exposes pages and orders loaded appointments',
+    () async {
+      final repo = _FakeRepo(_booking());
+      repo.schedulePages[null] = BookingPage(
+        items: [
+          _booking(
+            id: 'later',
+            status: BookingStatus.accepted,
+            updatedAt: DateTime(2026, 12, 20),
+          ).copyWith(confirmedAppointment: DateTime(2026, 12, 25)),
+        ],
+        nextCursor: 'schedule-page-2',
+        hasMore: true,
+      );
+      repo.schedulePages['schedule-page-2'] = BookingPage(
+        items: [
+          _booking(
+            id: 'earlier',
+            status: BookingStatus.inProgress,
+            updatedAt: DateTime(2026, 12, 21),
+          ).copyWith(confirmedAppointment: DateTime(2026, 12, 5)),
+        ],
+        nextCursor: null,
+        hasMore: false,
+      );
+      final cubit = BookingCubit(repo);
+
+      await cubit.loadScheduleMonth(DateTime(2026, 12));
+
+      expect(cubit.state.scheduleBookings.map((item) => item.id), ['later']);
+      expect(cubit.state.scheduleHasMore, isTrue);
+      expect(repo.scheduleCursors, [null]);
+
+      await cubit.loadMoreSchedule();
+
+      expect(cubit.state.scheduleBookings.map((item) => item.id), [
+        'earlier',
+        'later',
+      ]);
+      expect(cubit.state.scheduleHasMore, isFalse);
+      expect(repo.scheduleCursors, [null, 'schedule-page-2']);
+      await cubit.close();
+    },
+  );
+
+  test('provider schedule stops when the API repeats its cursor', () async {
+    final repo = _FakeRepo(_booking());
+    repo.schedulePages[null] = BookingPage(
+      items: [_booking(id: 'scheduled-first', status: BookingStatus.accepted)],
+      nextCursor: 'schedule-page-2',
+      hasMore: true,
+    );
+    repo.schedulePages['schedule-page-2'] = BookingPage(
+      items: [_booking(id: 'scheduled-second', status: BookingStatus.accepted)],
+      nextCursor: 'schedule-page-2',
+      hasMore: true,
+    );
+    final cubit = BookingCubit(repo);
+
+    await cubit.loadScheduleMonth(DateTime(2026, 12));
+    await cubit.loadMoreSchedule();
+
+    expect(cubit.state.scheduleBookings.map((item) => item.id), [
+      'scheduled-first',
+      'scheduled-second',
+    ]);
+    expect(cubit.state.scheduleNextCursor, isNull);
+    expect(cubit.state.scheduleHasMore, isFalse);
+    expect(cubit.state.errorMessage, contains('تعذر تحميل بقية جدول المواعيد'));
+    await cubit.close();
+  });
+
+  test(
+    'history refresh discards a page response from the previous request',
+    () async {
+      final repo = _FakeRepo(_booking());
+      repo.historyPages[null] = BookingPage(
+        items: [
+          _booking(id: 'before-refresh', status: BookingStatus.completed),
+        ],
+        nextCursor: 'history-page-2',
+        hasMore: true,
+      );
+      final stalePage = Completer<BookingPage>();
+      repo.delayedHistoryPages['history-page-2'] = stalePage.future;
+      final cubit = BookingCubit(repo);
+
+      await cubit.loadHistory();
+      final loadingMore = cubit.loadMoreHistory();
+
+      repo.historyPages[null] = BookingPage(
+        items: [_booking(id: 'after-refresh', status: BookingStatus.completed)],
+        nextCursor: null,
+        hasMore: false,
+      );
+      await cubit.loadHistory();
+      stalePage.complete(
+        BookingPage(
+          items: [_booking(id: 'stale-page', status: BookingStatus.completed)],
+          nextCursor: null,
+          hasMore: false,
+        ),
+      );
+      await loadingMore;
+
+      expect(cubit.state.historyBookings.map((item) => item.id), [
+        'after-refresh',
+      ]);
+      expect(cubit.state.isLoadingMoreHistory, isFalse);
+      expect(cubit.state.historyHasMore, isFalse);
+      await cubit.close();
+    },
+  );
+
+  test('history disables pagination when the API repeats its cursor', () async {
+    final repo = _FakeRepo(_booking());
+    repo.historyPages[null] = BookingPage(
+      items: [_booking(id: 'history-first', status: BookingStatus.completed)],
+      nextCursor: 'history-page-2',
+      hasMore: true,
+    );
+    repo.historyPages['history-page-2'] = BookingPage(
+      items: [_booking(id: 'history-second', status: BookingStatus.completed)],
+      nextCursor: 'history-page-2',
+      hasMore: true,
+    );
+    final cubit = BookingCubit(repo);
+
+    await cubit.loadHistory();
+    await cubit.loadMoreHistory();
+
+    expect(cubit.state.historyBookings.map((item) => item.id), [
+      'history-first',
+      'history-second',
+    ]);
+    expect(cubit.state.historyNextCursor, isNull);
+    expect(cubit.state.historyHasMore, isFalse);
+    expect(cubit.state.errorMessage, contains('تعذر تحميل بقية سجل الحجوزات'));
+    await cubit.close();
+  });
+
+  test('history stops when a later page returns an older cursor', () async {
+    final repo = _FakeRepo(_booking());
+    repo.historyPages[null] = BookingPage(
+      items: [_booking(id: 'history-first', status: BookingStatus.completed)],
+      nextCursor: 'history-page-2',
+      hasMore: true,
+    );
+    repo.historyPages['history-page-2'] = BookingPage(
+      items: [_booking(id: 'history-second', status: BookingStatus.completed)],
+      nextCursor: 'history-page-3',
+      hasMore: true,
+    );
+    repo.historyPages['history-page-3'] = BookingPage(
+      items: [_booking(id: 'history-third', status: BookingStatus.completed)],
+      nextCursor: 'history-page-2',
+      hasMore: true,
+    );
+    final cubit = BookingCubit(repo);
+
+    await cubit.loadHistory();
+    await cubit.loadMoreHistory();
+    await cubit.loadMoreHistory();
+
+    expect(repo.historyCursors, [null, 'history-page-2', 'history-page-3']);
+    expect(cubit.state.historyNextCursor, isNull);
+    expect(cubit.state.historyHasMore, isFalse);
+    expect(cubit.state.errorMessage, contains('تعذر تحميل بقية سجل الحجوزات'));
+    await cubit.close();
+  });
+
   test(
     'active list paginates beyond the first page without duplicates',
     () async {
@@ -492,6 +946,8 @@ class _FakeDraftPersistence implements BookingDraftPersistence {
     required BookingRequestDraft draft,
     required DateTime createdAt,
     required DateTime updatedAt,
+    String? idempotencyKey,
+    DateTime? firstAttemptAt,
   }) async {}
 
   @override
